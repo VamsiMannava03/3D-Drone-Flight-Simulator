@@ -1,14 +1,12 @@
 package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
-import dronesimulation.model.missions.MissionStep;
-import dronesimulation.model.missions.NullMissionStep;
 
 /**
  * A drone that does nothing (Null Object pattern).
  *
- * <p>It is never active, so the physics engine skips it. Setters and lifecycle actions are ignored.
- * Use it where code needs a {@link Drone} before a real one exists.
+ * <p>It is never active, so the physics engine skips it. Setters, updates and lifecycle actions
+ * are ignored. Use it where code needs a {@link Drone} before a real one exists.
  */
 public final class NullDrone implements Drone {
 
@@ -40,6 +38,11 @@ public final class NullDrone implements Drone {
   }
 
   @Override
+  public double getRadius() {
+    return 0;
+  }
+
+  @Override
   public double getThrottle() {
     return 0;
   }
@@ -50,8 +53,23 @@ public final class NullDrone implements Drone {
   }
 
   @Override
-  public MissionStep getCurrentStep() {
-    return NullMissionStep.INSTANCE;
+  public Vector3D getThrustDirection() {
+    return Vector3D.UP;
+  }
+
+  @Override
+  public void setThrustDirection(Vector3D direction) {
+    // ignored
+  }
+
+  @Override
+  public void update(double dt) {
+    // ignored
+  }
+
+  @Override
+  public void onGroundContact(double verticalSpeed) {
+    // ignored
   }
 
   @Override
