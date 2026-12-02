@@ -15,6 +15,7 @@ public class PointMass implements PhysicsBody {
   private Vector3D position;
   private Vector3D velocity;
   private double mass;
+  private DragArea dragArea = DragArea.NONE;
 
   /**
    * Creates a point mass.
@@ -79,5 +80,25 @@ public class PointMass implements PhysicsBody {
       throw new IllegalArgumentException("Mass must be positive and finite but was " + mass);
     }
     this.mass = mass;
+  }
+
+  /**
+   * Returns the drag area, {@link DragArea#NONE} until one is set.
+   *
+   * @return the horizontal and vertical drag area
+   */
+  @Override
+  public DragArea getDragArea() {
+    return dragArea;
+  }
+
+  /**
+   * Sets how much this body resists the air.
+   *
+   * @param dragArea the new drag area, not {@code null}
+   * @throws NullPointerException if the drag area is {@code null}
+   */
+  public void setDragArea(DragArea dragArea) {
+    this.dragArea = Objects.requireNonNull(dragArea, "dragArea must not be null");
   }
 }
