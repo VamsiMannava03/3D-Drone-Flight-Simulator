@@ -25,6 +25,7 @@ public class NullDroneTest {
     assertEquals(Vector3D.UP, drone.getThrustDirection());
     assertEquals(Vector3D.ZERO, drone.getPosition());
     assertEquals(Vector3D.ZERO, drone.getVelocity());
+    assertEquals(Vector3D.ZERO, drone.ownForces());
   }
 
   @Test

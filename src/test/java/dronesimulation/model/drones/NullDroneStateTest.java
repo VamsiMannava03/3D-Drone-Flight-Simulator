@@ -21,6 +21,7 @@ public class NullDroneStateTest {
   public void everyTransitionStaysInTheSameState() {
     assertSame(state, state.takeOff());
     assertSame(state, state.land());
+    assertSame(state, state.touchDown());
     assertSame(state, state.crash());
   }
 }

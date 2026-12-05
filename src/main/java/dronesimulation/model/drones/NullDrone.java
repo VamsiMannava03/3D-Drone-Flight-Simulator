@@ -6,7 +6,8 @@ import dronesimulation.model.Vector3D;
  * A drone that does nothing (Null Object pattern).
  *
  * <p>It is never active, so the physics engine skips it. Setters, updates and lifecycle actions
- * are ignored. Use it where code needs a {@link Drone} before a real one exists.
+ * are ignored without validating their arguments. Use it where code needs a {@link Drone} before
+ * a real one exists.
  */
 public final class NullDrone implements Drone {
 
@@ -115,6 +116,11 @@ public final class NullDrone implements Drone {
   @Override
   public double getMass() {
     return 1.0;
+  }
+
+  @Override
+  public Vector3D ownForces() {
+    return Vector3D.ZERO;
   }
 
   @Override

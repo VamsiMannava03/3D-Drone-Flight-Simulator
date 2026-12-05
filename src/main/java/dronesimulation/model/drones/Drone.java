@@ -91,8 +91,9 @@ public interface Drone extends PhysicsBody {
   void update(double dt);
 
   /**
-   * Reports that the drone reached the ground. The drone lands if the speed is at most 3 m/s and
-   * crashes if it is higher.
+   * Reports that the drone reached the ground. Only counts while flying or landing: the drone
+   * touches down if the speed is at most 3 m/s and crashes if it is higher. In any other state,
+   * such as taking off from the ground, it is ignored.
    *
    * @param verticalSpeed the downward speed at touchdown in m/s, not negative and finite
    * @throws IllegalArgumentException if the speed is negative or not finite
@@ -119,6 +120,14 @@ public interface Drone extends PhysicsBody {
    * @throws IllegalStateException if the drone cannot crash in its current state
    */
   void crash();
+
+  /**
+   * Returns the drone's thrust: thrust direction times throttle times maximum thrust.
+   *
+   * @return the thrust in newtons, {@link Vector3D#ZERO} when the battery is empty
+   */
+  @Override
+  Vector3D ownForces();
 
   /**
    * Returns whether the physics engine should move this drone.

@@ -28,6 +28,11 @@ public final class NullDroneState implements DroneState {
   }
 
   @Override
+  public DroneState touchDown() {
+    return this;
+  }
+
+  @Override
   public DroneState crash() {
     return this;
   }

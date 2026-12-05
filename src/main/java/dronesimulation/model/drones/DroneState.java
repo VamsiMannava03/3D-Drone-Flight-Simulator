@@ -32,6 +32,14 @@ public interface DroneState {
   DroneState land();
 
   /**
+   * Finishes a landing when the drone touches the ground softly.
+   *
+   * @return the next state
+   * @throws IllegalStateException if the drone is not landing
+   */
+  DroneState touchDown();
+
+  /**
    * Marks the drone as crashed.
    *
    * @return the next state
