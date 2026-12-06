@@ -108,6 +108,13 @@ public interface Drone extends PhysicsBody {
   void takeOff();
 
   /**
+   * Finishes a take-off once the drone has reached its target altitude.
+   *
+   * @throws IllegalStateException if the drone is not taking off
+   */
+  void climbComplete();
+
+  /**
    * Starts a landing.
    *
    * @throws IllegalStateException if the drone cannot land in its current state

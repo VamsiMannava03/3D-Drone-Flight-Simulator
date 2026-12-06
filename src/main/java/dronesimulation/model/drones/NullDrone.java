@@ -79,6 +79,11 @@ public final class NullDrone implements Drone {
   }
 
   @Override
+  public void climbComplete() {
+    // ignored
+  }
+
+  @Override
   public void land() {
     // ignored
   }

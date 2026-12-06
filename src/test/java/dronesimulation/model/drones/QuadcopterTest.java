@@ -1,0 +1,175 @@
+package dronesimulation.model.drones;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.Gravity;
+import dronesimulation.model.physics.OwnPhysicsEngine;
+import dronesimulation.model.physics.PhysicsConstants;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests for {@link Quadcopter} and the shared behavior in {@link AbstractDrone}.
+ */
+public class QuadcopterTest {
+
+  private static final double EPS = 1e-12;
+  private static final DragArea DRAG = new DragArea(0.02, 0.05);
+  private static final Vector3D START = new Vector3D(1, 2, 0);
+
+  private final Quadcopter drone = new Quadcopter("q1", 1.5, 30, 0.3, DRAG, START);
+
+  private Quadcopter flying() {
+    drone.takeOff();
+    drone.climbComplete();
+    return drone;
+  }
+
+  @Test
+  public void keepsItsSpecifications() {
+    assertEquals("q1", drone.getId());
+    assertEquals(1.5, drone.getMass(), 0);
+    assertEquals(30, drone.getMaxThrust(), 0);
+    assertEquals(0.3, drone.getRadius(), 0);
+    assertSame(DRAG, drone.getDragArea());
+    assertEquals(START, drone.getPosition());
+  }
+
+  @Test
+  public void startsIdleAtRestWithMotorsOff() {
+    assertSame(IdleState.INSTANCE, drone.getState());
+    assertFalse(drone.isActive());
+    assertEquals(Vector3D.ZERO, drone.getVelocity());
+    assertEquals(0, drone.getThrottle(), 0);
+    assertEquals(Vector3D.UP, drone.getThrustDirection());
+    assertEquals(1.0, drone.getBatteryLevel(), 0);
+    assertEquals(Vector3D.ZERO, drone.ownForces());
+  }
+
+  @Test
+  public void rejectsInvalidSpecifications() {
+    assertThrows(NullPointerException.class, () -> new Quadcopter(null, 1, 1, 1, DRAG, START));
+    assertThrows(IllegalArgumentException.class, () -> new Quadcopter(" ", 1, 1, 1, DRAG, START));
+    assertThrows(IllegalArgumentException.class, () -> new Quadcopter("q", -1, 1, 1, DRAG, START));
+    assertThrows(IllegalArgumentException.class, () -> new Quadcopter("q", 1, 0, 1, DRAG, START));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Quadcopter("q", 1, 1, Double.NaN, DRAG, START));
+    assertThrows(NullPointerException.class, () -> new Quadcopter("q", 1, 1, 1, null, START));
+    assertThrows(NullPointerException.class, () -> new Quadcopter("q", 1, 1, 1, DRAG, null));
+  }
+
+  @Test
+  public void thrustIsDirectionTimesThrottleTimesMaxThrust() {
+    drone.setThrottle(0.5);
+    drone.setThrustDirection(new Vector3D(3, 0, 4));
+    assertEquals(1, drone.getThrustDirection().magnitude(), EPS);
+    Vector3D thrust = drone.ownForces();
+    assertEquals(9, thrust.x(), EPS);
+    assertEquals(0, thrust.y(), EPS);
+    assertEquals(12, thrust.z(), EPS);
+  }
+
+  @Test
+  public void rejectsInvalidControls() {
+    assertThrows(IllegalArgumentException.class, () -> drone.setThrottle(-0.1));
+    assertThrows(IllegalArgumentException.class, () -> drone.setThrottle(1.1));
+    assertThrows(IllegalArgumentException.class, () -> drone.setThrottle(Double.NaN));
+    assertThrows(NullPointerException.class, () -> drone.setThrustDirection(null));
+    assertThrows(IllegalArgumentException.class, () -> drone.setThrustDirection(Vector3D.ZERO));
+    assertThrows(NullPointerException.class, () -> drone.setPosition(null));
+    assertThrows(NullPointerException.class, () -> drone.setVelocity(null));
+  }
+
+  @Test
+  public void updateValidatesTheTimeStep() {
+    drone.update(0.01);
+    assertThrows(IllegalArgumentException.class, () -> drone.update(0));
+    assertThrows(IllegalArgumentException.class, () -> drone.update(Double.POSITIVE_INFINITY));
+  }
+
+  @Test
+  public void isActiveOnlyWhileInTheAir() {
+    drone.takeOff();
+    assertTrue(drone.isActive());
+    drone.climbComplete();
+    assertTrue(drone.isActive());
+    drone.land();
+    assertTrue(drone.isActive());
+    drone.onGroundContact(1);
+    assertFalse(drone.isActive());
+    drone.crash();
+    assertFalse(drone.isActive());
+  }
+
+  @Test
+  public void rejectsIllegalLifecycleActions() {
+    assertThrows(IllegalStateException.class, drone::land);
+    drone.crash();
+    assertThrows(IllegalStateException.class, drone::takeOff);
+  }
+
+  @Test
+  public void softContactWhileFlyingLandsAndStops() {
+    flying().setVelocity(new Vector3D(1, 0, -3));
+    drone.onGroundContact(AbstractDrone.SAFE_LANDING_SPEED);
+    assertSame(LandedState.INSTANCE, drone.getState());
+    assertEquals(Vector3D.ZERO, drone.getVelocity());
+  }
+
+  @Test
+  public void softContactWhileLandingLands() {
+    flying().land();
+    drone.onGroundContact(0.5);
+    assertSame(LandedState.INSTANCE, drone.getState());
+  }
+
+  @Test
+  public void hardContactCrashes() {
+    flying().onGroundContact(3.01);
+    assertSame(CrashedState.INSTANCE, drone.getState());
+  }
+
+  @Test
+  public void contactIsIgnoredWhenNotDescending() {
+    drone.onGroundContact(10);
+    assertSame(IdleState.INSTANCE, drone.getState());
+    drone.takeOff();
+    drone.onGroundContact(0);
+    assertSame(TakingOffState.INSTANCE, drone.getState());
+  }
+
+  @Test
+  public void rejectsInvalidContactSpeed() {
+    assertThrows(IllegalArgumentException.class, () -> drone.onGroundContact(-1));
+    assertThrows(IllegalArgumentException.class, () -> drone.onGroundContact(Double.NaN));
+  }
+
+  @Test
+  public void subclassesCanAddExtraForces() {
+    AbstractDrone lifted = new AbstractDrone("w1", 1, 10, 1, DRAG, START) {
+      @Override
+      protected Vector3D extraForces() {
+        return new Vector3D(0, 0, 2);
+      }
+    };
+    lifted.setThrottle(0.5);
+    assertEquals(new Vector3D(0, 0, 7), lifted.ownForces());
+  }
+
+  @Test
+  public void hoversInPlaceWhenThrustMatchesWeight() {
+    flying().setThrottle(1.5 * PhysicsConstants.GRAVITY / 30);
+    OwnPhysicsEngine engine = new OwnPhysicsEngine(List.of(new Gravity()));
+    engine.addBody(drone);
+    for (int i = 0; i < 1000; i++) {
+      engine.step(PhysicsConstants.TIME_STEP);
+    }
+    assertEquals(START.z(), drone.getPosition().z(), 1e-6);
+  }
+}
