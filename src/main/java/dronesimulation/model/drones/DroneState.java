@@ -24,6 +24,14 @@ public interface DroneState {
   DroneState takeOff();
 
   /**
+   * Finishes a take-off once the drone has reached its target altitude.
+   *
+   * @return the next state
+   * @throws IllegalStateException if the drone is not taking off
+   */
+  DroneState climbComplete();
+
+  /**
    * Starts a landing.
    *
    * @return the next state

@@ -23,6 +23,11 @@ public final class NullDroneState implements DroneState {
   }
 
   @Override
+  public DroneState climbComplete() {
+    return this;
+  }
+
+  @Override
   public DroneState land() {
     return this;
   }
