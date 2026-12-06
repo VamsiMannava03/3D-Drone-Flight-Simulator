@@ -65,4 +65,14 @@ public interface PhysicsBody {
   default Vector3D ownForces() {
     return Vector3D.ZERO;
   }
+
+  /**
+   * Returns how much this body resists the air, used by {@link AtmosphericDrag}.
+   *
+   * @return the horizontal and vertical drag area; {@link DragArea#NONE} by default, so a body
+   *     that does not say otherwise feels no drag
+   */
+  default DragArea getDragArea() {
+    return DragArea.NONE;
+  }
 }

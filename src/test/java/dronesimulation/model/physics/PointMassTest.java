@@ -63,4 +63,52 @@ public class PointMassTest {
     assertThrows(NullPointerException.class, () -> body.setPosition(null));
     assertThrows(NullPointerException.class, () -> body.setVelocity(null));
   }
+
+  @Test
+  public void hasNoDragAreaUntilOneIsSet() {
+    PointMass body = new PointMass(1.0, Vector3D.ZERO);
+    assertEquals(DragArea.NONE, body.getDragArea());
+
+    body.setDragArea(new DragArea(0.03, 0.09));
+    assertEquals(new DragArea(0.03, 0.09), body.getDragArea());
+  }
+
+  @Test
+  public void rejectsANullDragArea() {
+    PointMass body = new PointMass(1.0, Vector3D.ZERO);
+    assertThrows(NullPointerException.class, () -> body.setDragArea(null));
+    assertEquals(DragArea.NONE, body.getDragArea());
+  }
+
+  @Test
+  public void physicsBodyHasNoDragAreaByDefault() {
+    PhysicsBody minimal = new PhysicsBody() {
+      @Override
+      public Vector3D getPosition() {
+        return Vector3D.ZERO;
+      }
+
+      @Override
+      public void setPosition(Vector3D position) {
+        // not needed
+      }
+
+      @Override
+      public Vector3D getVelocity() {
+        return Vector3D.ZERO;
+      }
+
+      @Override
+      public void setVelocity(Vector3D velocity) {
+        // not needed
+      }
+
+      @Override
+      public double getMass() {
+        return 1.0;
+      }
+    };
+
+    assertEquals(DragArea.NONE, minimal.getDragArea());
+  }
 }
