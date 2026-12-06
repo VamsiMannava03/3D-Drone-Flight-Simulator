@@ -1,14 +1,17 @@
 package dronesimulation.model.drones;
 
-import dronesimulation.model.missions.MissionStep;
+import dronesimulation.model.Vector3D;
 import dronesimulation.model.physics.PhysicsBody;
 
 /**
  * A drone in the simulation.
  *
  * <p>A drone is a {@link PhysicsBody}, so the physics engine moves it. Its thrust is returned from
- * {@link #ownForces()}, and {@link #isActive()} is {@code false} once it has landed or crashed.
- * Flight controllers set the throttle, missions read and change its state, and views read it.
+ * {@link #ownForces()} as thrust direction times throttle times maximum thrust, and is zero when
+ * the battery is empty. {@link #isActive()} is {@code false} while the drone is idle, landed or
+ * crashed. Flight controllers set the throttle and thrust direction, and the simulation calls
+ * {@link #update(double)} every step. Missions are run by a separate mission runner, not by the
+ * drone.
  */
 public interface Drone extends PhysicsBody {
 
@@ -41,6 +44,13 @@ public interface Drone extends PhysicsBody {
   double getMaxThrust();
 
   /**
+   * Returns the radius used to check this drone for collisions, treating it as a sphere.
+   *
+   * @return the radius in metres, not negative
+   */
+  double getRadius();
+
+  /**
    * Returns the current throttle.
    *
    * @return a value from 0.0 (off) to 1.0 (full)
@@ -56,11 +66,39 @@ public interface Drone extends PhysicsBody {
   void setThrottle(double throttle);
 
   /**
-   * Returns the mission step the drone is working on.
+   * Returns the direction the drone pushes in.
    *
-   * @return the current step, never {@code null}
+   * @return a unit vector, {@link Vector3D#UP} by default
    */
-  MissionStep getCurrentStep();
+  Vector3D getThrustDirection();
+
+  /**
+   * Sets the direction the drone pushes in. Tilting it sideways makes the drone move sideways.
+   *
+   * @param direction the direction, not {@code null} and not the zero vector; it is normalized
+   * @throws NullPointerException if the direction is {@code null}
+   * @throws IllegalArgumentException if the direction is the zero vector
+   */
+  void setThrustDirection(Vector3D direction);
+
+  /**
+   * Advances the drone by one simulation step. The drone drains its battery and moves its
+   * lifecycle on.
+   *
+   * @param dt the time step in seconds, must be positive and finite
+   * @throws IllegalArgumentException if {@code dt} is not positive and finite
+   */
+  void update(double dt);
+
+  /**
+   * Reports that the drone reached the ground. Only counts while flying or landing: the drone
+   * touches down if the speed is at most 3 m/s and crashes if it is higher. In any other state,
+   * such as taking off from the ground, it is ignored.
+   *
+   * @param verticalSpeed the downward speed at touchdown in m/s, not negative and finite
+   * @throws IllegalArgumentException if the speed is negative or not finite
+   */
+  void onGroundContact(double verticalSpeed);
 
   /**
    * Starts a take-off.
@@ -82,4 +120,20 @@ public interface Drone extends PhysicsBody {
    * @throws IllegalStateException if the drone cannot crash in its current state
    */
   void crash();
+
+  /**
+   * Returns the drone's thrust: thrust direction times throttle times maximum thrust.
+   *
+   * @return the thrust in newtons, {@link Vector3D#ZERO} when the battery is empty
+   */
+  @Override
+  Vector3D ownForces();
+
+  /**
+   * Returns whether the physics engine should move this drone.
+   *
+   * @return {@code false} while the drone is idle, landed or crashed
+   */
+  @Override
+  boolean isActive();
 }
