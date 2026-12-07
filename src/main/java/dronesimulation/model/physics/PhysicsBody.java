@@ -75,4 +75,17 @@ public interface PhysicsBody {
   default DragArea getDragArea() {
     return DragArea.NONE;
   }
+
+  /**
+   * Called by {@link GroundContactEngine} after a step in which this body was pushed into the
+   * ground, once it has been put back on the ground and its velocity set to zero. The body may
+   * react, for example a drone lands or crashes; the engine only reports the speed and decides
+   * nothing. An active body resting on the ground is reported every step in which its net force
+   * pushes it down, such as under its weight.
+   *
+   * @param verticalSpeed the speed at which the body was moving down, in m/s, positive and finite
+   */
+  default void onGroundContact(double verticalSpeed) {
+    // a passive body just stops
+  }
 }
