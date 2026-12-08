@@ -48,6 +48,7 @@ public final class SimulationEngine {
   private Scenario scenario;
   private PhysicsEngine physics;
   private List<Vector3D> homes;
+  private FlightRecorder recorder;
   private boolean paused;
   private double timeScale = 1;
   private double owed;
@@ -85,6 +86,7 @@ public final class SimulationEngine {
     }
     physics.step(dt);
     clock.advance();
+    recorder.afterStep(clock.now(), scenario.pilots());
   }
 
   /**
@@ -192,11 +194,21 @@ public final class SimulationEngine {
       drones.add(DroneSnapshot.of(pilot.drone(), homes.get(i), targetOf(pilot.controller())));
     }
     return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
-        scenario.obstacles());
+        scenario.obstacles(), recorder.events());
+  }
+
+  /**
+   * Returns what has happened to the drones so far: take-offs, landings, crashes, collisions
+   * and targets reached.
+   *
+   * @return the events, oldest first, unmodifiable
+   */
+  public List<FlightEvent> getEvents() {
+    return recorder.events();
   }
 
   /** The point a controller flies to, for drawing, or {@code null} if it has none. */
-  private static Vector3D targetOf(FlightController controller) {
+  static Vector3D targetOf(FlightController controller) {
     if (controller instanceof HoverController hover) {
       return hover.getTarget();
     }
@@ -222,6 +234,7 @@ public final class SimulationEngine {
     scenario = newScenario;
     physics = newPhysics;
     homes = List.copyOf(newHomes);
+    recorder = new FlightRecorder(newScenario.pilots());
     owed = 0;
   }
 }
