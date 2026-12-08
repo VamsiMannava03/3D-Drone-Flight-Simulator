@@ -68,14 +68,25 @@ Requires JDK 25 and Maven 3.9 or newer.
 ./mvnw javafx:run      # open the Hover window (3D view, top and side views)
 ./mvnw javafx:run -Djavafx.args=text                 # the same demo in the console
 ./mvnw javafx:run -Djavafx.args=--seed=7             # another gust pattern
+./mvnw javafx:run "-Djavafx.args=--report-at=40"       # show the outcome card after 40 s
 ./mvnw javafx:run "-Djavafx.args=--screenshot=shots/hover.png --screenshot-at=6"
 ```
 
-On Windows use `mvnw.cmd` in place of `./mvnw`. In the window: **Pause**/**Resume**,
-**Step** (one 0.01 s step), **Reset**, **Speed** (0.25x to 8x) and **Select drone**. In the 3D
+On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes around
+`"-Djavafx.args=..."`. In the window: **Pause**/**Resume**, **Step** (one 0.01 s step),
+**Reset**, **Report**, **Speed** (0.25x to 8x) and **Select drone**. In the 3D
 view drag to turn, right-drag to move, scroll to zoom, and tick **Follow selected drone** to
 follow it. The demo flies four quadcopters with the team's hover, waypoint and altitude-hold
 controllers over a small town in seeded gusty wind; the same seed always gives the same flight.
+
+The panel on the right shows the selected drone's live status and a time-stamped event log
+(take-offs, landings, targets reached, collisions and crashes); click an event to select its
+drone. Hitting a building or another drone is a crash, and the wreck falls to the ground. When
+every drone has come down, or after 60 s (`--report-at=S`), the run pauses and an outcome card
+shows how each flight went: reached its target or crashed and why, distance, top altitude and
+air time, with **Replay** to run it again. With the default seed 42, q3 drifts in the wind and
+hits Tower A at 33.46 s, every time; with `--seed=7` it misses. The console mode prints the
+same events as they happen and ends with the same report.
 
 ## Progress so Far
 
@@ -84,9 +95,9 @@ controllers over a small town in seeded gusty wind; the same seed always gives t
 | Maven MVC project layout | Complete | Model, controller and view packages |
 | `Vector3D` math class | Complete | Immutable, rejects NaN and infinite values |
 | FR3: Physics engine (gravity, thrust, drag) | In progress | Being built this phase |
-| FR13: Collision detection with obstacles | Partial | Box and sphere obstacles with collision checks done, drone to drone collisions not started |
+| FR13: Collision detection with obstacles | Complete | Drones that hit a building or each other crash |
 | FR1, FR9, FR10: Drones, flight controllers, missions | Not started | Planned for Phase 3 |
-| FR17, FR18: JavaFX 2D and 3D views, controls | Not started | Planned for Phase 3 |
+| FR17, FR18: JavaFX 2D and 3D views, controls | Complete | 3D view, top and side views, live status, event log, outcome card; pause, step, reset, speed |
 
 ## Testing So Far
 
