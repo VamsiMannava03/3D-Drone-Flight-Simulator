@@ -212,6 +212,15 @@ public final class SimulationEngine {
     return recorder.events();
   }
 
+  /**
+   * Reports how every drone's flight has gone so far, for the outcome card.
+   *
+   * @return the report
+   */
+  public FlightReport report() {
+    return recorder.report(clock.now(), scenario.pilots());
+  }
+
   /** The point a controller flies to, for drawing, or {@code null} if it has none. */
   static Vector3D targetOf(FlightController controller) {
     if (controller instanceof HoverController hover) {
