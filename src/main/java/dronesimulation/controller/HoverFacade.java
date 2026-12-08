@@ -1,5 +1,6 @@
 package dronesimulation.controller;
 
+import dronesimulation.model.engine.FlightReport;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import java.util.Objects;
@@ -88,5 +89,14 @@ public final class HoverFacade {
    */
   public WorldSnapshot snapshot() {
     return engine.snapshot();
+  }
+
+  /**
+   * Reports how every drone's flight has gone so far, for the outcome card.
+   *
+   * @return the report
+   */
+  public FlightReport report() {
+    return engine.report();
   }
 }

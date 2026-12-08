@@ -3,8 +3,10 @@ package dronesimulation;
 import dronesimulation.controller.DemoScenario;
 import dronesimulation.controller.HoverFacade;
 import dronesimulation.model.engine.SimulationEngine;
+import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.view.TextView;
 import dronesimulation.view.fx.HoverApp;
+import dronesimulation.view.panel.OutcomeLines;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
 
@@ -13,11 +15,18 @@ import java.nio.file.Path;
  *
  * <p>Opens the JavaFX window by default. {@code text} runs the same demo in the console instead.
  * Options: {@code --seed=N} for the wind, {@code --screenshot=file.png} to save pictures of the
- * views and close, and {@code --screenshot-at=S} for when to take them.
+ * views and close, {@code --screenshot-at=S} for when to take them, and {@code --report-at=S}
+ * for when to stop and show the outcome (60 s unless every drone comes down first).
  */
 public final class Main {
 
   private static final double FRAME_SECONDS = 1.0 / 60;
+
+  /** How many seconds of the run the console shows each second, so it ends in good time. */
+  private static final double CONSOLE_SPEED = 4;
+
+  /** When the outcome is shown if the drones have not all come down before, in seconds. */
+  static final double DEFAULT_REPORT_AT = 60;
 
   private Main() {
     // entry point only
@@ -34,6 +43,7 @@ public final class Main {
     long seed = DemoScenario.DEFAULT_SEED;
     Path screenshot = null;
     double screenshotAt = 8;
+    double reportAt = DEFAULT_REPORT_AT;
     for (String arg : args) {
       if (arg.equals("text")) {
         text = true;
@@ -45,20 +55,29 @@ public final class Main {
         screenshot = Path.of(arg.substring("--screenshot=".length()));
       } else if (arg.startsWith("--screenshot-at=")) {
         screenshotAt = Double.parseDouble(arg.substring("--screenshot-at=".length()));
+      } else if (arg.startsWith("--report-at=")) {
+        reportAt = Double.parseDouble(arg.substring("--report-at=".length()));
+        if (!(reportAt > 0)) {
+          throw new IllegalArgumentException("--report-at must be positive but was " + reportAt);
+        }
       } else {
         throw new IllegalArgumentException("Unknown argument: " + arg
-            + " (use text, gui, --seed=N, --screenshot=file.png, --screenshot-at=S)");
+            + " (use text, gui, --seed=N, --screenshot=file.png, --screenshot-at=S, --report-at=S)");
       }
     }
     HoverFacade hover = new HoverFacade(new SimulationEngine(DemoScenario.factory(seed)));
     if (!text) {
-      HoverApp.open(new HoverApp.Setup(hover, screenshot, screenshotAt));
+      HoverApp.open(new HoverApp.Setup(hover, screenshot, screenshotAt, reportAt));
       return;
     }
     TextView view = new TextView();
-    while (true) {
-      view.render(hover.advance(FRAME_SECONDS));
+    WorldSnapshot snapshot = hover.snapshot();
+    while (snapshot.time() < reportAt && !hover.report().finished()) {
+      snapshot = hover.advance(FRAME_SECONDS * CONSOLE_SPEED);
+      view.render(snapshot);
       Thread.sleep((long) (FRAME_SECONDS * 1000));
     }
+    view.render(snapshot);
+    OutcomeLines.text(hover.report()).forEach(view::showMessage);
   }
 }

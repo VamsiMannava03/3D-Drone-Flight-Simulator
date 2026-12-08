@@ -34,6 +34,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import javax.imageio.ImageIO;
@@ -57,8 +58,10 @@ public final class HoverApp extends Application implements SimulationView {
    * @param hover the simulation
    * @param screenshot if not {@code null}, save pictures of the views here and close
    * @param screenshotAt how many simulated seconds to wait before the pictures
+   * @param reportAt after how many simulated seconds to pause and show the outcome card, if the
+   *     drones have not all come down before
    */
-  public record Setup(HoverFacade hover, Path screenshot, double screenshotAt) {
+  public record Setup(HoverFacade hover, Path screenshot, double screenshotAt, double reportAt) {
 
     /**
      * Checks the setup.
@@ -79,6 +82,8 @@ public final class HoverApp extends Application implements SimulationView {
   private PlanView top;
   private PlanView side;
   private SidePanel panel;
+  private OutcomeCard card;
+  private boolean reported;
   private TabPane views;
   private Label clock;
   private Button pause;
@@ -128,7 +133,9 @@ public final class HoverApp extends Application implements SimulationView {
     views.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
     panel = new SidePanel(selection);
-    BorderPane root = new BorderPane(views, toolbar(), panel, null, null);
+    card = new OutcomeCard(this::replay);
+    StackPane centre = new StackPane(views, card);
+    BorderPane root = new BorderPane(centre, toolbar(), panel, null, null);
     stage.setTitle(TITLE);
     stage.setScene(new Scene(root, 1280, 800));
     stage.setMinWidth(800);
@@ -161,6 +168,7 @@ public final class HoverApp extends Application implements SimulationView {
     });
     Button step = button("Step", () -> show(hover.stepOnce()));
     Button reset = button("Reset", () -> show(hover.reset()));
+    Button report = button("Report", this::showReport);
     ComboBox<Double> speed = new ComboBox<>();
     speed.getItems().addAll(SPEED_STEPS);
     speed.setValue(1.0);
@@ -173,10 +181,29 @@ public final class HoverApp extends Application implements SimulationView {
     clock.setStyle("-fx-font-family: monospace;");
     Region gap = new Region();
     HBox.setHgrow(gap, Priority.ALWAYS);
-    HBox bar = new HBox(8, pause, step, reset, new Label("Speed"), speed, drones, gap, clock);
+    HBox bar = new HBox(8, pause, step, reset, report, new Label("Speed"), speed, drones, gap, clock);
     bar.setAlignment(Pos.CENTER_LEFT);
     bar.setPadding(new Insets(6, 8, 6, 8));
     return bar;
+  }
+
+  /** Pauses the simulation and shows the outcome card with the report so far. */
+  private void showReport() {
+    if (!hover.snapshot().paused()) {
+      hover.togglePause();
+      pause.setText("Resume");
+    }
+    card.show(hover.report());
+  }
+
+  /** Starts the run again from the beginning and lets it play. */
+  private void replay() {
+    WorldSnapshot start = hover.reset();
+    if (start.paused()) {
+      hover.togglePause();
+      pause.setText("Pause");
+    }
+    show(hover.snapshot());
   }
 
   private static Button button(String text, Runnable action) {
@@ -193,6 +220,8 @@ public final class HoverApp extends Application implements SimulationView {
   private void show(WorldSnapshot snapshot) {
     if (latest != null && snapshot.time() < latest.time()) {
       palette.clear(); // the simulation was reset
+      reported = false;
+      card.hide();
     }
     latest = snapshot;
     List<String> ids = snapshot.drones().stream().map(DroneSnapshot::id).toList();
@@ -205,6 +234,11 @@ public final class HoverApp extends Application implements SimulationView {
     top.update(snapshot);
     side.update(snapshot);
     panel.update(snapshot);
+    if (!reported && !card.showing()
+        && (snapshot.time() >= setup.reportAt() || hover.report().finished())) {
+      reported = true;
+      showReport();
+    }
     if (setup.screenshot() != null && !shooting && snapshot.time() >= setup.screenshotAt()) {
       shooting = true;
       takeScreenshots();

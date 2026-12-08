@@ -56,4 +56,13 @@ public class HoverFacadeTest {
   public void needsAnEngine() {
     assertThrows(NullPointerException.class, () -> new HoverFacade(null));
   }
+
+  @Test
+  public void reportTellsHowTheFlightsWent() {
+    hover.advance(1);
+
+    assertEquals(1, hover.report().time(), 1e-9);
+    assertEquals(4, hover.report().drones().size());
+    assertFalse(hover.report().finished());
+  }
 }
