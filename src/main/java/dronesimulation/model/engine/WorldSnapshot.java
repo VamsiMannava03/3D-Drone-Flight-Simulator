@@ -1,5 +1,6 @@
 package dronesimulation.model.engine;
 
+import dronesimulation.model.obstacles.Obstacle;
 import java.util.List;
 
 /**
@@ -10,16 +11,18 @@ import java.util.List;
  * @param paused whether the simulation is paused
  * @param timeScale how many simulated seconds pass per real second
  * @param drones every drone, in the order the scenario lists them
+ * @param obstacles the scenario's obstacles, such as buildings; they do not move
  */
 public record WorldSnapshot(double time, long steps, boolean paused, double timeScale,
-    List<DroneSnapshot> drones) {
+    List<DroneSnapshot> drones, List<Obstacle> obstacles) {
 
   /**
-   * Copies the drone list so the snapshot cannot change.
+   * Copies the lists so the snapshot cannot change.
    *
-   * @throws NullPointerException if the list or an element is {@code null}
+   * @throws NullPointerException if a list or an element is {@code null}
    */
   public WorldSnapshot {
     drones = List.copyOf(drones);
+    obstacles = List.copyOf(obstacles);
   }
 }

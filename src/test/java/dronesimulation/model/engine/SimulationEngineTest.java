@@ -3,6 +3,7 @@ package dronesimulation.model.engine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +11,7 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.Quadcopter;
 import dronesimulation.model.physics.AtmosphericDrag;
@@ -249,6 +251,27 @@ public class SimulationEngineTest {
     }
 
     assertEquals(firstRun, engine.snapshot());
+  }
+
+  @Test
+  public void snapshotsGiveEachDroneItsHomeTargetAndThrust() {
+    Vector3D hoverAt = new Vector3D(0, 0, 10);
+    Vector3D flyTo = new Vector3D(5, 5, 5);
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("h", new Vector3D(0, 0, 9)), new HoverController(hoverAt)),
+            new Pilot(flying("w", new Vector3D(1, 0, 9)), new WaypointController(flyTo)),
+            new Pilot(flying("n", new Vector3D(2, 0, 9)), NullFlightController.INSTANCE))));
+
+    engine.step();
+    List<DroneSnapshot> drones = engine.snapshot().drones();
+
+    assertEquals(hoverAt, drones.get(0).target());
+    assertEquals(flyTo, drones.get(1).target());
+    assertNull(drones.get(2).target());
+    assertEquals(new Vector3D(0, 0, 9), drones.get(0).home(), "home is the start, not now");
+    assertEquals("Quadcopter", drones.get(0).type());
+    assertTrue(drones.get(0).thrust().z() > 0);
+    assertEquals(Vector3D.ZERO, drones.get(2).thrust());
   }
 
   @Test

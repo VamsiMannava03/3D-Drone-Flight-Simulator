@@ -1,6 +1,10 @@
 package dronesimulation.model.engine;
 
+import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.ControlCommand;
+import dronesimulation.model.control.FlightController;
+import dronesimulation.model.control.HoverController;
+import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.physics.GroundContactEngine;
 import dronesimulation.model.physics.OwnPhysicsEngine;
@@ -8,6 +12,7 @@ import dronesimulation.model.physics.PhysicsConstants;
 import dronesimulation.model.physics.PhysicsEngine;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StepClock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -42,6 +47,7 @@ public final class SimulationEngine {
   private StepClock clock;
   private Scenario scenario;
   private PhysicsEngine physics;
+  private List<Vector3D> homes;
   private boolean paused;
   private double timeScale = 1;
   private double owed;
@@ -179,22 +185,43 @@ public final class SimulationEngine {
    * @return the snapshot
    */
   public WorldSnapshot snapshot() {
-    List<DroneSnapshot> drones = getDrones().stream().map(DroneSnapshot::of).toList();
-    return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones);
+    List<Pilot> pilots = scenario.pilots();
+    List<DroneSnapshot> drones = new ArrayList<>(pilots.size());
+    for (int i = 0; i < pilots.size(); i++) {
+      Pilot pilot = pilots.get(i);
+      drones.add(DroneSnapshot.of(pilot.drone(), homes.get(i), targetOf(pilot.controller())));
+    }
+    return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
+        scenario.obstacles());
+  }
+
+  /** The point a controller flies to, for drawing, or {@code null} if it has none. */
+  private static Vector3D targetOf(FlightController controller) {
+    if (controller instanceof HoverController hover) {
+      return hover.getTarget();
+    }
+    if (controller instanceof WaypointController waypoint) {
+      return waypoint.getTarget();
+    }
+    return null;
   }
 
   private void build() {
     StepClock newClock = new StepClock(dt);
     Scenario newScenario = Objects.requireNonNull(scenarioFactory.apply(newClock),
         "scenarioFactory must not return null");
-    PhysicsEngine newPhysics = new GroundContactEngine(new OwnPhysicsEngine(newScenario.forces()));
+    PhysicsEngine newPhysics =
+        new GroundContactEngine(new OwnPhysicsEngine(newScenario.forces()));
+    List<Vector3D> newHomes = new ArrayList<>();
     for (Pilot pilot : newScenario.pilots()) {
       newPhysics.addBody(pilot.drone());
       pilot.controller().reset();
+      newHomes.add(pilot.drone().getPosition());
     }
     clock = newClock;
     scenario = newScenario;
     physics = newPhysics;
+    homes = List.copyOf(newHomes);
     owed = 0;
   }
 }
