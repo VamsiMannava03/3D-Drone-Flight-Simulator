@@ -6,6 +6,7 @@ import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
+import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.physics.GroundContactEngine;
 import dronesimulation.model.physics.OwnPhysicsEngine;
 import dronesimulation.model.physics.PhysicsConstants;
@@ -22,7 +23,9 @@ import java.util.function.Function;
  *
  * <p>Each step, every active drone's controller sets its throttle and thrust direction, the drone
  * updates itself, and then the physics moves every body, with the ground added by
- * {@link GroundContactEngine}. The step size never changes: {@link #advance(double)} turns real
+ * {@link GroundContactEngine}. A drone that then touches a building or another flying drone
+ * crashes, as every collision is a crash, and a crashed drone in the air falls until it lies on
+ * the ground or on a roof. The step size never changes: {@link #advance(double)} turns real
  * time into a whole number of steps, so the same scenario always gives the same result, whatever
  * the frame rate or the speed.
  *
@@ -85,7 +88,9 @@ public final class SimulationEngine {
       drone.update(dt);
     }
     physics.step(dt);
+    fallWrecks();
     clock.advance();
+    findCollisions();
     recorder.afterStep(clock.now(), scenario.pilots());
   }
 
@@ -216,6 +221,81 @@ public final class SimulationEngine {
       return waypoint.getTarget();
     }
     return null;
+  }
+
+  /**
+   * Crashes every active drone that touches a building or another active drone. Drones are
+   * checked in the scenario's order, buildings first, so the result is always the same.
+   */
+  private void findCollisions() {
+    List<Drone> drones = getDrones();
+    List<Drone> crashing = new ArrayList<>();
+    for (int i = 0; i < drones.size(); i++) {
+      Drone drone = drones.get(i);
+      if (!drone.isActive() || crashing.contains(drone)) {
+        continue;
+      }
+      for (Obstacle obstacle : scenario.obstacles()) {
+        if (obstacle.collidesWith(drone.getPosition(), drone.getRadius())) {
+          collide(drone, "hit " + obstacle.getId(), crashing);
+          break;
+        }
+      }
+      for (int j = i + 1; j < drones.size() && !crashing.contains(drone); j++) {
+        Drone other = drones.get(j);
+        double reach = drone.getRadius() + other.getRadius();
+        if (other.isActive() && !crashing.contains(other)
+            && drone.getPosition().subtract(other.getPosition()).magnitude() < reach) {
+          collide(drone, "hit " + other.getId(), crashing);
+          collide(other, "hit " + drone.getId(), crashing);
+        }
+      }
+    }
+    for (Drone drone : crashing) {
+      drone.crash();
+      // it stops dead where it hit and only falls from here
+      drone.setVelocity(new Vector3D(0, 0, Math.min(0, drone.getVelocity().z())));
+    }
+  }
+
+  private void collide(Drone drone, String cause, List<Drone> crashing) {
+    recorder.add(new FlightEvent(clock.now(), drone.getId(), FlightEvent.Kind.COLLISION, cause));
+    recorder.crashCause(drone.getId(), cause);
+    crashing.add(drone);
+  }
+
+  /**
+   * Lets crashed drones that are still in the air fall straight down under gravity, with the same
+   * semi-implicit Euler step as the physics, until they lie on the ground.
+   */
+  private void fallWrecks() {
+    for (Drone drone : getDrones()) {
+      if (!"CRASHED".equals(drone.getState().name()) || drone.getPosition().z() <= 0) {
+        continue;
+      }
+      Vector3D velocity =
+          drone.getVelocity().add(new Vector3D(0, 0, -PhysicsConstants.GRAVITY * dt));
+      Vector3D position = drone.getPosition().add(velocity.scale(dt));
+      if (insideAnObstacle(position)) {
+        drone.setVelocity(Vector3D.ZERO); // it lies on the roof it fell onto
+        continue;
+      }
+      if (position.z() <= 0) {
+        position = new Vector3D(position.x(), position.y(), 0);
+        velocity = Vector3D.ZERO;
+      }
+      drone.setVelocity(velocity);
+      drone.setPosition(position);
+    }
+  }
+
+  private boolean insideAnObstacle(Vector3D point) {
+    for (Obstacle obstacle : scenario.obstacles()) {
+      if (obstacle.contains(point)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void build() {
