@@ -1,0 +1,47 @@
+package dronesimulation.view.panel;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.FlightEvent;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Tests for {@link StatusLines}. */
+public class StatusLinesTest {
+
+  @Test
+  public void showsTheSelectedDronesStatus() {
+    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "FLYING", new Vector3D(0, 0, 12),
+        new Vector3D(3, 4, 0), Vector3D.UP, 0.493, 0.8, 0.3, Vector3D.ZERO, new Vector3D(0, 0, 15));
+
+    assertEquals(List.of(
+        List.of("Drone", "q1 (Quadcopter)"),
+        List.of("State", "FLYING"),
+        List.of("Altitude", "12.0 m"),
+        List.of("Speed", "5.0 m/s"),
+        List.of("Throttle", "49 %"),
+        List.of("Battery", "80 %"),
+        List.of("Target", "3.0 m away")), StatusLines.of(drone));
+  }
+
+  @Test
+  public void showsWhenThereIsNoDroneOrTarget() {
+    assertEquals(List.of(List.of("Drone", "none selected")), StatusLines.of(null));
+    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "LANDED", Vector3D.ZERO,
+        Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.3, Vector3D.ZERO, null);
+    assertEquals(List.of("Target", "none"), StatusLines.of(drone).get(6));
+  }
+
+  @Test
+  public void crashesStandOutFromLandings() {
+    assertEquals("#DC2626", StatusLines.colourOf(FlightEvent.Kind.CRASHED));
+    assertNotEquals(StatusLines.colourOf(FlightEvent.Kind.CRASHED),
+        StatusLines.colourOf(FlightEvent.Kind.LANDED));
+    for (FlightEvent.Kind kind : FlightEvent.Kind.values()) {
+      assertEquals(7, StatusLines.colourOf(kind).length(), kind.name());
+    }
+  }
+}

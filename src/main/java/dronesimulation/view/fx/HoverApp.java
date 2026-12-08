@@ -39,8 +39,8 @@ import javafx.util.Duration;
 import javax.imageio.ImageIO;
 
 /**
- * The Hover window: a toolbar on top and the simulation below, as a 3D view or as the top-down
- * and side views. It runs the simulation through the {@link HoverFacade} once per frame and
+ * The Hover window: a toolbar on top, the simulation below, as a 3D view or as the top-down
+ * and side views, and a side panel with the selected drone's status and the event log. It runs the simulation through the {@link HoverFacade} once per frame and
  * shows the read-only snapshot it gets back; it never changes the model itself.
  */
 public final class HoverApp extends Application implements SimulationView {
@@ -78,6 +78,7 @@ public final class HoverApp extends Application implements SimulationView {
   private World3D world3d;
   private PlanView top;
   private PlanView side;
+  private SidePanel panel;
   private TabPane views;
   private Label clock;
   private Button pause;
@@ -126,7 +127,8 @@ public final class HoverApp extends Application implements SimulationView {
     views = new TabPane(new Tab("3D view", pane3d), new Tab("Top and side views", plans));
     views.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
-    BorderPane root = new BorderPane(views, toolbar(), null, null, null);
+    panel = new SidePanel(selection);
+    BorderPane root = new BorderPane(views, toolbar(), panel, null, null);
     stage.setTitle(TITLE);
     stage.setScene(new Scene(root, 1280, 800));
     stage.setMinWidth(800);
@@ -166,6 +168,7 @@ public final class HoverApp extends Application implements SimulationView {
     drones = new ComboBox<>();
     drones.setPromptText("Select drone");
     drones.setOnAction(e -> selection.set(drones.getValue()));
+    selection.onChange(drones::setValue);
     clock = new Label();
     clock.setStyle("-fx-font-family: monospace;");
     Region gap = new Region();
@@ -201,6 +204,7 @@ public final class HoverApp extends Application implements SimulationView {
     world3d.update(snapshot);
     top.update(snapshot);
     side.update(snapshot);
+    panel.update(snapshot);
     if (setup.screenshot() != null && !shooting && snapshot.time() >= setup.screenshotAt()) {
       shooting = true;
       takeScreenshots();
