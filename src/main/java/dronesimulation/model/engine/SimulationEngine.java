@@ -35,6 +35,8 @@ public final class SimulationEngine {
   /** The most steps one call to {@link #advance(double)} runs, so a long pause cannot freeze it. */
   public static final int MAX_STEPS_PER_ADVANCE = 1000;
 
+  private static final double ROUNDING_ALLOWANCE = 1e-9;
+
   private final Function<SimulationClock, Scenario> scenarioFactory;
   private final double dt = PhysicsConstants.TIME_STEP;
   private StepClock clock;
@@ -96,14 +98,16 @@ public final class SimulationEngine {
       return 0;
     }
     owed += realSeconds * timeScale;
-    int steps = 0;
-    while (owed >= dt && steps < MAX_STEPS_PER_ADVANCE) {
+    // the small allowance keeps rounding from losing a step, so 0.1 s is always 10 steps
+    long due = (long) Math.floor(owed / dt + ROUNDING_ALLOWANCE);
+    int steps = (int) Math.min(due, MAX_STEPS_PER_ADVANCE);
+    for (int i = 0; i < steps; i++) {
       step();
-      owed -= dt;
-      steps++;
     }
-    if (steps == MAX_STEPS_PER_ADVANCE) {
+    if (due > MAX_STEPS_PER_ADVANCE) {
       owed = 0; // fell too far behind: drop the backlog instead of catching up in a burst
+    } else {
+      owed = Math.max(0, owed - steps * dt);
     }
     return steps;
   }

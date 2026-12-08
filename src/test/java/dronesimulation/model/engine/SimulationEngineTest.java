@@ -1,0 +1,276 @@
+package dronesimulation.model.engine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.FlightController;
+import dronesimulation.model.control.HoverController;
+import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.drones.Drone;
+import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.physics.AtmosphericDrag;
+import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.Gravity;
+import dronesimulation.model.physics.GustyWind;
+import dronesimulation.model.physics.PhysicsConstants;
+import dronesimulation.model.physics.SimulationClock;
+import dronesimulation.model.physics.StandardAtmosphere;
+import java.util.List;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+/** Tests for {@link SimulationEngine}. */
+public class SimulationEngineTest {
+
+  private static final double DT = PhysicsConstants.TIME_STEP;
+  private static final DragArea DRAG = new DragArea(0.02, 0.05);
+
+  private static Quadcopter flying(String id, Vector3D position) {
+    Quadcopter drone = new Quadcopter(id, 1.5, 30, 0.3, DRAG, position);
+    drone.takeOff();
+    drone.climbComplete();
+    return drone;
+  }
+
+  /** One flying drone with no controller, under gravity only. */
+  private static Function<SimulationClock, Scenario> drop(double height) {
+    return clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("q1", new Vector3D(0, 0, height)),
+            NullFlightController.INSTANCE)));
+  }
+
+  /** Two drones hovering in seeded gusty wind, for the determinism tests. */
+  private static Scenario gusty(SimulationClock clock) {
+    GustyWind wind = new GustyWind(new Vector3D(2, 1, 0), 1.5, 0.5, 2, 42, clock);
+    return new Scenario(List.of(new Gravity(), new AtmosphericDrag(new StandardAtmosphere(), wind)),
+        List.of(
+            new Pilot(flying("a", new Vector3D(0, 0, 10)), new HoverController(new Vector3D(5, 0, 12))),
+            new Pilot(flying("b", new Vector3D(3, 3, 5)), new HoverController(new Vector3D(0, 4, 8)))));
+  }
+
+  @Test
+  public void startsAtTimeZeroWithTheScenarioDrones() {
+    SimulationEngine engine = new SimulationEngine(drop(10));
+
+    WorldSnapshot snapshot = engine.snapshot();
+    assertEquals(0, snapshot.time());
+    assertEquals(0, snapshot.steps());
+    assertFalse(snapshot.paused());
+    assertEquals(1, snapshot.timeScale());
+    assertEquals(1, snapshot.drones().size());
+    assertEquals("q1", snapshot.drones().get(0).id());
+    assertEquals(new Vector3D(0, 0, 10), snapshot.drones().get(0).position());
+  }
+
+  @Test
+  public void aStepMovesTheClockAndTheBodies() {
+    SimulationEngine engine = new SimulationEngine(drop(10));
+
+    engine.step();
+
+    assertEquals(DT, engine.getTime(), 1e-12);
+    double g = PhysicsConstants.GRAVITY;
+    Drone drone = engine.getDrones().get(0);
+    assertEquals(-g * DT, drone.getVelocity().z(), 1e-12);
+    assertEquals(10 - g * DT * DT, drone.getPosition().z(), 1e-12);
+  }
+
+  @Test
+  public void theGroundStopsAFallingDroneAndItLandsGently() {
+    SimulationEngine engine = new SimulationEngine(drop(0.4));
+
+    for (int i = 0; i < 100; i++) {
+      engine.step();
+    }
+
+    DroneSnapshot drone = engine.snapshot().drones().get(0);
+    assertEquals(0, drone.position().z());
+    assertEquals("LANDED", drone.state());
+  }
+
+  @Test
+  public void aHardFallCrashesTheDrone() {
+    SimulationEngine engine = new SimulationEngine(drop(5));
+
+    for (int i = 0; i < 200; i++) {
+      engine.step();
+    }
+
+    assertEquals("CRASHED", engine.snapshot().drones().get(0).state());
+  }
+
+  @Test
+  public void anIdleDroneIsNotMovedOrControlled() {
+    FlightController failing = (drone, dt) -> {
+      throw new AssertionError("an idle drone must not be asked for a command");
+    };
+    Quadcopter idle = new Quadcopter("idle", 1.5, 30, 0.3, DRAG, new Vector3D(1, 2, 3));
+    SimulationEngine engine = new SimulationEngine(
+        clock -> new Scenario(List.of(new Gravity()), List.of(new Pilot(idle, failing))));
+
+    engine.step();
+
+    assertEquals(new Vector3D(1, 2, 3), idle.getPosition());
+    assertEquals("IDLE", engine.snapshot().drones().get(0).state());
+  }
+
+  @Test
+  public void theControllerSetsTheThrottle() {
+    Quadcopter drone = flying("q1", new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(drone, new HoverController(new Vector3D(0, 0, 10))))));
+
+    engine.step();
+
+    assertTrue(drone.getThrottle() > 0, "the hover controller holds the drone up");
+    assertEquals(drone.getThrottle(), engine.snapshot().drones().get(0).throttle());
+  }
+
+  @Test
+  public void advanceTurnsRealTimeIntoWholeSteps() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+
+    assertEquals(10, engine.advance(0.1));
+    assertEquals(0, engine.advance(0.004));
+    assertEquals(1, engine.advance(0.006), "the rest of the last call is kept");
+    assertEquals(0, engine.advance(0));
+    assertEquals(11, engine.snapshot().steps());
+  }
+
+  @Test
+  public void manySmallFramesGiveTheSameStepsAsOneLargeOne() {
+    SimulationEngine frames = new SimulationEngine(drop(100));
+    SimulationEngine once = new SimulationEngine(drop(100));
+
+    int total = 0;
+    for (int i = 0; i < 60; i++) {
+      total += frames.advance(1.0 / 60);
+    }
+    once.advance(1);
+
+    assertEquals(100, total);
+    assertEquals(once.snapshot(), frames.snapshot());
+  }
+
+  @Test
+  public void theSpeedScalesTheSteps() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+
+    engine.setTimeScale(2);
+    assertEquals(20, engine.advance(0.1));
+    engine.setTimeScale(0.5);
+    assertEquals(5, engine.advance(0.1));
+    assertEquals(0.5, engine.getTimeScale());
+    assertEquals(0.5, engine.snapshot().timeScale());
+  }
+
+  @Test
+  public void aLongFrameRunsAtMostTheCapAndDropsTheBacklog() {
+    SimulationEngine engine = new SimulationEngine(drop(10_000));
+
+    assertEquals(SimulationEngine.MAX_STEPS_PER_ADVANCE, engine.advance(60));
+    assertEquals(1, engine.advance(DT), "the backlog was dropped");
+  }
+
+  @Test
+  public void pausingStopsAdvanceButNotStep() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+
+    engine.pause();
+    assertTrue(engine.isPaused());
+    assertTrue(engine.snapshot().paused());
+    assertEquals(0, engine.advance(1));
+    engine.step();
+    assertEquals(1, engine.snapshot().steps(), "a single step still runs while paused");
+
+    engine.resume();
+    assertFalse(engine.isPaused());
+    assertEquals(10, engine.advance(0.1));
+  }
+
+  @Test
+  public void resetStartsTheScenarioAgainAndKeepsPauseAndSpeed() {
+    SimulationEngine engine = new SimulationEngine(drop(10));
+    Drone first = engine.getDrones().get(0);
+    engine.advance(1);
+    engine.setTimeScale(3);
+    engine.pause();
+
+    engine.reset();
+
+    assertEquals(0, engine.getTime());
+    assertNotSame(first, engine.getDrones().get(0), "the scenario builds new drones");
+    assertEquals(new Vector3D(0, 0, 10), engine.getDrones().get(0).getPosition());
+    assertTrue(engine.isPaused());
+    assertEquals(3, engine.getTimeScale());
+  }
+
+  @Test
+  public void resetDropsTimeOwedFromBeforeIt() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+    engine.advance(0.005);
+
+    engine.reset();
+
+    assertEquals(0, engine.advance(0.005));
+  }
+
+  @Test
+  public void theSameScenarioAlwaysGivesTheSameResult() {
+    SimulationEngine first = new SimulationEngine(SimulationEngineTest::gusty);
+    SimulationEngine second = new SimulationEngine(SimulationEngineTest::gusty);
+
+    for (int i = 0; i < 500; i++) {
+      first.step();
+    }
+    second.setTimeScale(5);
+    for (int i = 0; i < 50; i++) {
+      second.advance(0.02); // 10 steps a frame at five times the speed
+    }
+
+    assertEquals(first.snapshot().drones(), second.snapshot().drones());
+  }
+
+  @Test
+  public void aResetRunRepeatsTheFirstRunExactly() {
+    SimulationEngine engine = new SimulationEngine(SimulationEngineTest::gusty);
+    for (int i = 0; i < 300; i++) {
+      engine.step();
+    }
+    WorldSnapshot firstRun = engine.snapshot();
+
+    engine.reset();
+    for (int i = 0; i < 300; i++) {
+      engine.step();
+    }
+
+    assertEquals(firstRun, engine.snapshot());
+  }
+
+  @Test
+  public void theDronesListCannotBeChanged() {
+    SimulationEngine engine = new SimulationEngine(drop(10));
+
+    assertThrows(UnsupportedOperationException.class, () -> engine.getDrones().clear());
+    assertThrows(UnsupportedOperationException.class,
+        () -> engine.snapshot().drones().clear());
+  }
+
+  @Test
+  public void rejectsInvalidInput() {
+    assertThrows(NullPointerException.class, () -> new SimulationEngine(null));
+    assertThrows(NullPointerException.class, () -> new SimulationEngine(clock -> null));
+    SimulationEngine engine = new SimulationEngine(drop(10));
+    assertThrows(IllegalArgumentException.class, () -> engine.advance(-0.1));
+    assertThrows(IllegalArgumentException.class, () -> engine.advance(Double.NaN));
+    assertThrows(IllegalArgumentException.class,
+        () -> engine.advance(Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class, () -> engine.setTimeScale(0.05));
+    assertThrows(IllegalArgumentException.class, () -> engine.setTimeScale(11));
+    assertThrows(IllegalArgumentException.class, () -> engine.setTimeScale(Double.NaN));
+  }
+}

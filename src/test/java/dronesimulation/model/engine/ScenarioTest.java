@@ -1,0 +1,79 @@
+package dronesimulation.model.engine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.Force;
+import dronesimulation.model.physics.Gravity;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Tests for {@link Scenario}, {@link Pilot}, {@link WorldSnapshot} and {@link DroneSnapshot}. */
+public class ScenarioTest {
+
+  private static Quadcopter drone(String id) {
+    return new Quadcopter(id, 1.5, 30, 0.3, DragArea.NONE, new Vector3D(1, 2, 3));
+  }
+
+  private static Pilot pilot(String id) {
+    return new Pilot(drone(id), NullFlightController.INSTANCE);
+  }
+
+  @Test
+  public void aScenarioCopiesItsLists() {
+    List<Force> forces = new ArrayList<>(List.of(new Gravity()));
+    List<Pilot> pilots = new ArrayList<>(List.of(pilot("a"), pilot("b")));
+
+    Scenario scenario = new Scenario(forces, pilots);
+    forces.clear();
+    pilots.clear();
+
+    assertEquals(1, scenario.forces().size());
+    assertEquals(2, scenario.pilots().size());
+    assertThrows(UnsupportedOperationException.class, () -> scenario.pilots().clear());
+  }
+
+  @Test
+  public void aScenarioRejectsDuplicateIdsAndNulls() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new Scenario(List.of(), List.of(pilot("a"), pilot("a"))));
+    assertThrows(NullPointerException.class, () -> new Scenario(null, List.of()));
+    assertThrows(NullPointerException.class, () -> new Scenario(List.of(), null));
+  }
+
+  @Test
+  public void aPilotNeedsADroneAndAController() {
+    assertThrows(NullPointerException.class,
+        () -> new Pilot(null, NullFlightController.INSTANCE));
+    assertThrows(NullPointerException.class, () -> new Pilot(drone("a"), null));
+  }
+
+  @Test
+  public void aDroneSnapshotCopiesTheDrone() {
+    Quadcopter drone = drone("q1");
+    drone.setVelocity(new Vector3D(0, 1, 0));
+    drone.setThrottle(0.4);
+
+    DroneSnapshot snapshot = DroneSnapshot.of(drone);
+    drone.setPosition(Vector3D.ZERO);
+
+    assertEquals(new DroneSnapshot("q1", "IDLE", new Vector3D(1, 2, 3), new Vector3D(0, 1, 0),
+        0.4, 1.0, 0.3), snapshot);
+  }
+
+  @Test
+  public void aWorldSnapshotCopiesItsDrones() {
+    List<DroneSnapshot> drones = new ArrayList<>(List.of(DroneSnapshot.of(drone("a"))));
+
+    WorldSnapshot snapshot = new WorldSnapshot(1.5, 150, true, 2, drones);
+    drones.clear();
+
+    assertEquals(1, snapshot.drones().size());
+    assertThrows(UnsupportedOperationException.class, () -> snapshot.drones().clear());
+  }
+}
