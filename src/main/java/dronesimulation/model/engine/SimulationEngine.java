@@ -1,0 +1,196 @@
+package dronesimulation.model.engine;
+
+import dronesimulation.model.control.ControlCommand;
+import dronesimulation.model.drones.Drone;
+import dronesimulation.model.physics.GroundContactEngine;
+import dronesimulation.model.physics.OwnPhysicsEngine;
+import dronesimulation.model.physics.PhysicsConstants;
+import dronesimulation.model.physics.PhysicsEngine;
+import dronesimulation.model.physics.SimulationClock;
+import dronesimulation.model.physics.StepClock;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+
+/**
+ * Runs the simulation in fixed steps of {@link PhysicsConstants#TIME_STEP} seconds.
+ *
+ * <p>Each step, every active drone's controller sets its throttle and thrust direction, the drone
+ * updates itself, and then the physics moves every body, with the ground added by
+ * {@link GroundContactEngine}. The step size never changes: {@link #advance(double)} turns real
+ * time into a whole number of steps, so the same scenario always gives the same result, whatever
+ * the frame rate or the speed.
+ *
+ * <p>The engine can be paused, sped up or slowed down, and reset to the start of its scenario.
+ * Views read it only through {@link #snapshot()}.
+ */
+public final class SimulationEngine {
+
+  /** The slowest speed, in simulated seconds per real second. */
+  public static final double MIN_TIME_SCALE = 0.1;
+
+  /** The fastest speed, in simulated seconds per real second. */
+  public static final double MAX_TIME_SCALE = 10;
+
+  /** The most steps one call to {@link #advance(double)} runs, so a long pause cannot freeze it. */
+  public static final int MAX_STEPS_PER_ADVANCE = 1000;
+
+  private final Function<SimulationClock, Scenario> scenarioFactory;
+  private final double dt = PhysicsConstants.TIME_STEP;
+  private StepClock clock;
+  private Scenario scenario;
+  private PhysicsEngine physics;
+  private boolean paused;
+  private double timeScale = 1;
+  private double owed;
+
+  /**
+   * Creates an engine and builds its scenario.
+   *
+   * @param scenarioFactory builds the scenario; it is given the engine's clock (for example for
+   *     gusty wind) and is called again on every {@link #reset()}, so it must return new drones
+   *     each time
+   * @throws NullPointerException if the factory is {@code null} or returns {@code null}
+   */
+  public SimulationEngine(Function<SimulationClock, Scenario> scenarioFactory) {
+    this.scenarioFactory =
+        Objects.requireNonNull(scenarioFactory, "scenarioFactory must not be null");
+    build();
+  }
+
+  /** Throws the world away and builds the scenario again from the start. Pause and speed stay. */
+  public void reset() {
+    build();
+  }
+
+  /** Runs one fixed step, even when paused (for stepping through a paused simulation). */
+  public void step() {
+    for (Pilot pilot : scenario.pilots()) {
+      Drone drone = pilot.drone();
+      if (!drone.isActive()) {
+        continue;
+      }
+      ControlCommand command = pilot.controller().decide(drone, dt);
+      drone.setThrottle(command.throttle());
+      drone.setThrustDirection(command.direction());
+      drone.update(dt);
+    }
+    physics.step(dt);
+    clock.advance();
+  }
+
+  /**
+   * Moves the simulation on by some real time, scaled by the speed. Runs as many whole steps as
+   * that time covers and keeps the rest for the next call. Does nothing while paused.
+   *
+   * @param realSeconds the real time that passed, in seconds, not negative and finite
+   * @return how many steps were run
+   * @throws IllegalArgumentException if the time is negative or not finite
+   */
+  public int advance(double realSeconds) {
+    if (!Double.isFinite(realSeconds) || realSeconds < 0) {
+      throw new IllegalArgumentException(
+          "Real time must be finite and not negative but was " + realSeconds);
+    }
+    if (paused) {
+      return 0;
+    }
+    owed += realSeconds * timeScale;
+    int steps = 0;
+    while (owed >= dt && steps < MAX_STEPS_PER_ADVANCE) {
+      step();
+      owed -= dt;
+      steps++;
+    }
+    if (steps == MAX_STEPS_PER_ADVANCE) {
+      owed = 0; // fell too far behind: drop the backlog instead of catching up in a burst
+    }
+    return steps;
+  }
+
+  /** Pauses the simulation: {@link #advance(double)} runs no steps until it is resumed. */
+  public void pause() {
+    paused = true;
+  }
+
+  /** Resumes a paused simulation. */
+  public void resume() {
+    paused = false;
+  }
+
+  /**
+   * Tells whether the simulation is paused.
+   *
+   * @return {@code true} if paused
+   */
+  public boolean isPaused() {
+    return paused;
+  }
+
+  /**
+   * Sets the speed.
+   *
+   * @param timeScale simulated seconds per real second, from {@link #MIN_TIME_SCALE} to
+   *     {@link #MAX_TIME_SCALE}
+   * @throws IllegalArgumentException if the speed is out of range or not finite
+   */
+  public void setTimeScale(double timeScale) {
+    if (!(timeScale >= MIN_TIME_SCALE && timeScale <= MAX_TIME_SCALE)) {
+      throw new IllegalArgumentException("Speed must be from " + MIN_TIME_SCALE + " to "
+          + MAX_TIME_SCALE + " but was " + timeScale);
+    }
+    this.timeScale = timeScale;
+  }
+
+  /**
+   * Returns the speed.
+   *
+   * @return simulated seconds per real second
+   */
+  public double getTimeScale() {
+    return timeScale;
+  }
+
+  /**
+   * Returns the simulated time.
+   *
+   * @return seconds since the start or the last reset
+   */
+  public double getTime() {
+    return clock.now();
+  }
+
+  /**
+   * Returns the drones, in the order the scenario lists them.
+   *
+   * @return an unmodifiable list
+   */
+  public List<Drone> getDrones() {
+    return scenario.pilots().stream().map(Pilot::drone).toList();
+  }
+
+  /**
+   * Takes a read-only copy of the simulation for the views.
+   *
+   * @return the snapshot
+   */
+  public WorldSnapshot snapshot() {
+    List<DroneSnapshot> drones = getDrones().stream().map(DroneSnapshot::of).toList();
+    return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones);
+  }
+
+  private void build() {
+    StepClock newClock = new StepClock(dt);
+    Scenario newScenario = Objects.requireNonNull(scenarioFactory.apply(newClock),
+        "scenarioFactory must not return null");
+    PhysicsEngine newPhysics = new GroundContactEngine(new OwnPhysicsEngine(newScenario.forces()));
+    for (Pilot pilot : newScenario.pilots()) {
+      newPhysics.addBody(pilot.drone());
+      pilot.controller().reset();
+    }
+    clock = newClock;
+    scenario = newScenario;
+    physics = newPhysics;
+    owed = 0;
+  }
+}
