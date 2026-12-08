@@ -76,6 +76,12 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void hugeThrustDirectionsStayUnitLength() {
+    drone.setThrustDirection(new Vector3D(1e308, 0, 0));
+    assertEquals(1, drone.getThrustDirection().x(), EPS);
+  }
+
+  @Test
   public void rejectsInvalidControls() {
     assertThrows(IllegalArgumentException.class, () -> drone.setThrottle(-0.1));
     assertThrows(IllegalArgumentException.class, () -> drone.setThrottle(1.1));

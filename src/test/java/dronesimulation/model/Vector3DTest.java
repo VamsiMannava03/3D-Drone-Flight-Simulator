@@ -109,6 +109,16 @@ public class Vector3DTest {
   }
 
   @Test
+  public void handlesExtremeMagnitudes() {
+    assertEquals(1e308, new Vector3D(1e308, 0, 0).magnitude(), 1e293);
+    assertEquals(5e-320, new Vector3D(3e-320, 4e-320, 0).magnitude(), 1e-322);
+    Vector3D huge = new Vector3D(1e308, 1e308, 0).normalize();
+    assertEquals(Math.sqrt(0.5), huge.x(), EPS);
+    assertEquals(Math.sqrt(0.5), huge.y(), EPS);
+    assertEquals(1, new Vector3D(0, 0, 1e-320).normalize().z(), EPS);
+  }
+
+  @Test
   public void normalizeOfZeroVectorThrows() {
     assertThrows(IllegalStateException.class, Vector3D.ZERO::normalize);
   }

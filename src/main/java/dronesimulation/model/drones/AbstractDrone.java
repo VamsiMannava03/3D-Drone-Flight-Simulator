@@ -65,6 +65,7 @@ public abstract class AbstractDrone implements Drone {
 
   @Override
   public final Vector3D ownForces() {
+    // TODO(FR7): unreachable until the Battery from #26 is wired in; getBatteryLevel() is always 1.
     Vector3D thrust = getBatteryLevel() > 0
         ? thrustDirection.scale(throttle * maxThrust)
         : Vector3D.ZERO;
@@ -128,6 +129,12 @@ public abstract class AbstractDrone implements Drone {
     thrustDirection = direction.normalize();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>For now this only checks {@code dt}: battery drain comes once the {@link Battery} from #26
+   * is wired in.
+   */
   @Override
   public void update(double dt) {
     if (!Double.isFinite(dt) || dt <= 0) {
