@@ -1,0 +1,119 @@
+package dronesimulation.model.control;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.ClosedLoop.Sample;
+import dronesimulation.model.physics.NoWind;
+import dronesimulation.model.physics.PhysicsConstants;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests for {@link WaypointController}, flown on the real physics engine.
+ */
+public class WaypointControllerTest {
+
+  private static final double DT = PhysicsConstants.TIME_STEP;
+  private static final Vector3D START = new Vector3D(0, 0, 10);
+  private static final Vector3D POINT = new Vector3D(20, 0, 10);
+
+  @Test
+  public void fliesToItsPointWithinTheLimitsAndArrives() {
+    WaypointController waypoint = new WaypointController(POINT);
+    TestDrone drone = new TestDrone(START);
+    double arrivedAt = -1;
+    List<Sample> flight = ClosedLoop.fly(waypoint, drone, NoWind.INSTANCE, 25);
+
+    for (Sample sample : flight) {
+      assertTrue(sample.horizontalSpeed() <= 5.5, "speed " + sample.horizontalSpeed());
+      assertTrue(sample.tiltDegrees() <= 30 + 1e-9, "tilt " + sample.tiltDegrees());
+      boolean close = sample.distanceTo(POINT) <= WaypointController.DEFAULT_ARRIVAL_DISTANCE;
+      boolean slow = sample.velocity().magnitude() <= WaypointController.DEFAULT_ARRIVAL_SPEED;
+      if (arrivedAt < 0 && close && slow) {
+        arrivedAt = sample.time();
+      }
+    }
+    assertTrue(arrivedAt > 0 && arrivedAt < 6, "arrived at " + arrivedAt + " s");
+    assertTrue(flight.getLast().distanceTo(POINT) < 0.01, "keeps holding the point");
+    assertTrue(waypoint.hasArrived(drone));
+  }
+
+  @Test
+  public void arrivingNeedsToBeBothCloseAndSlow() {
+    WaypointController waypoint = new WaypointController(POINT);
+    TestDrone drone = new TestDrone(START);
+
+    drone.teleport(POINT, new Vector3D(0.6, 0, 0));
+    assertFalse(waypoint.hasArrived(drone), "on the point but too fast");
+    drone.teleport(new Vector3D(19.4, 0, 10), Vector3D.ZERO);
+    assertFalse(waypoint.hasArrived(drone), "still but too far");
+    drone.teleport(new Vector3D(20, 0, 10.6), Vector3D.ZERO);
+    assertFalse(waypoint.hasArrived(drone), "too far above: the distance is in 3D");
+    drone.teleport(POINT, new Vector3D(0, 0, 0.6));
+    assertFalse(waypoint.hasArrived(drone), "climbing too fast: the speed is in 3D");
+    drone.teleport(new Vector3D(19.5, 0, 10), new Vector3D(0.5, 0, 0));
+    assertTrue(waypoint.hasArrived(drone), "exactly at both limits");
+    drone.teleport(new Vector3D(20, 0.3, 10.3), new Vector3D(0, -0.3, 0.2));
+    assertTrue(waypoint.hasArrived(drone));
+  }
+
+  @Test
+  public void theArrivalLimitsCanBeChosen() {
+    WaypointController strict = new WaypointController(POINT, 0.05, 0.1, ControlGains.DEFAULT);
+    TestDrone drone = new TestDrone(new Vector3D(20.1, 0, 10));
+
+    assertFalse(strict.hasArrived(drone));
+    assertTrue(new WaypointController(POINT).hasArrived(drone));
+    assertEquals(0.05, strict.getArrivalDistance(), 0);
+    assertEquals(0.1, strict.getArrivalSpeed(), 0);
+  }
+
+  @Test
+  public void resetForgetsTheIntegral() {
+    WaypointController waypoint = new WaypointController(POINT);
+    TestDrone sinking = new TestDrone(POINT, new Vector3D(0, 0, -0.1));
+    for (int i = 0; i < 10; i++) {
+      waypoint.decide(sinking, DT);
+    }
+
+    waypoint.reset();
+
+    double hoverThrottle = TestDrone.MASS * PhysicsConstants.GRAVITY / TestDrone.MAX_THRUST;
+    assertEquals(hoverThrottle, waypoint.decide(new TestDrone(POINT), DT).throttle(), 1e-12);
+  }
+
+  @Test
+  public void keepsItsSettings() {
+    WaypointController waypoint = new WaypointController(POINT);
+
+    assertEquals(POINT, waypoint.getTarget());
+    assertSame(ControlGains.DEFAULT, waypoint.getGains());
+    assertEquals(0.5, WaypointController.DEFAULT_ARRIVAL_DISTANCE, 0);
+    assertEquals(0.5, WaypointController.DEFAULT_ARRIVAL_SPEED, 0);
+    assertEquals(0.5, waypoint.getArrivalDistance(), 0);
+    assertEquals(0.5, waypoint.getArrivalSpeed(), 0);
+  }
+
+  @Test
+  public void rejectsInvalidArguments() {
+    ControlGains gains = ControlGains.DEFAULT;
+    WaypointController waypoint = new WaypointController(POINT);
+
+    assertThrows(NullPointerException.class, () -> new WaypointController(null));
+    assertThrows(NullPointerException.class, () -> new WaypointController(POINT, 1, 1, null));
+    assertThrows(IllegalArgumentException.class, () -> new WaypointController(POINT, 0, 1, gains));
+    assertThrows(IllegalArgumentException.class, () -> new WaypointController(POINT, 1, 0, gains));
+    assertThrows(IllegalArgumentException.class,
+        () -> new WaypointController(POINT, Double.NaN, 1, gains));
+    assertThrows(IllegalArgumentException.class,
+        () -> new WaypointController(POINT, 1, Double.POSITIVE_INFINITY, gains));
+    assertThrows(NullPointerException.class, () -> waypoint.hasArrived(null));
+    assertThrows(NullPointerException.class, () -> waypoint.decide(null, DT));
+    assertThrows(IllegalArgumentException.class, () -> waypoint.decide(new TestDrone(START), -1));
+  }
+}
