@@ -64,10 +64,18 @@ Sophakotra Son @Ulton321
 Requires JDK 25 and Maven 3.9 or newer.
 
 ```bash
-mvn test       # compile and run all JUnit tests
-mvn compile
-java -cp target/classes dronesimulation.Main
+./mvnw verify          # compile, run all JUnit tests and check coverage
+./mvnw javafx:run      # open the Hover window (3D view, top and side views)
+./mvnw javafx:run -Djavafx.args=text                 # the same demo in the console
+./mvnw javafx:run -Djavafx.args=--seed=7             # another gust pattern
+./mvnw javafx:run "-Djavafx.args=--screenshot=shots/hover.png --screenshot-at=6"
 ```
+
+On Windows use `mvnw.cmd` in place of `./mvnw`. In the window: **Pause**/**Resume**,
+**Step** (one 0.01 s step), **Reset**, **Speed** (0.25x to 8x) and **Select drone**. In the 3D
+view drag to turn, right-drag to move, scroll to zoom, and tick **Follow selected drone** to
+follow it. The demo flies four quadcopters with the team's hover, waypoint and altitude-hold
+controllers over a small town in seeded gusty wind; the same seed always gives the same flight.
 
 ## Progress so Far
 
