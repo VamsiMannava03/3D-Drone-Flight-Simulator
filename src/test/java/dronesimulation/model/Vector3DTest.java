@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -121,6 +122,56 @@ public class Vector3DTest {
   @Test
   public void normalizeOfZeroVectorThrows() {
     assertThrows(IllegalStateException.class, Vector3D.ZERO::normalize);
+    assertThrows(IllegalStateException.class, new Vector3D(-0.0, 0, -0.0)::normalize);
+  }
+
+  @Test
+  public void magnitudeOfAHugeVectorDoesNotOverflow() {
+    // The squares overflow to infinity although the length itself fits in a double
+    assertEquals(1e308, new Vector3D(1e308, 0, 0).magnitude(), 0);
+    assertEquals(1, new Vector3D(3e200, 4e200, 0).magnitude() / 5e200, EPS);
+  }
+
+  @Test
+  public void magnitudeOfATinyVectorDoesNotUnderflow() {
+    // The squares underflow to zero although the vector is not the zero vector
+    assertEquals(1e-200, new Vector3D(0, -1e-200, 0).magnitude(), 0);
+    assertEquals(1, new Vector3D(3e-200, 0, 4e-200).magnitude() / 5e-200, EPS);
+    assertEquals(Double.MIN_VALUE, new Vector3D(0, 0, Double.MIN_VALUE).magnitude(), 0);
+  }
+
+  @Test
+  public void magnitudeIsInfiniteOnlyWhenTheLengthIsTooLargeForADouble() {
+    double max = Double.MAX_VALUE;
+    assertEquals(Double.POSITIVE_INFINITY, new Vector3D(max, max, 0).magnitude(), 0);
+  }
+
+  @Test
+  public void normalizeWorksForHugeAndTinyVectors() {
+    assertVector(1, 0, 0, new Vector3D(1e308, 0, 0).normalize());
+    assertVector(Math.sqrt(0.5), Math.sqrt(0.5), 0, new Vector3D(1e200, 1e200, 0).normalize());
+    double max = Double.MAX_VALUE;
+    assertVector(Math.sqrt(0.5), 0, -Math.sqrt(0.5), new Vector3D(max, 0, -max).normalize());
+    assertVector(0, 0, -1, new Vector3D(0, 0, -1e-200).normalize());
+    assertVector(1, 0, 0, new Vector3D(Double.MIN_VALUE, 0, 0).normalize());
+    // Squares in the subnormal range lose digits, so this used to give (0.6036, 0.8048, 0)
+    assertVector(0.6, 0.8, 0, new Vector3D(3e-162, 4e-162, 0).normalize());
+  }
+
+  @Test
+  public void normalizeGivesAUnitVectorForVectorsOfAnySize() {
+    Random random = new Random(42);
+    for (int i = 0; i < 1000; i++) {
+      // Sizes from 1e-300 to 1e300, far past where the squares overflow or underflow
+      double size = Math.pow(10, random.nextInt(601) - 300);
+      Vector3D v = new Vector3D(random.nextGaussian() * size, random.nextGaussian() * size,
+          random.nextGaussian() * size);
+      Vector3D n = v.normalize();
+      assertEquals(1, n.magnitude(), 1e-15, v::toString);
+      assertEquals(Math.signum(v.x()), Math.signum(n.x()), 0, v::toString);
+      assertEquals(Math.signum(v.y()), Math.signum(n.y()), 0, v::toString);
+      assertEquals(Math.signum(v.z()), Math.signum(n.z()), 0, v::toString);
+    }
   }
 
   @Test

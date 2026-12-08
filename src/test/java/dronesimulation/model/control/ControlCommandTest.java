@@ -39,6 +39,16 @@ public class ControlCommandTest {
   }
 
   @Test
+  public void keepsTheDirectionOfVeryLargeAndVerySmallVectors() {
+    // Both used to fail: 1e308 became the zero vector and 1e-200 was rejected as zero
+    ControlCommand huge = new ControlCommand(0.5, new Vector3D(1e308, 0, 0));
+    ControlCommand tiny = new ControlCommand(0.5, new Vector3D(0, -1e-200, 0));
+
+    assertEquals(new Vector3D(1, 0, 0), huge.direction());
+    assertEquals(new Vector3D(0, -1, 0), tiny.direction());
+  }
+
+  @Test
   public void rejectsThrottleOutsideZeroToOne() {
     assertThrows(IllegalArgumentException.class, () -> new ControlCommand(-0.01, Vector3D.UP));
     assertThrows(IllegalArgumentException.class, () -> new ControlCommand(1.01, Vector3D.UP));
@@ -55,6 +65,8 @@ public class ControlCommandTest {
   public void rejectsANullOrZeroDirection() {
     assertThrows(NullPointerException.class, () -> new ControlCommand(0.5, null));
     assertThrows(IllegalArgumentException.class, () -> new ControlCommand(0.5, Vector3D.ZERO));
+    assertThrows(IllegalArgumentException.class,
+        () -> new ControlCommand(0.5, new Vector3D(-0.0, 0, 0)));
   }
 
   @Test
