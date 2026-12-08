@@ -1,36 +1,29 @@
 package dronesimulation.view.fx;
 
 import dronesimulation.controller.HoverFacade;
-import dronesimulation.model.engine.SimulationEngine;
+import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.view.SimulationView;
-import dronesimulation.view.panel.ControlPanelModel;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
-import dronesimulation.view.panel.DroneStatusModel;
-import dronesimulation.view.panel.EventLog;
-import dronesimulation.view.panel.MissionEditorModel;
 import dronesimulation.view.scene.World3D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
+import javafx.animation.AnimationTimer;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
-import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
@@ -39,58 +32,57 @@ import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import javax.imageio.ImageIO;
 
 /**
- * The Hover window: the control panel on top, the simulation in the middle (a 3D view, or the
- * top-down and side views), the drone status on the right, and the mission editor and event
- * log below. It is a {@link SimulationView}: it receives read-only snapshots and events, and
- * changes the simulation only through the {@link HoverFacade}.
+ * The Hover window: a toolbar on top and the simulation below, as a 3D view or as the top-down
+ * and side views. It runs the simulation through the {@link HoverFacade} once per frame and
+ * shows the read-only snapshot it gets back; it never changes the model itself.
  */
 public final class HoverApp extends Application implements SimulationView {
 
   /** The window title. */
   public static final String TITLE = "Hover drone flight simulator";
 
+  /** The longest frame the simulation is moved on by, so a stall does not jump far ahead. */
+  private static final double MAX_FRAME_SECONDS = 0.1;
+
   /**
    * What the window needs from the program that opens it.
    *
-   * @param engine the simulation, run on its own thread at the given frame rate
-   * @param frameRate snapshots per second
-   * @param connect hooks a view up to the simulation's snapshots and events
-   * @param screenshot if not null, save pictures of the views here and close
+   * @param hover the simulation
+   * @param screenshot if not {@code null}, save pictures of the views here and close
    * @param screenshotAt how many simulated seconds to wait before the pictures
    */
-  public record Setup(SimulationEngine engine, double frameRate,
-      Consumer<SimulationView> connect, Path screenshot, double screenshotAt) {
+  public record Setup(HoverFacade hover, Path screenshot, double screenshotAt) {
 
     /**
      * Checks the setup.
      *
-     * @throws NullPointerException if the engine or the connector is missing
+     * @throws NullPointerException if the facade is missing
      */
     public Setup {
-      Objects.requireNonNull(engine, "engine");
-      Objects.requireNonNull(connect, "connect");
+      Objects.requireNonNull(hover, "hover");
     }
   }
 
   private static Setup setup;
 
-  private final AtomicReference<WorldSnapshot> pending = new AtomicReference<>();
-  private final Queue<String> messages = new ConcurrentLinkedQueue<>();
   private final DroneSelection selection = new DroneSelection();
   private final DronePalette palette = new DronePalette();
-  private ControlPane controls;
-  private StatusPane status;
-  private MissionEditorPane editor;
-  private EventLogPane log;
+  private HoverFacade hover;
   private World3D world3d;
   private PlanView top;
   private PlanView side;
   private TabPane views;
+  private Label clock;
+  private Button pause;
+  private ComboBox<String> drones;
+  private AnimationTimer loop;
   private Stage stage;
   private WorldSnapshot latest;
   private boolean shooting;
@@ -113,18 +105,14 @@ public final class HoverApp extends Application implements SimulationView {
   @Override
   public void start(Stage primary) {
     stage = primary;
-    HoverFacade hover = new HoverFacade(setup.engine());
-    controls = new ControlPane(new ControlPanelModel(hover, selection));
-    status = new StatusPane(new DroneStatusModel(selection), selection);
-    editor = new MissionEditorPane(new MissionEditorModel(hover, selection, Platform::runLater));
-    log = new EventLogPane(new EventLog());
+    hover = setup.hover();
     world3d = new World3D(selection, palette);
     top = new PlanView(PlanView.Projection.TOP, selection, palette);
     side = new PlanView(PlanView.Projection.SIDE, selection, palette);
 
     CheckBox follow = new CheckBox("Follow selected drone");
     follow.setOnAction(e -> world3d.setFollowing(follow.isSelected()));
-    Button overview = Panes.button("Overview", () -> {
+    Button overview = button("Overview", () -> {
       world3d.overview();
       follow.setSelected(false);
     });
@@ -138,67 +126,78 @@ public final class HoverApp extends Application implements SimulationView {
     views = new TabPane(new Tab("3D view", pane3d), new Tab("Top and side views", plans));
     views.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
-    BorderPane centre = new BorderPane(views, null, status, null, null);
-    SplitPane bottom = new SplitPane(editor, log);
-    bottom.setDividerPositions(0.5);
-    SplitPane main = new SplitPane(centre, bottom);
-    main.setOrientation(Orientation.VERTICAL);
-    main.setDividerPositions(0.7);
-    BorderPane root = new BorderPane(main, controls, null, null, null);
-
+    BorderPane root = new BorderPane(views, toolbar(), null, null, null);
     stage.setTitle(TITLE);
-    stage.setScene(new Scene(root, 1440, 920));
-    stage.setMinWidth(1000);
-    stage.setMinHeight(640);
+    stage.setScene(new Scene(root, 1280, 800));
+    stage.setMinWidth(800);
+    stage.setMinHeight(560);
     stage.setOnCloseRequest(e -> {
+      loop.stop();
       world3d.stop();
-      setup.engine().stop();
       Platform.exit();
     });
     stage.show();
 
-    setup.connect().accept(this);
-    Thread simulation = new Thread(() -> setup.engine().runRealtime(setup.frameRate()),
-        "simulation");
-    simulation.setDaemon(true);
-    simulation.start();
+    show(hover.snapshot());
+    loop = new AnimationTimer() {
+      private long last;
+
+      @Override
+      public void handle(long now) {
+        double seconds = last == 0 ? 0 : Math.min(MAX_FRAME_SECONDS, (now - last) / 1e9);
+        last = now;
+        show(hover.advance(seconds));
+      }
+    };
+    loop.start();
+  }
+
+  private HBox toolbar() {
+    pause = button("Pause", () -> {
+      boolean paused = hover.togglePause();
+      pause.setText(paused ? "Resume" : "Pause");
+    });
+    Button step = button("Step", () -> show(hover.stepOnce()));
+    Button reset = button("Reset", () -> show(hover.reset()));
+    ComboBox<Double> speed = new ComboBox<>();
+    speed.getItems().addAll(SPEED_STEPS);
+    speed.setValue(1.0);
+    speed.setOnAction(e -> hover.setSpeed(speed.getValue()));
+    drones = new ComboBox<>();
+    drones.setPromptText("Select drone");
+    drones.setOnAction(e -> selection.set(drones.getValue()));
+    clock = new Label();
+    clock.setStyle("-fx-font-family: monospace;");
+    Region gap = new Region();
+    HBox.setHgrow(gap, Priority.ALWAYS);
+    HBox bar = new HBox(8, pause, step, reset, new Label("Speed"), speed, drones, gap, clock);
+    bar.setAlignment(Pos.CENTER_LEFT);
+    bar.setPadding(new Insets(6, 8, 6, 8));
+    return bar;
+  }
+
+  private static Button button(String text, Runnable action) {
+    Button button = new Button(text);
+    button.setOnAction(e -> action.run());
+    return button;
   }
 
   @Override
   public void render(WorldSnapshot snapshot) {
-    if (pending.getAndSet(snapshot) == null) {
-      Platform.runLater(() -> apply(pending.getAndSet(null)));
-    }
+    Platform.runLater(() -> show(snapshot));
   }
 
-  @Override
-  public void showMessage(String message) {
-    messages.add(message);
-    Platform.runLater(this::drainMessages);
-  }
-
-  private void drainMessages() {
-    List<String> lines = new ArrayList<>();
-    String line;
-    while ((line = messages.poll()) != null) {
-      lines.add(line);
-    }
-    if (!lines.isEmpty()) {
-      log.append(lines);
-    }
-  }
-
-  private void apply(WorldSnapshot snapshot) {
-    if (snapshot == null) {
-      return;
-    }
+  private void show(WorldSnapshot snapshot) {
     if (latest != null && snapshot.time() < latest.time()) {
-      palette.clear();
+      palette.clear(); // the simulation was reset
     }
     latest = snapshot;
-    controls.update(snapshot);
-    status.update(snapshot);
-    editor.update(snapshot);
+    List<String> ids = snapshot.drones().stream().map(DroneSnapshot::id).toList();
+    if (!drones.getItems().equals(ids)) {
+      drones.getItems().setAll(ids);
+    }
+    clock.setText(String.format(Locale.ROOT, "t = %6.2f s   speed %.2fx%s", snapshot.time(),
+        snapshot.timeScale(), snapshot.paused() ? "   (paused)" : ""));
     world3d.update(snapshot);
     top.update(snapshot);
     side.update(snapshot);
@@ -217,12 +216,7 @@ public final class HoverApp extends Application implements SimulationView {
       views.getSelectionModel().select(1);
       after(0.8, () -> {
         save(dir.resolve(name + "-2d.png"));
-        world3d.setFollowing(true);
-        views.getSelectionModel().select(0);
-        after(2.5, () -> {
-          save(dir.resolve(name + "-follow.png"));
-          stage.getOnCloseRequest().handle(null);
-        });
+        stage.getOnCloseRequest().handle(null);
       });
     });
   }

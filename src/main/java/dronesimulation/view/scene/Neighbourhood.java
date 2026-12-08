@@ -1,6 +1,6 @@
 package dronesimulation.view.scene;
 
-import dronesimulation.model.world.Building;
+import dronesimulation.model.obstacles.Building;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

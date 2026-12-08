@@ -1,0 +1,69 @@
+package dronesimulation.controller;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.SimulationEngine;
+import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.obstacles.Building;
+import org.junit.jupiter.api.Test;
+
+/** Tests for {@link DemoScenario}. */
+public class DemoScenarioTest {
+
+  private static SimulationEngine demo(long seed) {
+    return new SimulationEngine(DemoScenario.factory(seed));
+  }
+
+  @Test
+  public void startsWithFourDronesOnTheirPadsAndATown() {
+    WorldSnapshot start = demo(DemoScenario.DEFAULT_SEED).snapshot();
+
+    assertEquals(4, start.drones().size());
+    for (DroneSnapshot d : start.drones()) {
+      assertEquals(0, d.position().z());
+      assertEquals(d.position(), d.home());
+      assertEquals("FLYING", d.state());
+    }
+    assertEquals(16, DemoScenario.town().size());
+    assertTrue(start.obstacles().stream().allMatch(o -> o instanceof Building));
+  }
+
+  @Test
+  public void theDronesTakeOffAndFlyTowardsTheirTargets() {
+    SimulationEngine engine = demo(DemoScenario.DEFAULT_SEED);
+
+    for (int i = 0; i < 1000; i++) {
+      engine.step();
+    }
+
+    for (DroneSnapshot d : engine.snapshot().drones()) {
+      assertEquals("FLYING", d.state(), d.id() + " is still flying");
+      assertTrue(d.position().z() > 5, d.id() + " climbed: " + d.position());
+    }
+    DroneSnapshot q1 = engine.snapshot().drones().get(0);
+    assertNotNull(q1.target());
+    assertTrue(q1.position().subtract(new Vector3D(10, 5, 15)).magnitude() < 3,
+        "q1 holds near its hover point: " + q1.position());
+  }
+
+  @Test
+  public void theSameSeedGivesTheSameFlightAndAnotherSeedDoesNot() {
+    SimulationEngine a = demo(7);
+    SimulationEngine b = demo(7);
+    SimulationEngine c = demo(8);
+
+    for (int i = 0; i < 300; i++) {
+      a.step();
+      b.step();
+      c.step();
+    }
+
+    assertEquals(a.snapshot().drones(), b.snapshot().drones());
+    assertNotEquals(a.snapshot().drones(), c.snapshot().drones());
+  }
+}

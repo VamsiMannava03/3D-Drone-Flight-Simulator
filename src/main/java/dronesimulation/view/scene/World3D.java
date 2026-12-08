@@ -5,7 +5,6 @@ import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.obstacles.SphereObstacle;
-import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
 import java.util.HashMap;
@@ -34,7 +33,7 @@ import javafx.scene.shape.VertexFormat;
 import javafx.scene.transform.Affine;
 
 /**
- * The 3D view: the landscape and town, no-fly zones, and every drone with its trail and
+ * The 3D view: the landscape and town, and every drone with its trail and
  * target, seen through an orbit camera. Drag to turn the camera, drag with the right button
  * to move it, and scroll to zoom. With follow on, the camera keeps the selected drone in the
  * middle.
@@ -53,7 +52,6 @@ public final class World3D extends StackPane {
   private static final int DARK = 0x24272C;
   private static final int ROTOR = 0x15171A;
   private static final int THRUST = 0xFFDB40;
-  private static final int ZONE = 0xEF4444;
 
   private static final float[] QUAD_FRAME = DroneModels.quadFrame().toArray();
   private static final float[] QUAD_BODY = DroneModels.quadBody().toArray();
@@ -65,14 +63,11 @@ public final class World3D extends StackPane {
   private static final float[] PROPELLER = DroneModels.propeller().toArray();
   private static final float[] PAD =
       new MeshBuilder().disc(Mat4.identity(), 1, 0, 40).toArray();
-  private static final float[] ZONE_WALL =
-      new MeshBuilder().cylinder(Mat4.identity(), 1, 0, 1, 64, false).toArray();
 
   private final DroneSelection selection;
   private final DronePalette palette;
   private final Group world = new Group();
   private final Group town = new Group();
-  private final Group zones = new Group();
   private final Group drones = new Group();
   private final Group lines = new Group();
   private final Pane labels = new Pane();
@@ -85,7 +80,6 @@ public final class World3D extends StackPane {
   private final SubScene subScene;
   private final AnimationTimer timer;
   private List<Obstacle> builtFor;
-  private List<NoFlyZone> zonesFor;
   private WorldSnapshot latest;
   private double lastTime = -1;
   private boolean following;
@@ -103,7 +97,7 @@ public final class World3D extends StackPane {
     this.selection = Objects.requireNonNull(selection, "selection");
     this.palette = Objects.requireNonNull(palette, "palette");
     world.getTransforms().add(new Affine(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0));
-    world.getChildren().addAll(landscape(), town, drones, lines, zones, lights(), camera);
+    world.getChildren().addAll(landscape(), town, drones, lines, lights(), camera);
     camera.setFieldOfView(FIELD_OF_VIEW);
     camera.setNearClip(0.3);
     camera.setFarClip(9000);
@@ -241,10 +235,6 @@ public final class World3D extends StackPane {
       builtFor = s.obstacles();
       rebuildTown(s.obstacles());
     }
-    if (!s.noFlyZones().equals(zonesFor)) {
-      zonesFor = s.noFlyZones();
-      rebuildZones(s.noFlyZones());
-    }
     nodes.keySet().removeIf(id -> {
       boolean gone = s.drones().stream().noneMatch(d -> d.id().equals(id));
       if (gone) {
@@ -282,17 +272,6 @@ public final class World3D extends StackPane {
     }
   }
 
-  private void rebuildZones(List<NoFlyZone> noFlyZones) {
-    zones.getChildren().clear();
-    for (NoFlyZone z : noFlyZones) {
-      MeshView wall = FxMeshes.view(new MeshBuilder().append(ZONE_WALL,
-          Mat4.mul(Mat4.translation(z.centreX(), z.centreY(), 0),
-              Mat4.scale(z.radius(), z.radius(), z.ceiling()))).toArray(),
-          FxMeshes.rgb(ZONE, 0.13));
-      zones.getChildren().add(wall);
-    }
-  }
-
   private void drawLines(WorldSnapshot s) {
     Map<Integer, MeshBuilder> byColour = new HashMap<>();
     double width = Math.max(0.12, orbit.getDistance() * 0.0022);
@@ -327,11 +306,6 @@ public final class World3D extends StackPane {
       if (d.id().equals(selection.get())) {
         Lines.ring(own, centre[0], centre[1], centre[2], 2.2, 32, width);
       }
-    }
-    MeshBuilder zoneRings = byColour.computeIfAbsent(ZONE, c -> new MeshBuilder());
-    for (NoFlyZone z : s.noFlyZones()) {
-      Lines.ring(zoneRings, z.centreX(), z.centreY(), 0.1, z.radius(), 64, width * 1.5);
-      Lines.ring(zoneRings, z.centreX(), z.centreY(), z.ceiling(), z.radius(), 64, width);
     }
     for (Map.Entry<Integer, MeshBuilder> e : byColour.entrySet()) {
       TriangleMesh mesh = lineMeshes.get(e.getKey());

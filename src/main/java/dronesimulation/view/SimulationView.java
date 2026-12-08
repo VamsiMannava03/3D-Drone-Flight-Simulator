@@ -9,8 +9,8 @@ import java.util.List;
  */
 public interface SimulationView {
 
-  /** The simulation speeds views offer: the 2D speed box and the 3D view's + and - keys. */
-  List<Double> SPEED_STEPS = List.of(0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0);
+  /** The simulation speeds the window offers in its speed box. */
+  List<Double> SPEED_STEPS = List.of(0.25, 0.5, 1.0, 2.0, 4.0, 8.0);
 
   /**
    * Shows the world as it is in the snapshot. May be called from the simulation thread.

@@ -1,7 +1,7 @@
 package dronesimulation.view.scene;
 
 import dronesimulation.model.obstacles.Obstacle;
-import dronesimulation.model.world.Building;
+import dronesimulation.model.obstacles.Building;
 import java.util.ArrayList;
 import java.util.List;
 

@@ -49,12 +49,12 @@ public class TextView implements SimulationView {
     out.printf(Locale.ROOT, "--- t = %.2f s%s ---%n", snapshot.time(),
         snapshot.paused() ? " (paused)" : "");
     for (DroneSnapshot d : snapshot.drones()) {
-      out.printf(Locale.ROOT, "%-5s %-10s %-9s pos=(%.2f, %.2f, %.2f)  speed=%5.2f m/s  throttle=%3.0f%%  "
-              + "battery=%3.0f%%  mass=%.2f kg  %s%n",
+      out.printf(Locale.ROOT, "%-5s %-10s %-9s pos=(%.2f, %.2f, %.2f)  speed=%5.2f m/s  "
+              + "throttle=%3.0f%%  battery=%3.0f%%%n",
           d.id(), d.type(), d.state(), noNegativeZero(d.position().x()),
           noNegativeZero(d.position().y()), noNegativeZero(d.position().z()),
           d.velocity().magnitude(), d.throttle() * 100,
-          d.batteryLevel() * 100, d.mass(), d.command().isEmpty() ? "" : "[" + d.command() + "]");
+          d.batteryLevel() * 100);
     }
   }
 

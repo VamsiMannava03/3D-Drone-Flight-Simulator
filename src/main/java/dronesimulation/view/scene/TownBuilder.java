@@ -3,7 +3,7 @@ package dronesimulation.view.scene;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.obstacles.BoxObstacle;
 import dronesimulation.model.obstacles.Obstacle;
-import dronesimulation.model.world.Building;
+import dronesimulation.model.obstacles.Building;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;

@@ -6,8 +6,7 @@ import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.BoxObstacle;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.obstacles.SphereObstacle;
-import dronesimulation.model.world.Building;
-import dronesimulation.model.world.NoFlyZone;
+import dronesimulation.model.obstacles.Building;
 import dronesimulation.view.Bounds2D;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
@@ -28,7 +27,7 @@ import javafx.scene.text.FontWeight;
 
 /**
  * A 2D view of the world from above or from the south side, with a grid in metres. It fits
- * itself to everything it has seen, and draws buildings, no-fly zones, trails and drones.
+ * itself to everything it has seen, and draws buildings, trails and drones.
  */
 public final class PlanView extends Pane {
 
@@ -73,8 +72,6 @@ public final class PlanView extends Pane {
   private static final Color BUILDING = Color.web("#94A3B8");
   private static final Color HOUSE_WALL = Color.web("#E4D6B8");
   private static final Color HOUSE_ROOF = Color.web("#9C5A44");
-  private static final Color ZONE_FILL = Color.rgb(220, 38, 38, 0.16);
-  private static final Color ZONE_EDGE = Color.rgb(220, 38, 38, 0.63);
   private static final Color SHADOW = Color.rgb(0, 0, 0, 0.16);
 
   private final Projection projection;
@@ -122,10 +119,6 @@ public final class PlanView extends Pane {
         double[] box = bounds(o);
         include(new Vector3D(box[0], box[1], box[2]));
         include(new Vector3D(box[3], box[4], box[5]));
-      }
-      for (NoFlyZone z : snapshot.noFlyZones()) {
-        include(new Vector3D(z.centreX() - z.radius(), z.centreY() - z.radius(), 0));
-        include(new Vector3D(z.centreX() + z.radius(), z.centreY() + z.radius(), z.ceiling()));
       }
     }
     latest = snapshot;
@@ -217,7 +210,6 @@ public final class PlanView extends Pane {
       double y = Math.round(m.toY(v)) + 0.5;
       g.strokeLine(LEFT, y, LEFT + plotW, y);
     }
-    paintZones(g, m);
     paintObstacles(g, m);
     if (projection == Projection.SIDE) {
       g.setStroke(GROUND_LINE);
@@ -304,25 +296,6 @@ public final class PlanView extends Pane {
       double[] ys = {m.toY(eaves), m.toY(eaves), m.toY(max.z())};
       g.fillPolygon(xs, ys, 3);
       g.strokePolygon(xs, ys, 3);
-    }
-  }
-
-  private void paintZones(GraphicsContext g, Mapper m) {
-    g.setLineWidth(1.5);
-    for (NoFlyZone z : latest.noFlyZones()) {
-      double[] r = projection == Projection.TOP
-          ? rect(m, z.centreX() - z.radius(), z.centreY() - z.radius(),
-              z.centreX() + z.radius(), z.centreY() + z.radius())
-          : rect(m, z.centreX() - z.radius(), 0, z.centreX() + z.radius(), z.ceiling());
-      g.setFill(ZONE_FILL);
-      g.setStroke(ZONE_EDGE);
-      if (projection == Projection.TOP) {
-        g.fillOval(r[0], r[1], r[2], r[3]);
-        g.strokeOval(r[0], r[1], r[2], r[3]);
-      } else {
-        g.fillRect(r[0], r[1], r[2], r[3]);
-        g.strokeRect(r[0], r[1], r[2], r[3]);
-      }
     }
   }
 
