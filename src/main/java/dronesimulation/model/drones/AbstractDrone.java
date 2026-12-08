@@ -1,0 +1,239 @@
+package dronesimulation.model.drones;
+
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.physics.DragArea;
+import java.util.Objects;
+
+/**
+ * Shared behavior of every drone type (Template Method pattern).
+ *
+ * <p>Holds the throttle, thrust direction and lifecycle state, and applies the landing rule.
+ * {@link #ownForces()} is the template: it adds the thrust and the type's {@link #extraForces()},
+ * such as a fixed wing's lift. A new drone starts idle and at rest, with the throttle off and
+ * pointing up.
+ */
+public abstract class AbstractDrone implements Drone {
+
+  /** The fastest downward speed, in m/s, at which a drone lands instead of crashing. */
+  public static final double SAFE_LANDING_SPEED = 3.0;
+
+  private final String id;
+  private final double mass;
+  private final double maxThrust;
+  private final double radius;
+  private final DragArea dragArea;
+  private Vector3D position;
+  private Vector3D velocity = Vector3D.ZERO;
+  private double throttle;
+  private Vector3D thrustDirection = Vector3D.UP;
+  private DroneState state = IdleState.INSTANCE;
+
+  /**
+   * Creates an idle drone at rest.
+   *
+   * @param id the unique id, not blank
+   * @param mass the mass in kilograms, positive and finite
+   * @param maxThrust the maximum thrust in newtons, positive and finite
+   * @param radius the collision radius in metres, positive and finite
+   * @param dragArea how much the drone resists the air, not {@code null}
+   * @param position the starting position in metres, not {@code null}
+   * @throws NullPointerException if any object argument is {@code null}
+   * @throws IllegalArgumentException if the id is blank or a number is out of range
+   */
+  protected AbstractDrone(String id, double mass, double maxThrust, double radius,
+      DragArea dragArea, Vector3D position) {
+    Objects.requireNonNull(id, "id must not be null");
+    if (id.isBlank()) {
+      throw new IllegalArgumentException("id must not be blank");
+    }
+    this.id = id;
+    this.mass = requirePositive("Mass", mass);
+    this.maxThrust = requirePositive("Max thrust", maxThrust);
+    this.radius = requirePositive("Radius", radius);
+    this.dragArea = Objects.requireNonNull(dragArea, "dragArea must not be null");
+    setPosition(position);
+  }
+
+  /**
+   * Returns the forces this type adds on top of thrust. Override it to add, for example, lift.
+   *
+   * @return the extra force in newtons; {@link Vector3D#ZERO} here
+   */
+  protected Vector3D extraForces() {
+    return Vector3D.ZERO;
+  }
+
+  @Override
+  public final Vector3D ownForces() {
+    // TODO(FR7): unreachable until the Battery from #26 is wired in; getBatteryLevel() is always 1.
+    Vector3D thrust = getBatteryLevel() > 0
+        ? thrustDirection.scale(throttle * maxThrust)
+        : Vector3D.ZERO;
+    return thrust.add(extraForces());
+  }
+
+  @Override
+  public String getId() {
+    return id;
+  }
+
+  @Override
+  public DroneState getState() {
+    return state;
+  }
+
+  /**
+   * Returns the battery level. The battery does not drain yet, so it is always full.
+   *
+   * @return 1.0
+   */
+  @Override
+  public double getBatteryLevel() {
+    return 1.0;
+  }
+
+  @Override
+  public double getMaxThrust() {
+    return maxThrust;
+  }
+
+  @Override
+  public double getRadius() {
+    return radius;
+  }
+
+  @Override
+  public double getThrottle() {
+    return throttle;
+  }
+
+  @Override
+  public void setThrottle(double throttle) {
+    if (!(throttle >= 0 && throttle <= 1)) {
+      throw new IllegalArgumentException("Throttle must be from 0.0 to 1.0 but was " + throttle);
+    }
+    this.throttle = throttle;
+  }
+
+  @Override
+  public Vector3D getThrustDirection() {
+    return thrustDirection;
+  }
+
+  @Override
+  public void setThrustDirection(Vector3D direction) {
+    Objects.requireNonNull(direction, "direction must not be null");
+    if (direction.magnitude() == 0) {
+      throw new IllegalArgumentException("direction must not be the zero vector");
+    }
+    thrustDirection = direction.normalize();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>For now this only checks {@code dt}: battery drain comes once the {@link Battery} from #26
+   * is wired in.
+   */
+  @Override
+  public void update(double dt) {
+    if (!Double.isFinite(dt) || dt <= 0) {
+      throw new IllegalArgumentException("dt must be positive and finite but was " + dt);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>On a soft touchdown the drone stops; a drone that was still flying goes through landing
+   * first.
+   */
+  @Override
+  public void onGroundContact(double verticalSpeed) {
+    if (!Double.isFinite(verticalSpeed) || verticalSpeed < 0) {
+      throw new IllegalArgumentException(
+          "Vertical speed must be finite and not negative but was " + verticalSpeed);
+    }
+    if (state != FlyingState.INSTANCE && state != LandingState.INSTANCE) {
+      return;
+    }
+    if (verticalSpeed > SAFE_LANDING_SPEED) {
+      crash();
+      return;
+    }
+    if (state == FlyingState.INSTANCE) {
+      land();
+    }
+    state = state.touchDown();
+    velocity = Vector3D.ZERO;
+  }
+
+  @Override
+  public void takeOff() {
+    state = state.takeOff();
+  }
+
+  @Override
+  public void climbComplete() {
+    state = state.climbComplete();
+  }
+
+  @Override
+  public void land() {
+    state = state.land();
+  }
+
+  @Override
+  public void crash() {
+    state = state.crash();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @return {@code true} while taking off, flying or landing
+   */
+  @Override
+  public boolean isActive() {
+    return state == TakingOffState.INSTANCE
+        || state == FlyingState.INSTANCE
+        || state == LandingState.INSTANCE;
+  }
+
+  @Override
+  public Vector3D getPosition() {
+    return position;
+  }
+
+  @Override
+  public void setPosition(Vector3D position) {
+    this.position = Objects.requireNonNull(position, "position must not be null");
+  }
+
+  @Override
+  public Vector3D getVelocity() {
+    return velocity;
+  }
+
+  @Override
+  public void setVelocity(Vector3D velocity) {
+    this.velocity = Objects.requireNonNull(velocity, "velocity must not be null");
+  }
+
+  @Override
+  public double getMass() {
+    return mass;
+  }
+
+  @Override
+  public DragArea getDragArea() {
+    return dragArea;
+  }
+
+  private static double requirePositive(String name, double value) {
+    if (!Double.isFinite(value) || value <= 0) {
+      throw new IllegalArgumentException(name + " must be positive and finite but was " + value);
+    }
+    return value;
+  }
+}

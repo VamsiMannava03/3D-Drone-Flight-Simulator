@@ -48,6 +48,7 @@ public class NullDroneTest {
     drone.update(0.01);
     drone.onGroundContact(5);
     drone.takeOff();
+    drone.climbComplete();
     drone.land();
     drone.crash();
     assertEquals(0, drone.getThrottle(), 0);

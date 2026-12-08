@@ -92,10 +92,20 @@ public record Vector3D(double x, double y, double z) {
   /**
    * Returns the length of this vector.
    *
+   * <p>Components are scaled by the largest one first, so very large or very small vectors do not
+   * overflow or underflow.
+   *
    * @return the Euclidean length, never negative
    */
   public double magnitude() {
-    return Math.sqrt(dot(this));
+    double max = largestComponent();
+    if (max == 0) {
+      return 0;
+    }
+    double a = x / max;
+    double b = y / max;
+    double c = z / max;
+    return max * Math.sqrt(a * a + b * b + c * c);
   }
 
   /**
@@ -105,10 +115,16 @@ public record Vector3D(double x, double y, double z) {
    * @throws IllegalStateException if this is the zero vector, which has no direction
    */
   public Vector3D normalize() {
-    double length = magnitude();
-    if (length == 0) {
+    double max = largestComponent();
+    if (max == 0) {
       throw new IllegalStateException("Cannot normalize the zero vector");
     }
-    return scale(1 / length);
+    Vector3D scaled = new Vector3D(x / max, y / max, z / max);
+    double length = scaled.magnitude();
+    return new Vector3D(scaled.x / length, scaled.y / length, scaled.z / length);
+  }
+
+  private double largestComponent() {
+    return Math.max(Math.abs(x), Math.max(Math.abs(y), Math.abs(z)));
   }
 }
