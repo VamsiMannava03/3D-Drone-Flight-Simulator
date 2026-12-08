@@ -8,9 +8,11 @@ import dronesimulation.model.obstacles.SphereObstacle;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import javafx.animation.AnimationTimer;
 import javafx.geometry.Point3D;
 import javafx.scene.AmbientLight;
@@ -52,7 +54,21 @@ public final class World3D extends StackPane {
   private static final int DARK = 0x24272C;
   private static final int ROTOR = 0x15171A;
   private static final int THRUST = 0xFFDB40;
+  private static final int PAD_COLOUR = 0x3A3F47;
+  private static final Color SKY = Color.rgb(0xB4, 0xCD, 0xE6);
   private static final Color SHADOW = Color.rgb(0x14, 0x18, 0x1E);
+
+  /** Line width in metres per metre of camera distance, so lines look the same when zooming. */
+  private static final double LINE_WIDTH_PER_METRE = 0.0022;
+  private static final double MIN_LINE_WIDTH = 0.12;
+  private static final double PAD_RADIUS = 1.8;
+  private static final double SELECTION_RING_RADIUS = 2.2;
+  private static final double TARGET_CROSS_HALF = 1.2;
+  /** Metres of thrust arrow per newton of thrust. */
+  private static final double THRUST_ARROW_SCALE = 0.12;
+  private static final double LABEL_LIFT = 1.6;
+  private static final double FOLLOW_DISTANCE = 40;
+  private static final double MAX_FRAME_SECONDS = 0.1;
 
   private static final float[] QUAD_FRAME = DroneModels.quadFrame().toArray();
   private static final float[] QUAD_BODY = DroneModels.quadBody().toArray();
@@ -77,6 +93,7 @@ public final class World3D extends StackPane {
   private final OrbitCamera orbit = new OrbitCamera(OVERVIEW_TARGET, -2.3, 0.5,
       OVERVIEW_DISTANCE);
   private final Map<String, DroneNode> nodes = new HashMap<>();
+  private final Map<String, Label> labelsById = new HashMap<>();
   private final Map<Integer, TriangleMesh> lineMeshes = new HashMap<>();
   private final SubScene subScene;
   private final AnimationTimer timer;
@@ -105,7 +122,7 @@ public final class World3D extends StackPane {
     camera.getTransforms().add(cameraPlace);
     subScene = new SubScene(world, 800, 600, true, SceneAntialiasing.BALANCED);
     // A solid colour: a gradient fill here breaks the 3D depth test in JavaFX.
-    subScene.setFill(Color.rgb(0xB4, 0xCD, 0xE6));
+    subScene.setFill(SKY);
     subScene.setCamera(camera);
     subScene.widthProperty().bind(widthProperty());
     subScene.heightProperty().bind(heightProperty());
@@ -117,7 +134,8 @@ public final class World3D extends StackPane {
     timer = new AnimationTimer() {
       @Override
       public void handle(long now) {
-        double dt = lastFrame == 0 ? 1.0 / 60 : Math.min(0.1, (now - lastFrame) / 1e9);
+        double dt = lastFrame == 0 ? 1.0 / 60
+            : Math.min(MAX_FRAME_SECONDS, (now - lastFrame) / 1e9);
         lastFrame = now;
         frame(dt);
       }
@@ -146,7 +164,7 @@ public final class World3D extends StackPane {
     }
     DroneSnapshot d = selected();
     if (d != null) {
-      orbit.moveTo(DroneMotion.visualCentre(d), Math.min(orbit.getDistance(), 40));
+      orbit.moveTo(DroneMotion.visualCentre(d), Math.min(orbit.getDistance(), FOLLOW_DISTANCE));
     }
   }
 
@@ -233,21 +251,16 @@ public final class World3D extends StackPane {
       return;
     }
     if (s.time() < lastTime) {
-      nodes.values().forEach(n -> drones.getChildren().remove(n.group));
-      nodes.clear(); // the simulation was reset: fresh trails
+      removeDrones(Set.of()); // the simulation was reset: fresh trails
     }
     lastTime = s.time();
     if (!s.obstacles().equals(builtFor)) {
       builtFor = s.obstacles();
       rebuildTown(s.obstacles());
     }
-    nodes.keySet().removeIf(id -> {
-      boolean gone = s.drones().stream().noneMatch(d -> d.id().equals(id));
-      if (gone) {
-        drones.getChildren().remove(nodes.get(id).group);
-      }
-      return gone;
-    });
+    Set<String> present = new HashSet<>();
+    s.drones().forEach(d -> present.add(d.id()));
+    removeDrones(present);
     for (DroneSnapshot d : s.drones()) {
       DroneNode node = nodes.computeIfAbsent(d.id(), id -> {
         DroneNode n = new DroneNode(d, palette.colourOf(id));
@@ -265,6 +278,18 @@ public final class World3D extends StackPane {
     drawLabels(s);
   }
 
+  /** Drops the shapes and labels of every drone whose id is not kept. */
+  private void removeDrones(Set<String> keep) {
+    nodes.entrySet().removeIf(e -> {
+      boolean gone = !keep.contains(e.getKey());
+      if (gone) {
+        drones.getChildren().remove(e.getValue().group);
+        labels.getChildren().remove(labelsById.remove(e.getKey()));
+      }
+      return gone;
+    });
+  }
+
   private void rebuildTown(List<Obstacle> obstacles) {
     town.getChildren().setAll(FxMeshes.views(TownBuilder.town(obstacles)));
     for (Obstacle o : obstacles) {
@@ -280,37 +305,25 @@ public final class World3D extends StackPane {
 
   private void drawLines(WorldSnapshot s) {
     Map<Integer, MeshBuilder> byColour = new HashMap<>();
-    double width = Math.max(0.12, orbit.getDistance() * 0.0022);
+    double width = Math.max(MIN_LINE_WIDTH, orbit.getDistance() * LINE_WIDTH_PER_METRE);
     for (DroneSnapshot d : s.drones()) {
       DroneNode node = nodes.get(d.id());
-      int colour = node.motion.colour();
-      MeshBuilder own = byColour.computeIfAbsent(colour, c -> new MeshBuilder());
-      Lines.ring(own, d.home().x(), d.home().y(), 0.08, 1.8, 32, width);
+      MeshBuilder own = byColour.computeIfAbsent(node.motion.colour(), c -> new MeshBuilder());
+      Lines.ring(own, d.home().x(), d.home().y(), 0.08, PAD_RADIUS, 32, width);
       Lines.polyline(own, node.motion.trail(), width);
       double[] centre = DroneMotion.visualCentre(d);
-      Vector3D target = d.target();
-      if (target != null && DroneMotion.isActive(d)) {
-        double[] t = {target.x(), target.y(), target.z()};
-        double r = 1.2;
-        Lines.segment(own, new double[] {t[0] - r, t[1], t[2]}, new double[] {t[0] + r, t[1],
-            t[2]}, width);
-        Lines.segment(own, new double[] {t[0], t[1] - r, t[2]}, new double[] {t[0], t[1] + r,
-            t[2]}, width);
-        Lines.segment(own, new double[] {t[0], t[1], t[2] - r}, new double[] {t[0], t[1],
-            t[2] + r}, width);
-        for (double z = 0; z < t[2]; z += 2) {
-          Lines.segment(own, new double[] {t[0], t[1], z},
-              new double[] {t[0], t[1], Math.min(z + 1, t[2])}, width * 0.6);
-        }
+      if (d.target() != null && DroneMotion.isActive(d)) {
+        targetMarker(own, d.target(), width);
       }
-      if (d.thrust().magnitude() > 0.1 && !DroneMotion.isCrashed(d)) {
-        Vector3D th = d.thrust();
-        MeshBuilder thrust = byColour.computeIfAbsent(THRUST, c -> new MeshBuilder());
-        Lines.segment(thrust, centre, new double[] {centre[0] + th.x() * 0.12,
-            centre[1] + th.y() * 0.12, centre[2] + th.z() * 0.12}, width);
+      Vector3D thrust = d.thrust();
+      if (thrust.magnitude() > 0.1 && !DroneMotion.isCrashed(d)) {
+        Vector3D tip = new Vector3D(centre[0], centre[1], centre[2])
+            .add(thrust.scale(THRUST_ARROW_SCALE));
+        Lines.segment(byColour.computeIfAbsent(THRUST, c -> new MeshBuilder()), centre,
+            new double[] {tip.x(), tip.y(), tip.z()}, width);
       }
       if (d.id().equals(selection.get())) {
-        Lines.ring(own, centre[0], centre[1], centre[2], 2.2, 32, width);
+        Lines.ring(own, centre[0], centre[1], centre[2], SELECTION_RING_RADIUS, 32, width);
       }
     }
     for (Map.Entry<Integer, MeshBuilder> e : byColour.entrySet()) {
@@ -332,25 +345,47 @@ public final class World3D extends StackPane {
     }
   }
 
+  /** A cross at the target point, with a dashed line down to the ground under it. */
+  private static void targetMarker(MeshBuilder lines, Vector3D target, double width) {
+    double x = target.x();
+    double y = target.y();
+    double z = target.z();
+    double r = TARGET_CROSS_HALF;
+    Lines.segment(lines, new double[] {x - r, y, z}, new double[] {x + r, y, z}, width);
+    Lines.segment(lines, new double[] {x, y - r, z}, new double[] {x, y + r, z}, width);
+    Lines.segment(lines, new double[] {x, y, z - r}, new double[] {x, y, z + r}, width);
+    for (double dash = 0; dash < z; dash += 2) {
+      Lines.segment(lines, new double[] {x, y, dash},
+          new double[] {x, y, Math.min(dash + 1, z)}, width * 0.6);
+    }
+  }
+
+  /** Moves each drone's name tag next to it on screen; tags are made once and reused. */
   private void drawLabels(WorldSnapshot s) {
     CameraFrame frame = new CameraFrame(orbit.eye(), orbit.target());
-    labels.getChildren().clear();
     for (DroneSnapshot d : s.drones()) {
+      Label label = labelsById.computeIfAbsent(d.id(), id -> newLabel(nodes.get(id)));
       double[] c = DroneMotion.visualCentre(d);
-      double[] at = frame.project(new double[] {c[0], c[1], c[2] + 1.6}, FIELD_OF_VIEW,
+      double[] at = frame.project(new double[] {c[0], c[1], c[2] + LABEL_LIFT}, FIELD_OF_VIEW,
           getWidth(), getHeight());
-      if (at == null || at[0] < 0 || at[1] < 0 || at[0] > getWidth() || at[1] > getHeight()) {
-        continue;
+      boolean onScreen = at != null && at[0] >= 0 && at[1] >= 0 && at[0] <= getWidth()
+          && at[1] <= getHeight();
+      label.setVisible(onScreen);
+      if (onScreen) {
+        label.setText(d.id() + "  " + d.state());
+        label.relocate(at[0] + 8, at[1] - 20);
       }
-      Label label = new Label(d.id() + "  " + d.state());
-      int colour = nodes.get(d.id()).motion.colour();
-      label.setStyle(String.format("-fx-background-color: rgba(15,20,28,0.62);"
-          + " -fx-text-fill: white; -fx-padding: 1 6 1 6; -fx-background-radius: 4;"
-          + " -fx-font-size: 11px; -fx-border-color: #%06X; -fx-border-radius: 4;"
-          + " -fx-border-width: 0 0 0 3;", colour));
-      label.relocate(at[0] + 8, at[1] - 20);
-      labels.getChildren().add(label);
     }
+  }
+
+  private Label newLabel(DroneNode node) {
+    Label label = new Label();
+    label.setStyle(String.format("-fx-background-color: rgba(15,20,28,0.62);"
+        + " -fx-text-fill: white; -fx-padding: 1 6 1 6; -fx-background-radius: 4;"
+        + " -fx-font-size: 11px; -fx-border-color: #%06X; -fx-border-radius: 4;"
+        + " -fx-border-width: 0 0 0 3;", node.motion.colour()));
+    labels.getChildren().add(label);
+    return label;
   }
 
   /** The shapes of one drone, moved every frame. */
@@ -363,18 +398,24 @@ public final class World3D extends StackPane {
     private final boolean plane;
     private final double[][] motors;
     private final Color colour;
+    private final Color crashedColour;
+    private final PhongMaterial bodyMaterial;
+    private final double modelScale;
     private final Affine shadowPlace = new Affine();
     private final PhongMaterial shadowMaterial;
+    private boolean shownCrashed;
 
     DroneNode(DroneSnapshot d, int rgb) {
       motion = new DroneMotion(rgb);
       colour = FxMeshes.rgb(rgb);
+      crashedColour = colour.deriveColor(0, 1, 0.45, 1);
       plane = DroneMotion.isPlane(d);
+      modelScale = plane ? DroneMotion.PLANE_SCALE : DroneMotion.QUAD_SCALE;
       boolean hex = DroneMotion.isHex(d);
       Vector3D home = d.home();
       MeshView pad = FxMeshes.view(new MeshBuilder().append(PAD,
-          Mat4.mul(Mat4.translation(home.x(), home.y(), 0.04), Mat4.scale(1.8, 1.8, 1)))
-          .toArray(), FxMeshes.rgb(0x3A3F47));
+          Mat4.mul(Mat4.translation(home.x(), home.y(), 0.04),
+              Mat4.scale(PAD_RADIUS, PAD_RADIUS, 1))).toArray(), FxMeshes.rgb(PAD_COLOUR));
       Group craft = new Group();
       craft.getTransforms().add(model);
       if (plane) {
@@ -399,6 +440,7 @@ public final class World3D extends StackPane {
           craft.getChildren().add(rotor);
         }
       }
+      bodyMaterial = (PhongMaterial) body.getMaterial();
       MeshView shadow = FxMeshes.view(PAD, SHADOW);
       shadow.getTransforms().add(shadowPlace);
       shadowMaterial = (PhongMaterial) shadow.getMaterial();
@@ -409,7 +451,7 @@ public final class World3D extends StackPane {
     private void placeShadow(DroneSnapshot d) {
       Vector3D p = d.position();
       double height = Math.max(0, p.z());
-      double radius = d.radius() * DroneMotion.QUAD_SCALE * (1.1 + height * 0.02);
+      double radius = d.radius() * modelScale * (1.1 + height * 0.02);
       FxMeshes.set(shadowPlace, Mat4.mul(Mat4.translation(p.x(), p.y(), 0.07),
           Mat4.scale(radius, radius, 1)));
       double alpha = Math.max(0.08, 0.5 - height * 0.008);
@@ -434,8 +476,11 @@ public final class World3D extends StackPane {
               at[2] + DroneModels.ROTOR_HEIGHT + 0.004), Mat4.rotationZ(spin + m)));
         }
       }
-      Color shown = DroneMotion.isCrashed(d) ? colour.deriveColor(0, 1, 0.45, 1) : colour;
-      ((PhongMaterial) body.getMaterial()).setDiffuseColor(shown);
+      boolean crashed = DroneMotion.isCrashed(d);
+      if (crashed != shownCrashed) {
+        shownCrashed = crashed;
+        bodyMaterial.setDiffuseColor(crashed ? crashedColour : colour);
+      }
     }
   }
 }
