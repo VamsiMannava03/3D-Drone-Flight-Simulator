@@ -52,6 +52,7 @@ public final class World3D extends StackPane {
   private static final int DARK = 0x24272C;
   private static final int ROTOR = 0x15171A;
   private static final int THRUST = 0xFFDB40;
+  private static final Color SHADOW = Color.rgb(0x14, 0x18, 0x1E);
 
   private static final float[] QUAD_FRAME = DroneModels.quadFrame().toArray();
   private static final float[] QUAD_BODY = DroneModels.quadBody().toArray();
@@ -103,7 +104,8 @@ public final class World3D extends StackPane {
     camera.setFarClip(9000);
     camera.getTransforms().add(cameraPlace);
     subScene = new SubScene(world, 800, 600, true, SceneAntialiasing.BALANCED);
-    subScene.setFill(Color.rgb(0xBD, 0xD1, 0xE4));
+    // A solid colour: a gradient fill here breaks the 3D depth test in JavaFX.
+    subScene.setFill(Color.rgb(0xB4, 0xCD, 0xE6));
     subScene.setCamera(camera);
     subScene.widthProperty().bind(widthProperty());
     subScene.heightProperty().bind(heightProperty());
@@ -179,10 +181,14 @@ public final class World3D extends StackPane {
   }
 
   private static Group lights() {
-    AmbientLight ambient = new AmbientLight(Color.gray(0.58));
-    DirectionalLight sun = new DirectionalLight(Color.gray(0.62));
+    // Cool sky light everywhere, a warm sun, and a faint bounce light from the other side so
+    // walls facing away from the sun are not flat grey.
+    AmbientLight ambient = new AmbientLight(Color.color(0.50, 0.53, 0.60));
+    DirectionalLight sun = new DirectionalLight(Color.color(0.70, 0.66, 0.58));
     sun.setDirection(new Point3D(-SUN[0], -SUN[1], -SUN[2]));
-    return new Group(ambient, sun);
+    DirectionalLight bounce = new DirectionalLight(Color.color(0.12, 0.13, 0.15));
+    bounce.setDirection(new Point3D(SUN[0], SUN[1], -0.3));
+    return new Group(ambient, sun, bounce);
   }
 
   private void installMouse() {
@@ -357,6 +363,8 @@ public final class World3D extends StackPane {
     private final boolean plane;
     private final double[][] motors;
     private final Color colour;
+    private final Affine shadowPlace = new Affine();
+    private final PhongMaterial shadowMaterial;
 
     DroneNode(DroneSnapshot d, int rgb) {
       motion = new DroneMotion(rgb);
@@ -391,12 +399,28 @@ public final class World3D extends StackPane {
           craft.getChildren().add(rotor);
         }
       }
-      group.getChildren().addAll(pad, craft);
+      MeshView shadow = FxMeshes.view(PAD, SHADOW);
+      shadow.getTransforms().add(shadowPlace);
+      shadowMaterial = (PhongMaterial) shadow.getMaterial();
+      group.getChildren().addAll(pad, shadow, craft);
+    }
+
+    /** A soft dark disc on the ground under the drone: wider and fainter the higher it is. */
+    private void placeShadow(DroneSnapshot d) {
+      Vector3D p = d.position();
+      double height = Math.max(0, p.z());
+      double radius = d.radius() * DroneMotion.QUAD_SCALE * (1.1 + height * 0.02);
+      FxMeshes.set(shadowPlace, Mat4.mul(Mat4.translation(p.x(), p.y(), 0.07),
+          Mat4.scale(radius, radius, 1)));
+      double alpha = Math.max(0.08, 0.5 - height * 0.008);
+      shadowMaterial.setDiffuseColor(Color.color(SHADOW.getRed(), SHADOW.getGreen(),
+          SHADOW.getBlue(), alpha));
     }
 
     void update(DroneSnapshot d, double dt) {
       motion.update(d, dt);
       FxMeshes.set(model, motion.model(d));
+      placeShadow(d);
       double angle = motion.rotorAngle();
       if (plane) {
         double[] at = DroneModels.PLANE_PROPELLER;

@@ -25,7 +25,9 @@ public final class TownBuilder {
   static final int SAND = 0xC9B98C;
   static final int ROCK = 0x8D8A80;
   static final int SNOW = 0xEEF1F4;
-  static final int ROAD = 0x4A4D53;
+  static final int ROAD = 0x5A5E65;
+  static final int SIDEWALK = 0xC3BFB6;
+  static final int LANE_LINE = 0xF1EEE4;
   static final int TRUNK = 0x5B4632;
   static final int LEAF = 0x4E7A34;
   static final int CONIFER = 0x2F5530;
@@ -116,7 +118,7 @@ public final class TownBuilder {
     List<Building> buildings = Scenery.buildings(obstacles);
     List<Neighbourhood.Street> streets = Neighbourhood.streets(buildings);
     for (Neighbourhood.Street st : streets) {
-      batch.add(ROAD, STREET, footprint(st.x0(), st.y0(), st.x1(), st.y1(), 0.03, 1));
+      street(batch, st);
     }
     List<Yard.Item> yards = new ArrayList<>();
     int index = 0;
@@ -136,6 +138,32 @@ public final class TownBuilder {
       gardenItem(batch, item);
     }
     return batch;
+  }
+
+  /** A street: sidewalks along both edges, asphalt between them and a dashed centre line. */
+  private static void street(ColourBatch batch, Neighbourhood.Street st) {
+    double x0 = st.x0();
+    double y0 = st.y0();
+    double x1 = st.x1();
+    double y1 = st.y1();
+    boolean alongX = x1 - x0 >= y1 - y0;
+    double kerb = Math.min(1.4, Math.min(x1 - x0, y1 - y0) / 5);
+    batch.add(SIDEWALK, STREET, footprint(x0, y0, x1, y1, 0.03, 1));
+    if (alongX) {
+      batch.add(ROAD, STREET, footprint(x0, y0 + kerb, x1, y1 - kerb, 0.05, 1));
+    } else {
+      batch.add(ROAD, STREET, footprint(x0 + kerb, y0, x1 - kerb, y1, 0.05, 1));
+    }
+    double dash = 2.5;
+    double half = 0.12;
+    double start = alongX ? x0 : y0;
+    double end = alongX ? x1 : y1;
+    double centre = alongX ? (y0 + y1) / 2 : (x0 + x1) / 2;
+    for (double a = start + 1.5; a + dash <= end - 1.5; a += 2 * dash) {
+      batch.add(LANE_LINE, STREET, alongX
+          ? footprint(a, centre - half, a + dash, centre + half, 0.07, 1)
+          : footprint(centre - half, a, centre + half, a + dash, 0.07, 1));
+    }
   }
 
   private static void box(ColourBatch batch, Vector3D min, Vector3D max, int colour) {
