@@ -1,0 +1,86 @@
+package dronesimulation.model.missions;
+
+import dronesimulation.model.drones.Drone;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Runs one mission plan on one drone, one step at a time.
+ *
+ * <p>Each call to {@link #update()} executes the current step once. When that step reports it is
+ * complete, the runner moves on to the next. The mission ends when the last step completes or when
+ * it is aborted, for example to send the drone home on low battery.
+ */
+public final class MissionRunner {
+
+  private final List<MissionStep> steps;
+  private final Drone drone;
+  private int current;
+  private boolean aborted;
+
+  /**
+   * Creates a runner that starts at the first step.
+   *
+   * @param plan the mission to run, not {@code null}
+   * @param drone the drone that flies it, not {@code null}
+   * @throws NullPointerException if either argument is {@code null}
+   */
+  public MissionRunner(MissionPlan plan, Drone drone) {
+    this.steps = Objects.requireNonNull(plan, "plan must not be null").steps();
+    this.drone = Objects.requireNonNull(drone, "drone must not be null");
+  }
+
+  /**
+   * Runs the current step for one simulation step. Does nothing once the mission has ended.
+   */
+  public void update() {
+    if (!isRunning()) {
+      return;
+    }
+    MissionStep step = steps.get(current);
+    step.execute(drone);
+    if (step.isComplete(drone)) {
+      current++;
+    }
+  }
+
+  /**
+   * Stops the mission and skips the remaining steps. Does nothing once the mission has ended.
+   */
+  public void abort() {
+    if (isRunning()) {
+      aborted = true;
+    }
+  }
+
+  /**
+   * Returns the step being run.
+   *
+   * @return the current step, or {@link NullMissionStep#INSTANCE} once the mission has ended
+   */
+  public MissionStep getCurrentStep() {
+    return isRunning() ? steps.get(current) : NullMissionStep.INSTANCE;
+  }
+
+  /**
+   * Returns whether every step has completed.
+   *
+   * @return {@code true} once the last step is done
+   */
+  public boolean isComplete() {
+    return current == steps.size();
+  }
+
+  /**
+   * Returns whether the mission was aborted.
+   *
+   * @return {@code true} after {@link #abort()}
+   */
+  public boolean isAborted() {
+    return aborted;
+  }
+
+  private boolean isRunning() {
+    return !aborted && !isComplete();
+  }
+}
