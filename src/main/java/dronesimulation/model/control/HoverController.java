@@ -3,6 +3,7 @@ package dronesimulation.model.control;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Holds a drone at one point in the air, against wind and drag.
@@ -50,6 +51,16 @@ public final class HoverController implements FlightController {
    */
   public Vector3D getTarget() {
     return target;
+  }
+
+  /**
+   * Returns the point this controller holds.
+   *
+   * @return the target point, never empty
+   */
+  @Override
+  public Optional<Vector3D> target() {
+    return Optional.of(target);
   }
 
   /**

@@ -74,7 +74,7 @@ final class FlightRecorder {
       if (!state.equals(states.put(id, state))) {
         stateChanged(time, id, state);
       }
-      Vector3D target = SimulationEngine.targetOf(pilot.controller());
+      Vector3D target = pilot.controller().target().orElse(null);
       if (drone.isActive() && target != null && !target.equals(reached.get(id))
           && drone.getPosition().subtract(target).magnitude() <= TARGET_REACH) {
         reached.put(id, target);

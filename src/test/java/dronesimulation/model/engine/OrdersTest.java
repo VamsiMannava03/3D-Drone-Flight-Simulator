@@ -104,7 +104,10 @@ public class OrdersTest {
   @Test
   public void aCrashedDroneTakesNoOrders() {
     SimulationEngine engine = demo();
-    engine.seek(40); // q3 hit Tower A at 33.46 s
+    assertTrue(engine.flyTo("q3", new Vector3D(30, 10, 10))); // the middle of Tower A
+    for (int step = 0; step < 6000 && !"CRASHED".equals(drone(engine, "q3").state()); step++) {
+      engine.step();
+    }
 
     assertFalse(engine.flyTo("q3", SPOT));
     assertEquals("CRASHED", drone(engine, "q3").state());

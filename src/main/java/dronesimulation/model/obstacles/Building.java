@@ -8,9 +8,12 @@ import java.util.Objects;
  * draw it.
  *
  * <p>A {@link Style#BLOCK} is a flat-roofed block or tower, a {@link Style#HOUSE} a house with
- * a pitched roof. Collisions always use the whole box. For a house that box reaches the roof's
- * ridge, so a drone is stopped a little above the sloping roof near the eaves instead of ever
- * passing through it.
+ * a pitched roof. {@link #contains} always uses the whole box; for a house that box reaches the
+ * roof's ridge, so a point a little above the sloping roof near the eaves already counts as
+ * inside.
+ *
+ * <p>The engine crashes a drone that touches a building; it does not bounce off. A wreck that
+ * falls onto a roof stays on it.
  */
 public final class Building extends Obstacle {
 

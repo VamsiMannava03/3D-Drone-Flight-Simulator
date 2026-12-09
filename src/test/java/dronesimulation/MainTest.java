@@ -1,17 +1,31 @@
 package dronesimulation;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dronesimulation.controller.DemoScenario;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests for {@link Main}.
  */
 public class MainTest {
+
+  private static Main.Options parse(String... args) {
+    return Main.Options.parse(args, false);
+  }
+
+  private static void assertRejected(String option, String arg) {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> parse(arg));
+    assertTrue(e.getMessage().contains(option), e.getMessage());
+  }
 
   @Test
   public void rejectsAnUnknownArgument() {
@@ -22,19 +36,60 @@ public class MainTest {
 
   @Test
   public void rejectsASeedThatIsNotANumber() {
-    assertThrows(NumberFormatException.class, () -> Main.main(new String[] {"--seed=abc"}));
+    assertRejected("--seed", "--seed=abc");
+    assertRejected("--seed", "--seed=1.5");
+    assertThrows(IllegalArgumentException.class, () -> Main.main(new String[] {"--seed=abc"}));
+  }
+
+  @Test
+  public void rejectsAScreenshotTimeThatIsNotAFiniteTimeFromZero() {
+    for (String bad : new String[] {"abc", "-1", "NaN", "Infinity", ""}) {
+      assertRejected("--screenshot-at", "--screenshot-at=" + bad);
+    }
+  }
+
+  @Test
+  public void rejectsAScreenshotWithNoFile() {
+    assertRejected("--screenshot", "--screenshot=");
+    assertRejected("--screenshot", "--screenshot=  ");
   }
 
   @Test
   public void rejectsAWindOutOfRange() {
-    assertThrows(IllegalArgumentException.class,
-        () -> Main.main(new String[] {"text", "--wind=99"}));
+    assertRejected("--wind", "--wind=99");
+    assertRejected("--wind", "--wind=-1");
+    assertRejected("--wind", "--wind=calm");
   }
 
   @Test
   public void rejectsAReportTimeThatIsNotPositive() {
-    assertThrows(IllegalArgumentException.class,
-        () -> Main.main(new String[] {"text", "--report-at=0"}));
+    assertRejected("--report-at", "--report-at=0");
+    assertRejected("--report-at", "--report-at=Infinity");
+  }
+
+  @Test
+  public void hasDefaults() {
+    Main.Options options = parse();
+    assertFalse(options.text());
+    assertEquals(DemoScenario.DEFAULT_SEED, options.seed());
+    assertNull(options.screenshot());
+    assertEquals(8, options.screenshotAt());
+    assertEquals(Main.DEFAULT_REPORT_AT, options.reportAt());
+    assertEquals(DemoScenario.DEFAULT_WIND, options.wind());
+    assertTrue(Main.Options.parse(new String[0], true).text(), "no screen means console mode");
+  }
+
+  @Test
+  public void readsEveryOption() {
+    Main.Options options = parse("text", "--seed=-7", "--screenshot=out/a.png",
+        "--screenshot-at=0", "--report-at=30", "--wind=0");
+    assertTrue(options.text());
+    assertEquals(-7, options.seed());
+    assertEquals(Path.of("out/a.png"), options.screenshot());
+    assertEquals(0, options.screenshotAt());
+    assertEquals(30, options.reportAt());
+    assertEquals(0, options.wind());
+    assertFalse(Main.Options.parse(new String[] {"gui"}, true).text());
   }
 
   @Test

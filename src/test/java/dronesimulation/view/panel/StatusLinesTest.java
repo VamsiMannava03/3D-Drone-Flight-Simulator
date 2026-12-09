@@ -14,7 +14,8 @@ public class StatusLinesTest {
 
   @Test
   public void showsTheSelectedDronesStatus() {
-    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "FLYING", new Vector3D(0, 0, 12),
+    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "FLYING", true, false,
+        new Vector3D(0, 0, 12),
         new Vector3D(3, 4, 0), Vector3D.UP, 0.493, 0.8, 0.3, 1.5, Vector3D.ZERO,
         new Vector3D(0, 0, 15));
 
@@ -32,7 +33,8 @@ public class StatusLinesTest {
   @Test
   public void showsWhenThereIsNoDroneOrTarget() {
     assertEquals(List.of(List.of("Drone", "none selected")), StatusLines.of(null));
-    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "LANDED", Vector3D.ZERO,
+    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "LANDED", false, false,
+        Vector3D.ZERO,
         Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.3, 1.5, Vector3D.ZERO, null);
     assertEquals(List.of("Target", "none"), StatusLines.of(drone).get(7));
   }
@@ -58,11 +60,13 @@ public class StatusLinesTest {
 
   @Test
   public void theSummaryGivesHeightSpeedAndDistanceToGo() {
-    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "FLYING", new Vector3D(0, 0, 12),
+    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "FLYING", true, false,
+        new Vector3D(0, 0, 12),
         new Vector3D(3, 4, 0), Vector3D.UP, 0.5, 1, 0.3, 1.5, Vector3D.ZERO,
         new Vector3D(0, 0, 15));
     assertEquals("12.0 m up  \u00B7  5.0 m/s  \u00B7  3.0 m to go", StatusLines.summary(drone));
-    DroneSnapshot wreck = new DroneSnapshot("q3", "Quadcopter", "CRASHED", Vector3D.ZERO,
+    DroneSnapshot wreck = new DroneSnapshot("q3", "Quadcopter", "CRASHED", false, true,
+        Vector3D.ZERO,
         Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.3, 1.5, Vector3D.ZERO, null);
     assertEquals("0.0 m up  \u00B7  0.0 m/s", StatusLines.summary(wreck));
   }

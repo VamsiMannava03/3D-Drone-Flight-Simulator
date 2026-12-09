@@ -75,11 +75,10 @@ Requires JDK 25 and Maven 3.9 or newer.
 On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes around
 `"-Djavafx.args=..."`. `--wind=S` sets the steady wind in m/s (0 to 12).
 
-The demo flies four quadcopters with the team's hover, waypoint and altitude-hold controllers
-over a small town in seeded gusty wind; the same seed and wind always give the same flight.
-With the default seed 42, q3 drifts in the wind and hits Tower A at 33.46 s, every time; with
-`--seed=7` it misses. The console mode prints the events as they happen and ends with the
-flight report.
+The demo flies four quadcopters with the team's hover and waypoint controllers over a small
+town in seeded gusty wind; the same seed and wind always give the same flight. All four reach
+their targets; to see a crash, select a drone and double-click the ground beyond a tower, so
+it flies through the tower at its height. The console mode prints the events as they happen and ends with the flight report.
 
 ### The window
 

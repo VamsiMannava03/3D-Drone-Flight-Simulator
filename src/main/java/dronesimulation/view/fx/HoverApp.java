@@ -13,7 +13,7 @@ import dronesimulation.view.panel.StatusLines;
 import dronesimulation.view.scene.World3D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -553,12 +553,16 @@ public final class HoverApp extends Application implements SimulationView {
     Path base = setup.screenshot();
     String name = base.getFileName().toString().replaceFirst("\\.png$", "");
     Path dir = base.toAbsolutePath().getParent();
+    Runnable close = () -> stage.getOnCloseRequest().handle(null);
     after(0.8, () -> {
-      save(dir.resolve(name + "-3d.png"));
+      if (!save(dir.resolve(name + "-3d.png"))) {
+        close.run();
+        return;
+      }
       show2d.setSelected(true);
       after(0.8, () -> {
         save(dir.resolve(name + "-2d.png"));
-        stage.getOnCloseRequest().handle(null);
+        close.run();
       });
     });
   }
@@ -569,7 +573,8 @@ public final class HoverApp extends Application implements SimulationView {
     wait.play();
   }
 
-  private void save(Path file) {
+  /** Saves a picture of the window, creating its folder; says so and returns false if it can't. */
+  private boolean save(Path file) {
     WritableImage image = stage.getScene().snapshot(null);
     int w = (int) image.getWidth();
     int h = (int) image.getHeight();
@@ -579,10 +584,15 @@ public final class HoverApp extends Application implements SimulationView {
     BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
     out.setRGB(0, 0, w, h, pixels, 0, w);
     try {
-      ImageIO.write(out, "png", file.toFile());
+      Files.createDirectories(file.getParent());
+      if (!ImageIO.write(out, "png", file.toFile())) {
+        throw new IOException("no PNG writer");
+      }
       System.out.println("Saved " + file);
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
+      return true;
+    } catch (IOException | RuntimeException e) {
+      System.err.println("Could not save " + file + ": " + e.getMessage());
+      return false;
     }
   }
 }

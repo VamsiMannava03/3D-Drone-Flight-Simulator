@@ -14,7 +14,7 @@ public class TelemetryHistoryTest {
 
   private static WorldSnapshot at(double time, double z, String... ids) {
     List<DroneSnapshot> drones = java.util.Arrays.stream(ids)
-        .map(id -> new DroneSnapshot(id, "Quadcopter", "FLYING", new Vector3D(0, 0, z),
+        .map(id -> new DroneSnapshot(id, "Quadcopter", "FLYING", true, false, new Vector3D(0, 0, z),
             new Vector3D(3, 4, 0), Vector3D.UP, 0.5, 1, 0.3, 1.5, Vector3D.ZERO, null))
         .toList();
     return new WorldSnapshot(time, 0, false, 1, drones, List.of());

@@ -2,8 +2,6 @@ package dronesimulation.model.engine;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.ControlCommand;
-import dronesimulation.model.control.FlightController;
-import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.obstacles.Obstacle;
@@ -317,7 +315,7 @@ public final class SimulationEngine {
     List<DroneSnapshot> drones = new ArrayList<>(pilots.size());
     for (int i = 0; i < pilots.size(); i++) {
       Pilot pilot = pilots.get(i);
-      drones.add(DroneSnapshot.of(pilot.drone(), homes.get(i), targetOf(pilot.controller())));
+      drones.add(DroneSnapshot.of(pilot.drone(), homes.get(i), pilot.controller().target().orElse(null)));
     }
     return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
         scenario.obstacles(), recorder.events());
@@ -340,17 +338,6 @@ public final class SimulationEngine {
    */
   public FlightReport report() {
     return recorder.report(clock.now(), pilots);
-  }
-
-  /** The point a controller flies to, for drawing, or {@code null} if it has none. */
-  static Vector3D targetOf(FlightController controller) {
-    if (controller instanceof HoverController hover) {
-      return hover.getTarget();
-    }
-    if (controller instanceof WaypointController waypoint) {
-      return waypoint.getTarget();
-    }
-    return null;
   }
 
   /**
@@ -400,7 +387,7 @@ public final class SimulationEngine {
    */
   private void fallWrecks() {
     for (Drone drone : getDrones()) {
-      if (!"CRASHED".equals(drone.getState().name()) || drone.getPosition().z() <= 0) {
+      if (!drone.isCrashed() || drone.getPosition().z() <= 0) {
         continue;
       }
       Vector3D velocity =

@@ -2,6 +2,7 @@ package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.physics.PhysicsBody;
+import java.util.Optional;
 
 /**
  * A drone in the simulation.
@@ -82,8 +83,7 @@ public interface Drone extends PhysicsBody {
   void setThrustDirection(Vector3D direction);
 
   /**
-   * Advances the drone by one simulation step. The drone drains its battery and moves its
-   * lifecycle on.
+   * Advances the drone by one simulation step, draining its battery.
    *
    * @param dt the time step in seconds, must be positive and finite
    * @throws IllegalArgumentException if {@code dt} is not positive and finite
@@ -91,9 +91,9 @@ public interface Drone extends PhysicsBody {
   void update(double dt);
 
   /**
-   * Reports that the drone reached the ground. Only counts while flying or landing: the drone
-   * touches down if the speed is at most 3 m/s and crashes if it is higher. In any other state,
-   * such as taking off from the ground, it is ignored.
+   * Reports that the drone reached the ground. Above 3 m/s the drone crashes while taking off,
+   * flying or landing. At or below 3 m/s it lands while flying or landing, and nothing happens
+   * while taking off, as at lift-off. In other states contact is ignored.
    *
    * @param verticalSpeed the downward speed at touchdown in m/s, not negative and finite
    * @throws IllegalArgumentException if the speed is negative or not finite
@@ -103,7 +103,8 @@ public interface Drone extends PhysicsBody {
   /**
    * Starts a take-off.
    *
-   * @throws IllegalStateException if the drone cannot take off in its current state
+   * @throws IllegalStateException if the drone cannot take off in its current state, or is too
+   *     heavy for its thrust to lift
    */
   void takeOff();
 
@@ -129,12 +130,82 @@ public interface Drone extends PhysicsBody {
   void crash();
 
   /**
+   * Returns whether the drone is taking off.
+   *
+   * @return {@code true} only in the taking-off state; {@code false} by default
+   */
+  default boolean isTakingOff() {
+    return false;
+  }
+
+  /**
+   * Returns whether the drone has landed safely. A crashed drone has not landed.
+   *
+   * @return {@code true} only in the landed state; {@code false} by default
+   */
+  default boolean isLanded() {
+    return false;
+  }
+
+  /**
+   * Returns whether the drone has crashed.
+   *
+   * @return {@code true} only in the crashed state; {@code false} by default
+   */
+  default boolean isCrashed() {
+    return false;
+  }
+
+  /**
+   * Returns the payload the drone is carrying.
+   *
+   * @return the payload, or empty if it carries none; empty by default
+   */
+  default Optional<Payload> getPayload() {
+    return Optional.empty();
+  }
+
+  /**
+   * Attaches a payload. Its mass is added to the drone's mass at once.
+   *
+   * @param payload the payload, not {@code null}
+   * @throws NullPointerException if the payload is {@code null}
+   * @throws IllegalStateException if the drone already carries one or is not idle or landed
+   * @throws UnsupportedOperationException by default, for drones that cannot carry payloads
+   */
+  default void attachPayload(Payload payload) {
+    throw new UnsupportedOperationException("This drone cannot carry a payload");
+  }
+
+  /**
+   * Releases the payload. Its mass is removed from the drone's mass at once.
+   *
+   * @throws IllegalStateException if the drone carries none or has crashed
+   * @throws UnsupportedOperationException by default, for drones that cannot carry payloads
+   */
+  default void releasePayload() {
+    throw new UnsupportedOperationException("This drone cannot carry a payload");
+  }
+
+  /**
    * Returns the drone's thrust: thrust direction times throttle times maximum thrust.
    *
    * @return the thrust in newtons, {@link Vector3D#ZERO} when the battery is empty
    */
   @Override
   Vector3D ownForces();
+
+  /**
+   * Returns the thrust the rotors make right now, without any other force of the drone's own
+   * such as lift. This is the force {@link #ownForces()} starts from.
+   *
+   * <p>The default treats all of {@link #ownForces()} as thrust.
+   *
+   * @return the thrust in newtons, {@link Vector3D#ZERO} when the battery is empty
+   */
+  default Vector3D getThrust() {
+    return ownForces();
+  }
 
   /**
    * Returns whether the physics engine should move this drone.

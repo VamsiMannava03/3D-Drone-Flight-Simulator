@@ -8,7 +8,10 @@ import dronesimulation.model.drones.Drone;
  *
  * @param id the drone's id
  * @param type the drone's kind, such as {@code Quadcopter}
- * @param state the name of its lifecycle state, such as {@code FLYING}
+ * @param state the name of its lifecycle state, such as {@code FLYING}, for showing only: views
+ *     decide what to draw from {@code active} and {@code crashed}
+ * @param active whether it is in the air and flying, as {@link Drone#isActive()}
+ * @param crashed whether it has crashed, as {@link Drone#isCrashed()}
  * @param position where it is, in metres
  * @param velocity how fast it moves, in m/s
  * @param thrust the thrust force it makes, in newtons
@@ -19,9 +22,9 @@ import dronesimulation.model.drones.Drone;
  * @param home where it started, in metres
  * @param target where its controller is flying it, or {@code null} if it has no point target
  */
-public record DroneSnapshot(String id, String type, String state, Vector3D position,
-    Vector3D velocity, Vector3D thrust, double throttle, double batteryLevel, double radius,
-    double mass, Vector3D home, Vector3D target) {
+public record DroneSnapshot(String id, String type, String state, boolean active,
+    boolean crashed, Vector3D position, Vector3D velocity, Vector3D thrust, double throttle,
+    double batteryLevel, double radius, double mass, Vector3D home, Vector3D target) {
 
   /**
    * Copies a drone.
@@ -32,10 +35,9 @@ public record DroneSnapshot(String id, String type, String state, Vector3D posit
    * @return its snapshot
    */
   public static DroneSnapshot of(Drone drone, Vector3D home, Vector3D target) {
-    Vector3D thrust = drone.getThrustDirection().scale(drone.getThrottle() * drone.getMaxThrust());
     return new DroneSnapshot(drone.getId(), drone.getClass().getSimpleName(),
-        drone.getState().name(), drone.getPosition(), drone.getVelocity(), thrust,
-        drone.getThrottle(), drone.getBatteryLevel(), drone.getRadius(), drone.getMass(), home,
-        target);
+        drone.getState().name(), drone.isActive(), drone.isCrashed(), drone.getPosition(),
+        drone.getVelocity(), drone.getThrust(), drone.getThrottle(), drone.getBatteryLevel(),
+        drone.getRadius(), drone.getMass(), home, target);
   }
 }

@@ -119,10 +119,10 @@ final class DroneCards extends VBox {
         String colour = StatusLines.stateColour(d.state());
         state.setStyle("-fx-text-fill: " + colour + "; -fx-border-color: " + colour + ";");
         pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("crashed"),
-            "CRASHED".equals(d.state()));
+            d.crashed());
       }
       numbers.setText(StatusLines.summary(d));
-      throttle.setProgress(d.state().equals("CRASHED") ? 0 : d.throttle());
+      throttle.setProgress(d.crashed() ? 0 : d.throttle());
       StringBuilder text = new StringBuilder();
       for (List<String> row : StatusLines.of(d)) {
         text.append(row.get(0)).append(": ").append(row.get(1)).append('\n');

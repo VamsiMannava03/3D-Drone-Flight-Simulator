@@ -1,6 +1,8 @@
 package dronesimulation.model.control;
 
+import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
+import java.util.Optional;
 
 /**
  * The autopilot of a drone: decides each step how hard and in which direction the drone should
@@ -40,6 +42,17 @@ public interface FlightController {
    */
   default boolean hasArrived(Drone drone) {
     return false;
+  }
+
+  /**
+   * Returns the fixed point this controller flies the drone to or holds it at, if it has one, for
+   * example so a view can draw it. A hover or waypoint controller has a point; altitude hold only
+   * has a height, so it has none. Controllers with a fixed point should override this.
+   *
+   * @return the target point, or empty if the controller has no fixed point; empty by default
+   */
+  default Optional<Vector3D> target() {
+    return Optional.empty();
   }
 
   /**

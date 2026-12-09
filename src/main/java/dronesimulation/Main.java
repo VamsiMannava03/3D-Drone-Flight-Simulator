@@ -38,50 +38,110 @@ public final class Main {
    *
    * @param args {@code text} for console mode, and the options above
    * @throws InterruptedException if the console loop is interrupted
+   * @throws IllegalArgumentException naming the option, for an unknown argument or a bad value
    */
   public static void main(String[] args) throws InterruptedException {
-    boolean text = GraphicsEnvironment.isHeadless();
-    long seed = DemoScenario.DEFAULT_SEED;
-    Path screenshot = null;
-    double screenshotAt = 8;
-    double reportAt = DEFAULT_REPORT_AT;
-    double wind = DemoScenario.DEFAULT_WIND;
-    for (String arg : args) {
-      if (arg.equals("text")) {
-        text = true;
-      } else if (arg.equals("gui")) {
-        text = false;
-      } else if (arg.startsWith("--seed=")) {
-        seed = Long.parseLong(arg.substring("--seed=".length()));
-      } else if (arg.startsWith("--screenshot=")) {
-        screenshot = Path.of(arg.substring("--screenshot=".length()));
-      } else if (arg.startsWith("--screenshot-at=")) {
-        screenshotAt = Double.parseDouble(arg.substring("--screenshot-at=".length()));
-      } else if (arg.startsWith("--wind=")) {
-        wind = Double.parseDouble(arg.substring("--wind=".length()));
-      } else if (arg.startsWith("--report-at=")) {
-        reportAt = Double.parseDouble(arg.substring("--report-at=".length()));
-        if (!(reportAt > 0)) {
-          throw new IllegalArgumentException("--report-at must be positive but was " + reportAt);
-        }
-      } else {
-        throw new IllegalArgumentException("Unknown argument: " + arg
-            + " (use text, gui, --seed=N, --screenshot=file.png, --screenshot-at=S, --report-at=S, --wind=S)");
-      }
-    }
-    HoverFacade hover = new HoverFacade(new SimulationEngine(DemoScenario.factory(seed, wind)));
-    if (!text) {
-      HoverApp.open(new HoverApp.Setup(hover, screenshot, screenshotAt, reportAt, seed, wind));
+    Options options = Options.parse(args, GraphicsEnvironment.isHeadless());
+    HoverFacade hover = new HoverFacade(new SimulationEngine(
+        DemoScenario.factory(options.seed(), options.wind())));
+    if (!options.text()) {
+      HoverApp.open(new HoverApp.Setup(hover, options.screenshot(), options.screenshotAt(),
+          options.reportAt(), options.seed(), options.wind()));
       return;
     }
     TextView view = new TextView();
     WorldSnapshot snapshot = hover.snapshot();
-    while (snapshot.time() < reportAt && !hover.report().finished()) {
+    while (snapshot.time() < options.reportAt() && !hover.report().finished()) {
       snapshot = hover.advance(FRAME_SECONDS * CONSOLE_SPEED);
       view.render(snapshot);
       Thread.sleep((long) (FRAME_SECONDS * 1000));
     }
     view.render(snapshot);
     OutcomeLines.text(hover.report()).forEach(view::showMessage);
+  }
+
+  /**
+   * The command-line options, checked.
+   *
+   * @param text whether to run in the console instead of the window
+   * @param seed the seed for the wind
+   * @param screenshot where to save pictures of the views before closing, or {@code null}
+   * @param screenshotAt how many simulated seconds to wait before the pictures
+   * @param reportAt when to stop and show the outcome, in simulated seconds
+   * @param wind the steady wind speed, in m/s
+   */
+  record Options(boolean text, long seed, Path screenshot, double screenshotAt, double reportAt,
+      double wind) {
+
+    private static final String USAGE = " (use text, gui, --seed=N, --screenshot=file.png, "
+        + "--screenshot-at=S, --report-at=S, --wind=S)";
+
+    /**
+     * Reads the arguments.
+     *
+     * @param args the command-line arguments
+     * @param headless whether there is no screen, which makes console mode the default
+     * @return the options
+     * @throws IllegalArgumentException naming the option, for an unknown argument or a bad value
+     */
+    static Options parse(String[] args, boolean headless) {
+      boolean text = headless;
+      long seed = DemoScenario.DEFAULT_SEED;
+      Path screenshot = null;
+      double screenshotAt = 8;
+      double reportAt = DEFAULT_REPORT_AT;
+      double wind = DemoScenario.DEFAULT_WIND;
+      for (String arg : args) {
+        String value = arg.substring(arg.indexOf('=') + 1);
+        if (arg.equals("text")) {
+          text = true;
+        } else if (arg.equals("gui")) {
+          text = false;
+        } else if (arg.startsWith("--seed=")) {
+          try {
+            seed = Long.parseLong(value);
+          } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("--seed must be a whole number, got \"" + value
+                + "\"", e);
+          }
+        } else if (arg.startsWith("--screenshot=")) {
+          if (value.isBlank()) {
+            throw new IllegalArgumentException("--screenshot needs a file name");
+          }
+          try {
+            screenshot = Path.of(value);
+          } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("--screenshot is not a valid path: " + value, e);
+          }
+        } else if (arg.startsWith("--screenshot-at=")) {
+          screenshotAt = number("--screenshot-at", value, 0, Double.MAX_VALUE, "0 or more");
+        } else if (arg.startsWith("--report-at=")) {
+          reportAt = number("--report-at", value, Double.MIN_VALUE, Double.MAX_VALUE,
+              "more than 0");
+        } else if (arg.startsWith("--wind=")) {
+          wind = number("--wind", value, 0, DemoScenario.MAX_WIND,
+              "from 0 to " + (int) DemoScenario.MAX_WIND);
+        } else {
+          throw new IllegalArgumentException("Unknown argument: " + arg + USAGE);
+        }
+      }
+      return new Options(text, seed, screenshot, screenshotAt, reportAt, wind);
+    }
+
+    /** Reads a finite number from min to max, or throws naming the option. */
+    private static double number(String option, String value, double min, double max,
+        String range) {
+      double number;
+      try {
+        number = Double.parseDouble(value);
+      } catch (NumberFormatException e) {
+        number = Double.NaN;
+      }
+      if (!(number >= min && number <= max)) {
+        throw new IllegalArgumentException(
+            option + " must be a number " + range + ", got \"" + value + "\"");
+      }
+      return number;
+    }
   }
 }
