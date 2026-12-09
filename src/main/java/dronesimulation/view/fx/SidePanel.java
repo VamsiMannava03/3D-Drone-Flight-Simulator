@@ -14,12 +14,14 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * The panel beside the views: a live card for each drone and the time-stamped event log.
+ * The panel beside the views: a live card for each drone, a telemetry chart and the
+ * time-stamped event log.
  * Clicking a card or an event selects its drone. It only reads snapshots.
  */
 final class SidePanel extends VBox {
 
   private final DroneCards cards;
+  private final TelemetryChart chart;
   private final ListView<FlightEvent> log = new ListView<>();
 
   /**
@@ -42,7 +44,9 @@ final class SidePanel extends VBox {
       }
     });
     VBox.setVgrow(log, Priority.ALWAYS);
-    getChildren().addAll(heading("DRONES"), cards, heading("EVENT LOG"), log);
+    chart = new TelemetryChart(selection, palette);
+    getChildren().addAll(heading("DRONES"), cards, heading("TELEMETRY \u00B7 LAST 30 S"), chart,
+        heading("EVENT LOG"), log);
   }
 
   /**
@@ -52,6 +56,7 @@ final class SidePanel extends VBox {
    */
   void update(WorldSnapshot snapshot) {
     cards.update(snapshot.drones());
+    chart.update(snapshot);
     List<FlightEvent> events = snapshot.events();
     List<FlightEvent> shown = log.getItems();
     boolean rewritten = events.size() < shown.size()
@@ -63,18 +68,6 @@ final class SidePanel extends VBox {
       shown.addAll(events.subList(shown.size(), events.size()));
       log.scrollTo(shown.size() - 1);
     }
-  }
-
-  /**
-   * Adds a section to the panel under the cards, such as the telemetry chart.
-   *
-   * @param title the section's heading
-   * @param content what it shows
-   */
-  void addSection(String title, javafx.scene.Node content) {
-    int at = getChildren().indexOf(cards) + 1;
-    getChildren().add(at, content);
-    getChildren().add(at, heading(title));
   }
 
   private static Label heading(String text) {
