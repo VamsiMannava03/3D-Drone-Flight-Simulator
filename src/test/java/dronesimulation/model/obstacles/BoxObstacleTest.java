@@ -74,6 +74,14 @@ public class BoxObstacleTest {
   }
 
   @Test
+  public void testRejectsLineBreakInId() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new BoxObstacle("a\nb", Vector3D.ZERO, new Vector3D(1, 1, 1)));
+    assertThrows(IllegalArgumentException.class,
+        () -> new BoxObstacle("a\rb", Vector3D.ZERO, new Vector3D(1, 1, 1)));
+  }
+
+  @Test
   public void testRejectsNullCorner() {
     assertThrows(IllegalArgumentException.class,
         () -> new BoxObstacle("box", null, new Vector3D(1, 1, 1)));

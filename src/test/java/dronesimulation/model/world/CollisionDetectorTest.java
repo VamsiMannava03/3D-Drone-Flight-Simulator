@@ -116,6 +116,30 @@ class CollisionDetectorTest {
   }
 
   @Test
+  void aDroneTouchingTwoObstaclesGetsOneEventForEach() {
+    // A second box sharing the face at x = 10
+    obstacles.add(new BoxObstacle("b4", new Vector3D(10, 0, 0), new Vector3D(20, 10, 10)));
+    Drone q1 = flying("q1", new Vector3D(10, 5, 5));
+
+    List<String> crashed = detector.check(List.of(q1));
+
+    assertEquals(List.of("q1"), crashed);
+    assertEquals(List.of("q1 COLLISION hit obstacle b3", "q1 COLLISION hit obstacle b4"),
+        events.log);
+  }
+
+  @Test
+  void aDroneTakingOffFromARooftopCrashes() {
+    // Parked on top of b3, touching the roof at z = 10
+    Drone q1 = parked("q1", new Vector3D(5, 5, 10 + RADIUS));
+    assertTrue(detector.check(List.of(q1)).isEmpty());
+
+    q1.takeOff();
+
+    assertEquals(List.of("q1"), detector.check(List.of(q1)));
+  }
+
+  @Test
   void aParkedDroneInsideAnObstacleIsIgnored() {
     Drone q1 = parked("q1", new Vector3D(5, 5, 5));
 

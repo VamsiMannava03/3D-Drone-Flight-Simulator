@@ -16,16 +16,25 @@ import java.util.Objects;
  * Drones are treated as spheres of {@link Drone#getRadius()}. Two shapes collide when they touch.
  *
  * <ul>
- *   <li>A drone in the air (taking off, flying or landing) collides with any obstacle it touches.
+ *   <li>A drone in the air (taking off, flying or landing) collides with every obstacle it
+ *       touches.
  *   <li>Two drones collide when they touch and at least one is in the air, so a drone flying into
  *       a parked one crashes both. Two parked drones never collide.
- *   <li>A crashed drone is a wreck and is ignored.
+ *   <li>A crashed drone is a wreck and is ignored, so other drones pass through it.
  * </ul>
  *
- * <p>For every collision the detector publishes a {@link SimulationEventType#COLLISION} for each
- * drone involved, naming what it hit, then calls {@link Drone#crash()} on it once. The drone
- * reports its own {@link SimulationEventType#CRASHED}. All collisions are found before any drone
- * is crashed, so the result does not depend on the order of the drones.
+ * <p>Obstacles are never landing spots. A drone parked touching an obstacle, such as on a
+ * rooftop, crashes as soon as it takes off, and one that lands on a roof crashes too. Drones must
+ * start and land on the ground, clear of obstacles.
+ *
+ * <p>Hits are only checked at the end of each step, so a drone moving more than about its own
+ * size in one step could pass through a thin obstacle. At our speeds and the 0.01 s step a drone
+ * moves a few centimetres per step, so this does not happen.
+ *
+ * <p>For each drone involved the detector publishes one {@link SimulationEventType#COLLISION} per
+ * obstacle or drone it hit, naming what it hit, then calls {@link Drone#crash()} on it once. The
+ * drone reports its own {@link SimulationEventType#CRASHED}. All collisions are found before any
+ * drone is crashed, so the result does not depend on the order of the drones.
  */
 public class CollisionDetector {
 
@@ -105,9 +114,11 @@ public class CollisionDetector {
       if (!drone.isActive()) {
         continue;
       }
-      Obstacle obstacle = obstacles.findCollision(drone.getPosition(), drone.getRadius());
-      if (obstacle != null) {
-        hits.get(i).add(HIT_OBSTACLE + obstacle.getId());
+      // Every obstacle it touches, not just the first
+      for (Obstacle obstacle : obstacles.getObstacles()) {
+        if (obstacle.collidesWith(drone.getPosition(), drone.getRadius())) {
+          hits.get(i).add(HIT_OBSTACLE + obstacle.getId());
+        }
       }
     }
   }
