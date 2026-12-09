@@ -244,6 +244,11 @@ public abstract class AbstractDrone implements Drone {
   }
 
   @Override
+  public boolean isTakingOff() {
+    return state == TakingOffState.INSTANCE;
+  }
+
+  @Override
   public boolean isLanded() {
     return state == LandedState.INSTANCE;
   }

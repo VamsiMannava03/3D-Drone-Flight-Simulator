@@ -12,6 +12,7 @@ import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.drones.Payload;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -142,6 +143,28 @@ public class MissionStepsTest {
     }
     assertTrue(flight.drone.getPosition().subtract(stopped).magnitude() < 0.1,
         "drifted to " + flight.drone.getPosition());
+  }
+
+  @Test
+  public void anAbortMidClimbEndsTheTakeOff() {
+    Flight flight = new Flight(new TakeOffStep(15), new HoverStep(60));
+    flight.fly(2);
+    assertTrue(flight.drone.isTakingOff());
+    flight.runner.abort();
+    assertFalse(flight.drone.isTakingOff());
+    assertTrue(flight.drone.isActive());
+  }
+
+  @Test
+  public void aDroneDivertedMidClimbLandsSoftly() {
+    Flight flight = new Flight(new TakeOffStep(15), new HoverStep(60));
+    flight.fly(2);
+    assertTrue(flight.drone.getPosition().z() > 1);
+    flight.runner.divert(new MissionPlan(List.of(new GoToStep(new Vector3D(1, 2, 0)))));
+    for (int i = 0; i < 3000 && !flight.drone.isLanded(); i++) {
+      flight.tick();
+    }
+    assertTrue(flight.drone.isLanded(), "ended " + flight.drone.getState().name());
   }
 
   @Test

@@ -130,6 +130,15 @@ public interface Drone extends PhysicsBody {
   void crash();
 
   /**
+   * Returns whether the drone is taking off.
+   *
+   * @return {@code true} only in the taking-off state; {@code false} by default
+   */
+  default boolean isTakingOff() {
+    return false;
+  }
+
+  /**
    * Returns whether the drone has landed safely. A crashed drone has not landed.
    *
    * @return {@code true} only in the landed state; {@code false} by default

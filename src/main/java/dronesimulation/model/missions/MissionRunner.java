@@ -15,7 +15,8 @@ import java.util.Optional;
  * once, and then flies the drone with {@link #getController()}. When that step reports it is
  * complete, the runner moves on to the next. The mission ends when the last step completes or when
  * it is aborted. After an abort the drone holds its position until {@link #divert(MissionPlan)}
- * gives it a new plan, for example to fly home on low battery.
+ * gives it a new plan, for example to fly home on low battery. A take-off cut short by either is
+ * ended, so the drone counts as flying and lands normally.
  *
  * <p>The runner works on its own copies of the plan's steps, so one plan can be flown by several
  * drones at once.
@@ -87,28 +88,36 @@ public final class MissionRunner {
   }
 
   /**
-   * Stops the mission and skips the remaining steps. The drone then holds its position. Does
-   * nothing once the mission has ended.
+   * Stops the mission and skips the remaining steps. The drone then holds its position, and a
+   * take-off in progress is ended. Does nothing once the mission has ended.
    */
   public void abort() {
     if (isRunning()) {
       aborted = true;
       hold = new HoverController(drone.getPosition());
+      endTakeOff();
     }
   }
 
   /**
    * Replaces the mission with a new one and starts its first step at once, so
    * {@link #getController()} flies the new plan straight away. Use it to send the drone somewhere
-   * else without a gap in control. If the first step cannot start, the new mission is aborted; see
-   * {@link #getFailure()}.
+   * else without a gap in control. A take-off in progress is ended first. If the first step cannot
+   * start, the new mission is aborted; see {@link #getFailure()}.
    *
    * @param plan the new mission, not {@code null}
    * @throws NullPointerException if the plan is {@code null}
    */
   public void divert(MissionPlan plan) {
     load(plan);
+    endTakeOff();
     startCurrent();
+  }
+
+  private void endTakeOff() {
+    if (drone.isTakingOff()) {
+      drone.climbComplete();
+    }
   }
 
   /**

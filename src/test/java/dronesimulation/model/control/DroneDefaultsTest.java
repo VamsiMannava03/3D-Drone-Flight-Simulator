@@ -26,6 +26,7 @@ public class DroneDefaultsTest {
 
   @Test
   public void isNeitherLandedNorCrashed() {
+    assertFalse(drone.isTakingOff());
     assertFalse(drone.isLanded());
     assertFalse(drone.isCrashed());
   }

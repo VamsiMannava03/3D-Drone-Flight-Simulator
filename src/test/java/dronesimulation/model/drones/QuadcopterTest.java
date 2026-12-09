@@ -204,6 +204,15 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void isTakingOffOnlyWhileClimbing() {
+    assertFalse(drone.isTakingOff());
+    drone.takeOff();
+    assertTrue(drone.isTakingOff());
+    drone.climbComplete();
+    assertFalse(drone.isTakingOff());
+  }
+
+  @Test
   public void isLandedOnlyAfterASafeTouchdown() {
     assertFalse(drone.isLanded());
     flying();
