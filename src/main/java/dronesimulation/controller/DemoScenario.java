@@ -95,6 +95,8 @@ public final class DemoScenario {
 
   private static Pilot pilot(String id, Vector3D pad, FlightController controller) {
     Quadcopter drone = new Quadcopter(id, 1.5, 30, 0.3, DRAG, pad);
+    // A stopgap: the drone is put straight into FLYING on its pad so the controller can fly it.
+    // Missions should drive take-off and landing through MissionRunner instead (issue #41).
     drone.takeOff();
     drone.climbComplete();
     return new Pilot(drone, controller);
