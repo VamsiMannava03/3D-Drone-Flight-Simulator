@@ -98,14 +98,17 @@ public final class MissionRunner {
   }
 
   /**
-   * Replaces the mission with a new one, starting at its first step on the next
-   * {@link #update(double)}. Use it to send the drone somewhere else without a gap in control.
+   * Replaces the mission with a new one and starts its first step at once, so
+   * {@link #getController()} flies the new plan straight away. Use it to send the drone somewhere
+   * else without a gap in control. If the first step cannot start, the new mission is aborted; see
+   * {@link #getFailure()}.
    *
    * @param plan the new mission, not {@code null}
    * @throws NullPointerException if the plan is {@code null}
    */
   public void divert(MissionPlan plan) {
     load(plan);
+    startCurrent();
   }
 
   /**
@@ -158,7 +161,9 @@ public final class MissionRunner {
     try {
       steps.get(current).start(drone);
     } catch (RuntimeException e) {
-      fail(steps.get(current).getClass().getSimpleName() + " could not start: " + e.getMessage());
+      Class<?> type = steps.get(current).getClass();
+      String name = type.getSimpleName().isEmpty() ? type.getName() : type.getSimpleName();
+      fail(name + " could not start: " + e.getMessage());
       return false;
     }
     started = true;

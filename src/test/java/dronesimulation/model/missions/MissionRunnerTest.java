@@ -110,6 +110,20 @@ public class MissionRunnerTest {
   }
 
   @Test
+  public void namesAnonymousStepsInFailures() {
+    MissionStep broken = new CountingStep(1) {
+      @Override
+      public void start(Drone d) {
+        throw new IllegalStateException("nope");
+      }
+    };
+    MissionRunner r = new MissionRunner(new MissionPlan(List.of(broken)), NullDrone.INSTANCE);
+    r.update(DT);
+    assertEquals(broken.getClass().getName() + " could not start: nope",
+        r.getFailure().orElseThrow());
+  }
+
+  @Test
   public void holdsPositionAfterAnAbort() {
     runner.update(DT);
     runner.abort();
@@ -127,6 +141,8 @@ public class MissionRunnerTest {
     runner.divert(new MissionPlan(List.of(home)));
     assertFalse(runner.isAborted());
     assertSame(home, runner.getCurrentStep());
+    assertEquals(1, home.starts(), "started at once, so its controller is ready");
+    assertSame(home.controller(), runner.getController());
     runner.update(DT);
     assertEquals(1, home.starts());
     assertTrue(runner.isComplete());

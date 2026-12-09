@@ -14,7 +14,7 @@ import java.util.Objects;
  * order from the drone's current state: the drone must be in the air before it can fly anywhere,
  * must land before taking off again, and can drop its payload only once. The drone's weight is
  * followed through the plan, so a take-off after a drop is checked without the payload. A crashed
- * drone can fly nothing, and a landing one can only finish landing.
+ * drone can fly nothing, and one that is landing must finish first.
  */
 public final class MissionValidator {
 
@@ -47,8 +47,11 @@ public final class MissionValidator {
       problems.add(new Problem(0, "The drone has crashed"));
       return problems;
     }
-    // A drone already landing is on its way down: it cannot fly on or land again.
-    boolean airborne = drone.isActive() && !"LANDING".equals(drone.getState().name());
+    if ("LANDING".equals(drone.getState().name())) {
+      problems.add(new Problem(0, "The drone is landing"));
+      return problems;
+    }
+    boolean airborne = drone.isActive();
     boolean payloadDropped = drone.getPayload().isEmpty();
     double weight = drone.getMass() * PhysicsConstants.GRAVITY;
     List<MissionStep> steps = plan.steps();

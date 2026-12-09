@@ -108,12 +108,15 @@ public class MissionValidatorTest {
   }
 
   @Test
-  public void aLandingDroneCanOnlyFinishLanding() {
+  public void aLandingDroneMustFinishFirst() {
     drone.takeOff();
     drone.climbComplete();
     drone.land();
-    MissionPlan plan = plan(new HoverStep(1), new LandStep());
-    assertEquals(List.of(0, 1), indices(MissionValidator.validate(plan, drone)));
+    for (MissionPlan plan : List.of(plan(new HoverStep(1), new LandStep()),
+        plan(new TakeOffStep(10)), plan(new LandStep()))) {
+      assertEquals(List.of(new Problem(0, "The drone is landing")),
+          MissionValidator.validate(plan, drone));
+    }
   }
 
   @Test
