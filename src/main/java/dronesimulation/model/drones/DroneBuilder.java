@@ -114,7 +114,8 @@ public final class DroneBuilder {
    *
    * @return the drone
    * @throws NullPointerException if the id, drag area or position is {@code null}
-   * @throws IllegalArgumentException if the id is blank or a number is out of range
+   * @throws IllegalArgumentException if the id is blank or has a line break, or a number is out of
+   *     range
    */
   public Drone build() {
     Battery battery = new Battery(batteryCapacity, fullThrottlePower);

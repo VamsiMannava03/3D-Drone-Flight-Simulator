@@ -136,6 +136,9 @@ public class DroneMotionTest {
     assertSame(DroneModels.QUAD_MOTORS, DroneMotion.motorsOf(quad));
     assertTrue(DroneMotion.isPlane(drone("FixedWing", false, Vector3D.ZERO, Vector3D.ZERO,
         Vector3D.ZERO)));
+    assertTrue(DroneMotion.isPlane(drone("FixedWingDrone", false, Vector3D.ZERO, Vector3D.ZERO,
+        Vector3D.ZERO)));
+    assertFalse(DroneMotion.isPlane(quad));
   }
 
   @Test

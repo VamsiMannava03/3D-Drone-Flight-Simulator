@@ -5,6 +5,7 @@ import dronesimulation.model.engine.FlightReport;
 import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.events.SimulationListener;
 import dronesimulation.model.physics.SimulationClock;
 import java.util.Objects;
 import java.util.function.Function;
@@ -84,6 +85,18 @@ public final class HoverFacade {
    */
   public void setSpeed(double timeScale) {
     engine.setTimeScale(timeScale);
+  }
+
+  /**
+   * Adds a listener for the simulation's events, such as take-off, landing and low battery, for
+   * the event log, the status panel and the policies. Events arrive at the end of each step, and
+   * the listener stays subscribed across {@link #reset()}.
+   *
+   * @param listener the listener, not {@code null}
+   * @throws NullPointerException if the listener is {@code null}
+   */
+  public void subscribe(SimulationListener listener) {
+    engine.subscribe(listener);
   }
 
   /**

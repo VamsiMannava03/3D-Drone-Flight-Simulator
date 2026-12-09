@@ -6,8 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.engine.Pilot;
+import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.events.SimulationEvent;
+import dronesimulation.model.events.SimulationEventType;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.TakeOffStep;
+import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.Gravity;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Tests for {@link HoverFacade}. */
@@ -51,6 +62,23 @@ public class HoverFacadeTest {
     assertEquals(40, hover.advance(0.1).steps());
     assertEquals(4, hover.snapshot().timeScale());
     assertThrows(IllegalArgumentException.class, () -> hover.setSpeed(100));
+  }
+
+  @Test
+  public void subscribedListenersHearTheEventsOfEachStep() {
+    HoverFacade onMission = new HoverFacade(new SimulationEngine(clock -> new Scenario(
+        List.of(new Gravity()), List.of(Pilot.onMission(
+            new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05), Vector3D.ZERO),
+            new MissionPlan(List.of(new TakeOffStep(5))))))));
+    List<SimulationEvent> heard = new ArrayList<>();
+    onMission.subscribe(heard::add);
+
+    onMission.stepOnce();
+
+    assertEquals(1, heard.size());
+    assertEquals(SimulationEventType.TOOK_OFF, heard.get(0).type());
+    assertEquals("q1", heard.get(0).droneId());
+    assertThrows(NullPointerException.class, () -> hover.subscribe(null));
   }
 
   @Test
