@@ -3,6 +3,7 @@ package dronesimulation.model.drones;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.physics.DragArea;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Shared behavior of every drone type (Template Method pattern).
@@ -23,6 +24,7 @@ public abstract class AbstractDrone implements Drone {
   private final double radius;
   private final DragArea dragArea;
   private final Battery battery;
+  private Payload payload;
   private Vector3D position;
   private Vector3D velocity = Vector3D.ZERO;
   private double throttle;
@@ -33,7 +35,7 @@ public abstract class AbstractDrone implements Drone {
    * Creates an idle drone at rest.
    *
    * @param id the unique id, not blank
-   * @param mass the mass in kilograms, positive and finite
+   * @param mass the mass without payload in kilograms, positive and finite
    * @param maxThrust the maximum thrust in newtons, positive and finite
    * @param radius the collision radius in metres, positive and finite
    * @param dragArea how much the drone resists the air, not {@code null}
@@ -220,9 +222,42 @@ public abstract class AbstractDrone implements Drone {
     this.velocity = Objects.requireNonNull(velocity, "velocity must not be null");
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * @return the drone's own mass plus the payload's, in kilograms
+   */
   @Override
   public double getMass() {
-    return mass;
+    return payload == null ? mass : mass + payload.mass();
+  }
+
+  @Override
+  public Optional<Payload> getPayload() {
+    return Optional.ofNullable(payload);
+  }
+
+  @Override
+  public void attachPayload(Payload payload) {
+    Objects.requireNonNull(payload, "payload must not be null");
+    if (this.payload != null) {
+      throw new IllegalStateException("Drone " + id + " already carries a payload");
+    }
+    if (state != IdleState.INSTANCE && state != LandedState.INSTANCE) {
+      throw new IllegalStateException("Cannot attach a payload while " + state.name());
+    }
+    this.payload = payload;
+  }
+
+  @Override
+  public void releasePayload() {
+    if (payload == null) {
+      throw new IllegalStateException("Drone " + id + " carries no payload");
+    }
+    if (state == CrashedState.INSTANCE) {
+      throw new IllegalStateException("Cannot release a payload while CRASHED");
+    }
+    payload = null;
   }
 
   @Override

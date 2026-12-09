@@ -2,6 +2,7 @@ package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.physics.PhysicsBody;
+import java.util.Optional;
 
 /**
  * A drone in the simulation.
@@ -127,6 +128,29 @@ public interface Drone extends PhysicsBody {
    * @throws IllegalStateException if the drone cannot crash in its current state
    */
   void crash();
+
+  /**
+   * Returns the payload the drone is carrying.
+   *
+   * @return the payload, or empty if it carries none
+   */
+  Optional<Payload> getPayload();
+
+  /**
+   * Attaches a payload. Its mass is added to the drone's mass at once.
+   *
+   * @param payload the payload, not {@code null}
+   * @throws NullPointerException if the payload is {@code null}
+   * @throws IllegalStateException if the drone already carries one or is not on the ground
+   */
+  void attachPayload(Payload payload);
+
+  /**
+   * Releases the payload. Its mass is removed from the drone's mass at once.
+   *
+   * @throws IllegalStateException if the drone carries none or has crashed
+   */
+  void releasePayload();
 
   /**
    * Returns the drone's thrust: thrust direction times throttle times maximum thrust.

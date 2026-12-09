@@ -195,6 +195,36 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void payloadAddsMassUntilReleased() {
+    drone.attachPayload(new Payload(0.5));
+    assertEquals(2.0, drone.getMass(), EPS);
+    assertEquals(0.5, drone.getPayload().orElseThrow().mass(), 0);
+    flying().releasePayload();
+    assertEquals(1.5, drone.getMass(), 0);
+    assertTrue(drone.getPayload().isEmpty());
+  }
+
+  @Test
+  public void payloadCanOnlyBeAttachedOnTheGround() {
+    flying();
+    assertThrows(IllegalStateException.class, () -> drone.attachPayload(new Payload(1)));
+    drone.land();
+    drone.onGroundContact(1);
+    drone.attachPayload(new Payload(1));
+    assertEquals(2.5, drone.getMass(), EPS);
+  }
+
+  @Test
+  public void rejectsInvalidPayloadActions() {
+    assertThrows(NullPointerException.class, () -> drone.attachPayload(null));
+    assertThrows(IllegalStateException.class, drone::releasePayload);
+    drone.attachPayload(new Payload(1));
+    assertThrows(IllegalStateException.class, () -> drone.attachPayload(new Payload(1)));
+    drone.crash();
+    assertThrows(IllegalStateException.class, drone::releasePayload);
+  }
+
+  @Test
   public void subclassesCanAddExtraForces() {
     AbstractDrone lifted = new AbstractDrone("w1", 1, 10, 1, DRAG, new Battery(1, 1), START) {
       @Override
