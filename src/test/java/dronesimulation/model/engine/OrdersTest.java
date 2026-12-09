@@ -122,4 +122,23 @@ public class OrdersTest {
     assertThrows(IllegalArgumentException.class, () -> engine.seek(-1));
     assertThrows(IllegalArgumentException.class, () -> engine.seek(Double.NaN));
   }
+
+  @Test
+  public void seekingAheadFromPartWayCarriesOnTheSameRun() {
+    SimulationEngine straight = demo();
+    run(straight, 3000);
+    SimulationEngine jumped = demo();
+    jumped.seek(5);
+    jumped.flyTo("q2", SPOT);
+    SimulationEngine replayed = demo();
+    replayed.seek(5);
+    replayed.flyTo("q2", SPOT);
+    replayed.seek(1);
+
+    jumped.seek(30);
+    replayed.seek(30);
+
+    assertEquals(jumped.snapshot(), replayed.snapshot());
+    assertNotEquals(straight.snapshot(), jumped.snapshot(), "the order changed the flight");
+  }
 }

@@ -116,8 +116,9 @@ public final class SimulationEngine {
   }
 
   /**
-   * Goes to a moment of the run: builds the scenario again and runs it up to that time, giving
-   * the orders again at the steps they were first given at, so it is the same run. Orders given
+   * Goes to a moment of the run. Going back builds the scenario again and runs it up to that
+   * time, giving the orders again at the steps they were first given at, so it is the same run;
+   * going ahead carries on from now. Orders given
    * after that time are kept and given again if the run gets there, unless a new order is given
    * first. Pause and speed stay.
    *
@@ -130,8 +131,10 @@ public final class SimulationEngine {
       throw new IllegalArgumentException("time must be finite and not negative but was " + time);
     }
     long target = Math.round(time / dt);
-    build();
-    giveOrdersFor(0);
+    if (target < clock.getStepCount()) {
+      build(); // going back: run it again from the start; going ahead just carries on
+      giveOrdersFor(0);
+    }
     while (clock.getStepCount() < target) {
       step();
     }

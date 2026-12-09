@@ -245,3 +245,9 @@
   -fx-font-size: 13px;
   -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 14, 0, 0, 3);
 }
+
+/* ---- timeline ---- */
+.timeline {
+  -fx-background-color: -hv-surface;
+  -fx-border-color: -hv-border transparent transparent transparent;
+}

@@ -112,6 +112,9 @@ public final class HoverApp extends Application implements SimulationView {
   private CheckBox follow;
   private Toasts toasts;
   private int eventsSeen;
+  private TimelineBar timeline;
+  private double furthest;
+  private List<FlightEvent> knownEvents = List.of();
   private AnimationTimer loop;
   private Stage stage;
   private WorldSnapshot latest;
@@ -155,7 +158,8 @@ public final class HoverApp extends Application implements SimulationView {
     top.setOnSend(this::sendSelected);
     side.setOnSend(this::sendSelected);
     StackPane centre = new StackPane(viewArea, viewSwitcher(), toasts, card);
-    BorderPane root = new BorderPane(centre, topBar(), panel, null, null);
+    timeline = new TimelineBar(this::seek);
+    BorderPane root = new BorderPane(centre, topBar(), panel, timeline, null);
 
     Scene scene = new Scene(root, 1440, 860);
     scene.getStylesheets().add(
@@ -199,7 +203,7 @@ public final class HoverApp extends Application implements SimulationView {
 
     play = iconButton(Icons.PAUSE, "Pause or resume (Space)", this::togglePause);
     Button step = iconButton(Icons.STEP, "One 0.01 s step (S)", () -> show(hover.stepOnce()));
-    Button reset = iconButton(Icons.RESET, "Start the run again (R)", () -> show(hover.reset()));
+    Button reset = iconButton(Icons.RESET, "Start the run again (R)", this::restart);
     HBox transport = group(play, step, reset);
 
     Label speedName = new Label("Speed");
@@ -341,7 +345,11 @@ public final class HoverApp extends Application implements SimulationView {
     switch (key) {
       case SPACE -> togglePause();
       case S -> show(hover.stepOnce());
-      case R -> show(hover.reset());
+      case R -> restart();
+      case LEFT -> seek(Math.max(0, latest.time() - (e.isShiftDown() ? 10 : 1)));
+      case RIGHT -> seek(Math.min(furthest, latest.time() + (e.isShiftDown() ? 10 : 1)));
+      case HOME -> seek(0);
+      case END -> seek(furthest);
       case F -> {
         boolean on = !follow.isSelected() && selection.get() != null;
         follow.setSelected(on);
@@ -447,10 +455,24 @@ public final class HoverApp extends Application implements SimulationView {
 
   /** Starts the run again from the beginning and lets it play. */
   private void replay() {
-    if (hover.reset().paused()) {
+    restart();
+    if (hover.snapshot().paused()) {
       hover.togglePause();
     }
     show(hover.snapshot());
+  }
+
+  /** Throws the run away, with its orders and its timeline, and starts it again. */
+  private void restart() {
+    WorldSnapshot start = hover.reset();
+    furthest = 0;
+    knownEvents = List.of();
+    show(start);
+  }
+
+  /** Jumps to a moment of the run, replaying it exactly. */
+  private void seek(double time) {
+    show(hover.seek(time));
   }
 
   @Override
@@ -471,6 +493,15 @@ public final class HoverApp extends Application implements SimulationView {
     status.getStyleClass().removeAll("live", "paused");
     status.getStyleClass().add(snapshot.paused() ? "paused" : "live");
     toastNewEvents(snapshot);
+    if (snapshot.time() >= furthest) {
+      furthest = snapshot.time();
+      knownEvents = snapshot.events();
+    } else if (!knownEvents.isEmpty() && !snapshot.events().isEmpty()
+        && !knownEvents.containsAll(snapshot.events())) {
+      knownEvents = snapshot.events(); // a new order changed what happens from here
+      furthest = snapshot.time();
+    }
+    timeline.update(snapshot.time(), furthest, knownEvents);
     world3d.update(snapshot);
     top.update(snapshot);
     side.update(snapshot);
