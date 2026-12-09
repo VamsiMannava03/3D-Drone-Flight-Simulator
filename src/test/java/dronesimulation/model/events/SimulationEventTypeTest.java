@@ -9,11 +9,11 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests for {@link SimulationEventType}.
  */
-public class SimulationEventTypeTest {
+class SimulationEventTypeTest {
 
   @Test
-  public void coversEveryEventTheSrsAsksFor() {
-    // FR15 lists these ten; RETURN_HOME is added for the FR16 policy
+  void coversEveryEventTheSrsAsksFor() {
+    // FR15 events, the payload drop from the event log, and RETURN_HOME for the FR16 policy
     Set<SimulationEventType> expected = EnumSet.of(
         SimulationEventType.TOOK_OFF,
         SimulationEventType.LANDED,
@@ -21,6 +21,7 @@ public class SimulationEventTypeTest {
         SimulationEventType.COLLISION,
         SimulationEventType.LOW_BATTERY,
         SimulationEventType.BATTERY_DEPLETED,
+        SimulationEventType.PAYLOAD_DROPPED,
         SimulationEventType.MISSION_STEP_DONE,
         SimulationEventType.MISSION_COMPLETE,
         SimulationEventType.ZONE_ENTERED,
@@ -31,7 +32,8 @@ public class SimulationEventTypeTest {
   }
 
   @Test
-  public void looksUpByName() {
-    assertEquals(SimulationEventType.ZONE_ENTERED, SimulationEventType.valueOf("ZONE_ENTERED"));
+  void looksUpByName() {
+    assertEquals(SimulationEventType.PAYLOAD_DROPPED,
+        SimulationEventType.valueOf("PAYLOAD_DROPPED"));
   }
 }

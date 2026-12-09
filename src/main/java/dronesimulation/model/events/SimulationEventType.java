@@ -3,9 +3,9 @@ package dronesimulation.model.events;
 /**
  * The kinds of things the simulation reports to its listeners (FR15).
  *
- * <p>Who publishes each kind: drone lifecycle, battery and mission events come from the drones and
- * missions; collision and zone events come from the world; {@link #RETURN_HOME} comes from the
- * return-home policy. The physics engine never publishes events.
+ * <p>Who publishes each kind: drone lifecycle, battery, payload and mission events come from the
+ * drones and missions; collision and zone events come from the world; {@link #RETURN_HOME} comes
+ * from the return-home policy. The physics engine never publishes events.
  */
 public enum SimulationEventType {
 
@@ -18,7 +18,11 @@ public enum SimulationEventType {
   /** A drone crashed, for example by hitting the ground too fast or colliding. */
   CRASHED,
 
-  /** A drone hit another drone or an obstacle. Every collision is also a crash. */
+  /**
+   * A drone hit another drone or an obstacle. Every collision is also a crash, so each drone
+   * involved gets a COLLISION followed by a {@link #CRASHED}. When two drones collide, that is
+   * one COLLISION per drone, each naming the other drone in its details.
+   */
   COLLISION,
 
   /** A drone's battery dropped below the low-battery threshold. */
@@ -26,6 +30,9 @@ public enum SimulationEventType {
 
   /** A drone's battery is empty, so it has no thrust. */
   BATTERY_DEPLETED,
+
+  /** A drone released its payload, so it is now lighter. */
+  PAYLOAD_DROPPED,
 
   /** A drone finished one step of its mission. */
   MISSION_STEP_DONE,

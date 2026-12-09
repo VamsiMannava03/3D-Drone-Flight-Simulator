@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param time the simulation time in seconds when it happened, not negative and finite
  * @param droneId the id of the drone it happened to, not {@code null} or blank
  * @param details extra information for people, such as {@code "hit building b3"}; not
- *     {@code null}, may be empty
+ *     {@code null} and on one line, may be empty
  */
 public record SimulationEvent(SimulationEventType type, double time, String droneId,
     String details) {
@@ -23,8 +23,8 @@ public record SimulationEvent(SimulationEventType type, double time, String dron
    * Creates an event and checks its values.
    *
    * @throws NullPointerException if the type, drone id or details is {@code null}
-   * @throws IllegalArgumentException if the time is negative or not finite, or the drone id is
-   *     blank
+   * @throws IllegalArgumentException if the time is negative or not finite, the drone id is
+   *     blank, or the drone id or details has a line break
    */
   public SimulationEvent {
     Objects.requireNonNull(type, "type must not be null");
@@ -36,6 +36,10 @@ public record SimulationEvent(SimulationEventType type, double time, String dron
     if (droneId.isBlank()) {
       throw new IllegalArgumentException("Drone id must not be blank");
     }
+    // describe() must stay on one line
+    if (hasLineBreak(droneId) || hasLineBreak(details)) {
+      throw new IllegalArgumentException("Drone id and details must not contain line breaks");
+    }
   }
 
   /**
@@ -46,7 +50,7 @@ public record SimulationEvent(SimulationEventType type, double time, String dron
    * @param droneId the id of the drone it happened to, not {@code null} or blank
    * @throws NullPointerException if the type or drone id is {@code null}
    * @throws IllegalArgumentException if the time is negative or not finite, or the drone id is
-   *     blank
+   *     blank or has a line break
    */
   public SimulationEvent(SimulationEventType type, double time, String droneId) {
     this(type, time, droneId, "");
@@ -61,5 +65,9 @@ public record SimulationEvent(SimulationEventType type, double time, String dron
   public String describe() {
     String line = String.format(Locale.ROOT, "%.2f s  %s  %s", time, type, droneId);
     return details.isEmpty() ? line : line + "  " + details;
+  }
+
+  private static boolean hasLineBreak(String text) {
+    return text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0;
   }
 }

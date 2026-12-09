@@ -9,10 +9,10 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests for {@link SimulationEvent}.
  */
-public class SimulationEventTest {
+class SimulationEventTest {
 
   @Test
-  public void keepsItsValues() {
+  void keepsItsValues() {
     SimulationEvent event =
         new SimulationEvent(SimulationEventType.COLLISION, 12.5, "q1", "hit building b3");
 
@@ -23,19 +23,19 @@ public class SimulationEventTest {
   }
 
   @Test
-  public void hasEmptyDetailsWhenNoneAreGiven() {
+  void hasEmptyDetailsWhenNoneAreGiven() {
     SimulationEvent event = new SimulationEvent(SimulationEventType.TOOK_OFF, 0, "q1");
 
     assertEquals("", event.details());
   }
 
   @Test
-  public void acceptsTimeZero() {
+  void acceptsTimeZero() {
     assertEquals(0, new SimulationEvent(SimulationEventType.LANDED, 0, "q1").time(), 0);
   }
 
   @Test
-  public void isEqualToAnEventWithTheSameValues() {
+  void isEqualToAnEventWithTheSameValues() {
     SimulationEvent a = new SimulationEvent(SimulationEventType.LOW_BATTERY, 3, "h1", "20%");
     SimulationEvent b = new SimulationEvent(SimulationEventType.LOW_BATTERY, 3, "h1", "20%");
     SimulationEvent other = new SimulationEvent(SimulationEventType.LOW_BATTERY, 3, "h2", "20%");
@@ -46,7 +46,7 @@ public class SimulationEventTest {
   }
 
   @Test
-  public void describesItselfOnOneLine() {
+  void describesItselfOnOneLine() {
     SimulationEvent withDetails =
         new SimulationEvent(SimulationEventType.COLLISION, 12.5, "q1", "hit building b3");
     SimulationEvent withoutDetails = new SimulationEvent(SimulationEventType.LANDED, 3.456, "q2");
@@ -56,7 +56,7 @@ public class SimulationEventTest {
   }
 
   @Test
-  public void rejectsNullValues() {
+  void rejectsNullValues() {
     assertThrows(NullPointerException.class, () -> new SimulationEvent(null, 1, "q1"));
     assertThrows(NullPointerException.class,
         () -> new SimulationEvent(SimulationEventType.LANDED, 1, null));
@@ -65,13 +65,13 @@ public class SimulationEventTest {
   }
 
   @Test
-  public void rejectsNegativeTime() {
+  void rejectsNegativeTime() {
     assertThrows(IllegalArgumentException.class,
         () -> new SimulationEvent(SimulationEventType.LANDED, -0.01, "q1"));
   }
 
   @Test
-  public void rejectsTimeThatIsNotFinite() {
+  void rejectsTimeThatIsNotFinite() {
     assertThrows(IllegalArgumentException.class,
         () -> new SimulationEvent(SimulationEventType.LANDED, Double.NaN, "q1"));
     assertThrows(IllegalArgumentException.class,
@@ -79,10 +79,24 @@ public class SimulationEventTest {
   }
 
   @Test
-  public void rejectsABlankDroneId() {
+  void rejectsABlankDroneId() {
     assertThrows(IllegalArgumentException.class,
         () -> new SimulationEvent(SimulationEventType.LANDED, 1, ""));
     assertThrows(IllegalArgumentException.class,
         () -> new SimulationEvent(SimulationEventType.LANDED, 1, "   "));
+  }
+
+  @Test
+  void rejectsLineBreaksInDetails() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new SimulationEvent(SimulationEventType.CRASHED, 1, "q1", "hit\nb3"));
+    assertThrows(IllegalArgumentException.class,
+        () -> new SimulationEvent(SimulationEventType.CRASHED, 1, "q1", "hit\rb3"));
+  }
+
+  @Test
+  void rejectsLineBreaksInTheDroneId() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new SimulationEvent(SimulationEventType.CRASHED, 1, "q\n1"));
   }
 }
