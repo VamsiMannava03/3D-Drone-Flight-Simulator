@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.Payload;
+import dronesimulation.model.events.NullEventPublisher;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -22,6 +23,12 @@ public class DroneDefaultsTest {
     assertTrue(drone.getPayload().isEmpty());
     assertThrows(UnsupportedOperationException.class, () -> drone.attachPayload(new Payload(1)));
     assertThrows(UnsupportedOperationException.class, drone::releasePayload);
+  }
+
+  @Test
+  public void acceptsAnyPublisherButNull() {
+    drone.setEvents(NullEventPublisher.INSTANCE);
+    assertThrows(NullPointerException.class, () -> drone.setEvents(null));
   }
 
   @Test

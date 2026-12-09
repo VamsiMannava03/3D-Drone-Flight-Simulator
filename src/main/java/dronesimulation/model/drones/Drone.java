@@ -1,7 +1,9 @@
 package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.events.EventPublisher;
 import dronesimulation.model.physics.PhysicsBody;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -185,6 +187,16 @@ public interface Drone extends PhysicsBody {
    */
   default void releasePayload() {
     throw new UnsupportedOperationException("This drone cannot carry a payload");
+  }
+
+  /**
+   * Sets where the drone reports its events, such as take-off, landing and low battery.
+   *
+   * @param events where to report events, not {@code null}; by default the drone reports nothing
+   * @throws NullPointerException if events is {@code null}
+   */
+  default void setEvents(EventPublisher events) {
+    Objects.requireNonNull(events, "events must not be null");
   }
 
   /**
