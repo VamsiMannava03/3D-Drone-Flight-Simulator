@@ -13,6 +13,7 @@ import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.control.WaypointController;
+import dronesimulation.model.drones.Battery;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.Quadcopter;
 import dronesimulation.model.physics.AtmosphericDrag;
@@ -440,5 +441,24 @@ public class SimulationEngineTest {
 
     assertEquals(engine.getTime(), given[0].now(), 1e-12, "gusts read the time that passes");
     assertEquals(0.37, given[0].now(), 1e-9);
+  }
+
+  @Test
+  public void aDroneWithAnEmptyBatteryShowsNoThrust() {
+    SimulationEngine engine = new SimulationEngine(clock -> {
+      // a tiny battery that the first step at any throttle empties
+      Quadcopter drone = new Quadcopter("flat", 1.5, 30, 0.3, DRAG, new Battery(1e-9, 1000),
+          new Vector3D(0, 0, 50));
+      drone.takeOff();
+      drone.climbComplete();
+      return new Scenario(List.of(new Gravity()),
+          List.of(new Pilot(drone, new HoverController(new Vector3D(0, 0, 50)))));
+    });
+    engine.step();
+    engine.step();
+    DroneSnapshot snapshot = engine.snapshot().drones().get(0);
+    assertEquals(0, snapshot.batteryLevel(), 0);
+    assertTrue(snapshot.throttle() > 0, "the controller still asks for thrust");
+    assertEquals(Vector3D.ZERO, snapshot.thrust());
   }
 }

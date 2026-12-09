@@ -32,7 +32,7 @@ public record DroneSnapshot(String id, String type, String state, Vector3D posit
    * @return its snapshot
    */
   public static DroneSnapshot of(Drone drone, Vector3D home, Vector3D target) {
-    Vector3D thrust = drone.getThrustDirection().scale(drone.getThrottle() * drone.getMaxThrust());
+    Vector3D thrust = drone.getThrust();
     return new DroneSnapshot(drone.getId(), drone.getClass().getSimpleName(),
         drone.getState().name(), drone.getPosition(), drone.getVelocity(), thrust,
         drone.getThrottle(), drone.getBatteryLevel(), drone.getRadius(), drone.getMass(), home,

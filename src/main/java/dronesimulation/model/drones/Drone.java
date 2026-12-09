@@ -196,6 +196,18 @@ public interface Drone extends PhysicsBody {
   Vector3D ownForces();
 
   /**
+   * Returns the thrust the rotors make right now, without any other force of the drone's own
+   * such as lift. This is the force {@link #ownForces()} starts from.
+   *
+   * <p>The default treats all of {@link #ownForces()} as thrust.
+   *
+   * @return the thrust in newtons, {@link Vector3D#ZERO} when the battery is empty
+   */
+  default Vector3D getThrust() {
+    return ownForces();
+  }
+
+  /**
    * Returns whether the physics engine should move this drone.
    *
    * @return {@code false} while the drone is idle, landed or crashed

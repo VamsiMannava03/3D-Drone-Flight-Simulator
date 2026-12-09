@@ -72,10 +72,12 @@ public abstract class AbstractDrone implements Drone {
 
   @Override
   public final Vector3D ownForces() {
-    Vector3D thrust = !battery.isEmpty()
-        ? thrustDirection.scale(throttle * maxThrust)
-        : Vector3D.ZERO;
-    return thrust.add(extraForces());
+    return getThrust().add(extraForces());
+  }
+
+  @Override
+  public final Vector3D getThrust() {
+    return !battery.isEmpty() ? thrustDirection.scale(throttle * maxThrust) : Vector3D.ZERO;
   }
 
   @Override
