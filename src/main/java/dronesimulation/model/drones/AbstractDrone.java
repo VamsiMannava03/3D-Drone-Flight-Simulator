@@ -233,6 +233,11 @@ public abstract class AbstractDrone implements Drone {
   }
 
   @Override
+  public boolean isLanded() {
+    return state == LandedState.INSTANCE;
+  }
+
+  @Override
   public Optional<Payload> getPayload() {
     return Optional.ofNullable(payload);
   }

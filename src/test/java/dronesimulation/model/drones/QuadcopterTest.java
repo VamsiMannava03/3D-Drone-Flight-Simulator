@@ -195,6 +195,17 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void isLandedOnlyAfterASafeTouchdown() {
+    assertFalse(drone.isLanded());
+    flying();
+    assertFalse(drone.isLanded());
+    drone.onGroundContact(1);
+    assertTrue(drone.isLanded());
+    drone.crash();
+    assertFalse(drone.isLanded());
+  }
+
+  @Test
   public void payloadAddsMassUntilReleased() {
     drone.attachPayload(new Payload(0.5));
     assertEquals(2.0, drone.getMass(), EPS);

@@ -32,6 +32,7 @@ public class NullDroneTest {
   public void hasPositiveMassAndIsNeverActive() {
     assertTrue(drone.getMass() > 0);
     assertFalse(drone.isActive());
+    assertFalse(drone.isLanded());
   }
 
   @Test
