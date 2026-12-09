@@ -8,12 +8,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.ControlCommand;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.control.WaypointController;
+import dronesimulation.model.drones.Battery;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.events.SimulationEventType;
+import dronesimulation.model.missions.GoToStep;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.physics.AtmosphericDrag;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
@@ -21,6 +27,7 @@ import dronesimulation.model.physics.GustyWind;
 import dronesimulation.model.physics.PhysicsConstants;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StandardAtmosphere;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
@@ -36,7 +43,6 @@ public class SimulationEngineTest {
     drone.takeOff();
     drone.climbComplete();
     return drone;
-
   }
 
   /** One flying drone with no controller, under gravity only. */
@@ -296,5 +302,264 @@ public class SimulationEngineTest {
     assertThrows(IllegalArgumentException.class, () -> engine.setTimeScale(0.05));
     assertThrows(IllegalArgumentException.class, () -> engine.setTimeScale(11));
     assertThrows(IllegalArgumentException.class, () -> engine.setTimeScale(Double.NaN));
+  }
+
+  @Test
+  public void aThrowingControllerChangesNoDroneAndTheStepIsNotCounted() {
+    Quadcopter first = flying("first", new Vector3D(0, 0, 10));
+    int[] calls = {0};
+    FlightController failsFifthTime = (drone, dt) -> {
+      if (++calls[0] == 5) {
+        throw new IllegalStateException("controller failure");
+      }
+      return NullFlightController.INSTANCE.decide(drone, dt);
+    };
+    HoverController hover = new HoverController(new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(first, hover),
+            new Pilot(flying("second", new Vector3D(5, 0, 10)), failsFifthTime))));
+
+    Quadcopter alone = flying("first", new Vector3D(0, 0, 10));
+    SimulationEngine reference = new SimulationEngine(clock -> new Scenario(
+        List.of(new Gravity()), List.of(new Pilot(alone, new HoverController(
+            new Vector3D(0, 0, 10))))));
+    for (int i = 0; i < 4; i++) {
+      reference.step();
+    }
+
+    assertThrows(IllegalStateException.class, () -> engine.advance(0.1));
+
+    assertEquals(4, engine.snapshot().steps(), "four steps ran before the failure");
+    assertEquals(alone.getThrottle(), first.getThrottle(), "not commanded for the 5th step");
+    assertEquals(alone.getPosition(), first.getPosition());
+    assertEquals(6, engine.advance(0), "the 6 steps still owed run, not 10");
+    assertEquals(10, engine.snapshot().steps(), "0.1 s gave exactly 10 steps in all");
+  }
+
+  @Test
+  public void aControllerThatReturnsNoCommandIsNamed() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("q7", new Vector3D(0, 0, 10)), (drone, dt) -> null))));
+
+    NullPointerException e = assertThrows(NullPointerException.class, engine::step);
+    assertTrue(e.getMessage().contains("q7"), e.getMessage());
+    assertEquals(0, engine.snapshot().steps());
+  }
+
+  @Test
+  public void resetRefusesAFactoryThatGivesBackTheSameDrones() {
+    Quadcopter reused = flying("q1", new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(reused, NullFlightController.INSTANCE))));
+
+    IllegalStateException e = assertThrows(IllegalStateException.class, engine::reset);
+    assertTrue(e.getMessage().contains("q1"), e.getMessage());
+  }
+
+  @Test
+  public void theEngineDoesNotDriveTheLifecycle() {
+    Quadcopter idle = new Quadcopter("idle", 1.5, 30, 0.3, DRAG, Vector3D.ZERO);
+    Quadcopter climbing = new Quadcopter("climbing", 1.5, 30, 0.3, DRAG, Vector3D.ZERO);
+    climbing.takeOff();
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(idle, NullFlightController.INSTANCE),
+            new Pilot(climbing, new HoverController(new Vector3D(0, 0, 5))))));
+
+    for (int i = 0; i < 1000; i++) {
+      engine.step();
+    }
+
+    assertEquals("IDLE", idle.getState().name(), "only a mission takes off");
+    assertEquals("TAKING_OFF", climbing.getState().name(), "only a mission ends the climb");
+    assertTrue(climbing.getPosition().z() > 4, "but the controller still flies it");
+  }
+
+  @Test
+  public void theFirstStepIsExactlyControlsThenPhysics() {
+    Vector3D above = new Vector3D(0, 0, 12);
+    Quadcopter drone = flying("q1", new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(drone, new HoverController(above)))));
+    ControlCommand expected = new HoverController(above)
+        .decide(flying("copy", new Vector3D(0, 0, 10)), DT);
+
+    engine.step();
+
+    double g = PhysicsConstants.GRAVITY;
+    double vz = (expected.throttle() * 30 * expected.direction().z() - 1.5 * g) / 1.5 * DT;
+    assertEquals(expected.throttle(), drone.getThrottle(), 1e-12);
+    assertEquals(expected.direction(), drone.getThrustDirection());
+    assertEquals(vz, drone.getVelocity().z(), 1e-12, "the new throttle already pushed");
+    assertTrue(vz > 0, "climbing towards a target above");
+    assertEquals(10 + vz * DT, drone.getPosition().z(), 1e-12);
+  }
+
+  @Test
+  public void aSidewaysTargetTiltsTheThrustAndMovesTheDrone() {
+    Quadcopter drone = flying("q1", new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(drone, new HoverController(new Vector3D(10, 0, 10))))));
+
+    for (int i = 0; i < 200; i++) {
+      engine.step();
+    }
+
+    assertTrue(drone.getPosition().x() > 1, "and the drone moved along x: "
+        + drone.getPosition().x());
+  }
+
+  @Test
+  public void theEngineResetsTheControllersWhenItBuilds() {
+    int[] resets = {0};
+    FlightController counting = new FlightController() {
+      @Override
+      public ControlCommand decide(Drone drone, double dt) {
+        return NullFlightController.INSTANCE.decide(drone, dt);
+      }
+
+      @Override
+      public void reset() {
+        resets[0]++;
+      }
+    };
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("q1", new Vector3D(0, 0, 10)), counting))));
+    assertEquals(1, resets[0], "reset when first built");
+
+    engine.reset();
+
+    assertEquals(2, resets[0], "and again on reset");
+  }
+
+  @Test
+  public void theFactoryGetsTheEnginesOwnClock() {
+    SimulationClock[] given = new SimulationClock[1];
+    SimulationEngine engine = new SimulationEngine(clock -> {
+      given[0] = clock;
+      return new Scenario(List.of(new Gravity()), List.of(new Pilot(
+          flying("q1", new Vector3D(0, 0, 100)), NullFlightController.INSTANCE)));
+    });
+
+    for (int i = 0; i < 37; i++) {
+      engine.step();
+    }
+
+    assertEquals(engine.getTime(), given[0].now(), 1e-12, "gusts read the time that passes");
+    assertEquals(0.37, given[0].now(), 1e-9);
+  }
+
+  @Test
+  public void aDroneWithAnEmptyBatteryShowsNoThrust() {
+    SimulationEngine engine = new SimulationEngine(clock -> {
+      // a tiny battery that the first step at any throttle empties
+      Quadcopter drone = new Quadcopter("flat", 1.5, 30, 0.3, DRAG, new Battery(1e-9, 1000),
+          new Vector3D(0, 0, 50));
+      drone.takeOff();
+      drone.climbComplete();
+      return new Scenario(List.of(new Gravity()),
+          List.of(new Pilot(drone, new HoverController(new Vector3D(0, 0, 50)))));
+    });
+    engine.step();
+    engine.step();
+    DroneSnapshot snapshot = engine.snapshot().drones().get(0);
+    assertEquals(0, snapshot.batteryLevel(), 0);
+    assertTrue(snapshot.throttle() > 0, "the controller still asks for thrust");
+    assertEquals(Vector3D.ZERO, snapshot.thrust());
+  }
+
+  @Test
+  public void aMissionTakesOffAndItsEventsReachTheListenersAtTheEndOfTheStep() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(Pilot.onMission(new Quadcopter("q1", 1.5, 30, 0.3, DRAG, Vector3D.ZERO),
+            new MissionPlan(List.of(new TakeOffStep(5)))))));
+    List<SimulationEventType> heard = new ArrayList<>();
+    engine.subscribe(event -> heard.add(event.type()));
+
+    for (int i = 0; i < 1000 && !heard.contains(SimulationEventType.MISSION_COMPLETE); i++) {
+      engine.step();
+    }
+
+    assertEquals(SimulationEventType.TOOK_OFF, heard.get(0), "the mission took the drone off");
+    assertTrue(heard.contains(SimulationEventType.MISSION_COMPLETE), "and finished: " + heard);
+    assertTrue(engine.getDrones().get(0).getPosition().z() > 4, "at its height");
+  }
+
+  @Test
+  public void listenersStaySubscribedAcrossAReset() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(Pilot.onMission(new Quadcopter("q1", 1.5, 30, 0.3, DRAG, Vector3D.ZERO),
+            new MissionPlan(List.of(new TakeOffStep(5)))))));
+    List<SimulationEventType> heard = new ArrayList<>();
+    engine.subscribe(event -> heard.add(event.type()));
+    engine.step();
+    engine.reset();
+    heard.clear();
+
+    engine.step();
+
+    assertEquals(List.of(SimulationEventType.TOOK_OFF), heard, "the new drones publish to it");
+  }
+
+  @Test
+  public void eventsOfAStepThatThrowsAreStillDelivered() {
+    FlightController fails = new FlightController() {
+      @Override
+      public ControlCommand decide(Drone drone, double dt) {
+        throw new IllegalStateException("boom");
+      }
+
+      @Override
+      public boolean hasArrived(Drone drone) {
+        return false;
+      }
+    };
+    Quadcopter parked = new Quadcopter("q2", 1.5, 30, 0.3, DRAG, new Vector3D(5, 0, 0));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(Pilot.onMission(parked, new MissionPlan(List.of(new TakeOffStep(5)))),
+            new Pilot(flying("q1", new Vector3D(0, 0, 10)), fails))));
+    List<SimulationEventType> heard = new ArrayList<>();
+    engine.subscribe(event -> heard.add(event.type()));
+
+    assertThrows(IllegalStateException.class, engine::step);
+
+    assertEquals(List.of(SimulationEventType.TOOK_OFF), heard, "the take-off really happened");
+    assertEquals(0, engine.getTime(), "but the clock did not move");
+  }
+
+  @Test
+  public void aStepThatThrowsAfterALongStallStillDropsTheBacklog() {
+    int[] calls = {0};
+    FlightController failsOnce = new FlightController() {
+      @Override
+      public ControlCommand decide(Drone drone, double dt) {
+        if (++calls[0] == 3) {
+          throw new IllegalStateException("boom");
+        }
+        return ControlCommand.IDLE;
+      }
+
+      @Override
+      public boolean hasArrived(Drone drone) {
+        return false;
+      }
+    };
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("q1", new Vector3D(0, 0, 1000)), failsOnce))));
+
+    assertThrows(IllegalStateException.class, () -> engine.advance(60));
+
+    assertEquals(1, engine.advance(0.01), "no catch-up burst afterwards");
+  }
+
+  @Test
+  public void aSnapshotShowsTheTargetOfTheMissionsCurrentStep() {
+    Vector3D destination = new Vector3D(20, 0, 10);
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(Pilot.onMission(flying("q1", new Vector3D(0, 0, 10)),
+            new MissionPlan(List.of(new GoToStep(destination)))))));
+
+    engine.step();
+
+    assertEquals(destination, engine.snapshot().drones().get(0).target());
   }
 }

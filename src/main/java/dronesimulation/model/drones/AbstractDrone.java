@@ -1,6 +1,9 @@
 package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.events.EventPublisher;
+import dronesimulation.model.events.NullEventPublisher;
+import dronesimulation.model.events.SimulationEventType;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.PhysicsConstants;
 import java.util.Locale;
@@ -14,11 +17,17 @@ import java.util.Optional;
  * {@link #ownForces()} is the template: it adds the thrust and the type's {@link #extraForces()},
  * such as a fixed wing's lift. A new drone starts idle and at rest, with the throttle off and
  * pointing up.
+ *
+ * <p>It reports take-off, landing, crash, low battery, an empty battery and payload drops to its
+ * {@link EventPublisher}, once each time they happen.
  */
 public abstract class AbstractDrone implements Drone {
 
   /** The fastest downward speed, in m/s, at which a drone lands instead of crashing. */
   public static final double SAFE_LANDING_SPEED = 3.0;
+
+  /** The battery level, from 0.0 to 1.0, below which the drone reports low battery. */
+  public static final double LOW_BATTERY_LEVEL = 0.2;
 
   private final String id;
   private final double mass;
@@ -32,6 +41,7 @@ public abstract class AbstractDrone implements Drone {
   private double throttle;
   private Vector3D thrustDirection = Vector3D.UP;
   private DroneState state = IdleState.INSTANCE;
+  private EventPublisher events = NullEventPublisher.INSTANCE;
 
   /**
    * Creates an idle drone at rest.
@@ -44,13 +54,17 @@ public abstract class AbstractDrone implements Drone {
    * @param battery the drone's own battery, not {@code null} and not shared with another drone
    * @param position the starting position in metres, not {@code null}
    * @throws NullPointerException if any object argument is {@code null}
-   * @throws IllegalArgumentException if the id is blank or a number is out of range
+   * @throws IllegalArgumentException if the id is blank or has a line break, or a number is out of
+   *     range
    */
   protected AbstractDrone(String id, double mass, double maxThrust, double radius,
       DragArea dragArea, Battery battery, Vector3D position) {
     Objects.requireNonNull(id, "id must not be null");
     if (id.isBlank()) {
       throw new IllegalArgumentException("id must not be blank");
+    }
+    if (id.indexOf('\n') >= 0 || id.indexOf('\r') >= 0) {
+      throw new IllegalArgumentException("id must not contain line breaks");
     }
     this.id = id;
     this.mass = requirePositive("Mass", mass);
@@ -144,7 +158,15 @@ public abstract class AbstractDrone implements Drone {
       throw new IllegalArgumentException("dt must be positive and finite but was " + dt);
     }
     if (isActive()) {
+      double before = battery.getLevel();
       battery.drain(throttle, dt);
+      if (before >= LOW_BATTERY_LEVEL && battery.getLevel() < LOW_BATTERY_LEVEL) {
+        publish(SimulationEventType.LOW_BATTERY,
+            String.format(Locale.ROOT, "%.1f%%", battery.getLevel() * 100));
+      }
+      if (before > 0 && battery.isEmpty()) {
+        publish(SimulationEventType.BATTERY_DEPLETED, "");
+      }
     }
   }
 
@@ -164,7 +186,7 @@ public abstract class AbstractDrone implements Drone {
       return;
     }
     if (verticalSpeed > SAFE_LANDING_SPEED) {
-      crash();
+      crash(String.format(Locale.ROOT, "hit the ground at %.1f m/s", verticalSpeed));
       return;
     }
     if (state == TakingOffState.INSTANCE) {
@@ -175,6 +197,7 @@ public abstract class AbstractDrone implements Drone {
     }
     state = state.touchDown();
     velocity = Vector3D.ZERO;
+    publish(SimulationEventType.LANDED, "");
   }
 
   @Override
@@ -186,6 +209,7 @@ public abstract class AbstractDrone implements Drone {
           id, weight, maxThrust));
     }
     state = state.takeOff();
+    publish(SimulationEventType.TOOK_OFF, "");
   }
 
   @Override
@@ -200,7 +224,12 @@ public abstract class AbstractDrone implements Drone {
 
   @Override
   public void crash() {
+    crash("");
+  }
+
+  private void crash(String details) {
     state = state.crash();
+    publish(SimulationEventType.CRASHED, details);
   }
 
   /**
@@ -285,12 +314,24 @@ public abstract class AbstractDrone implements Drone {
     if (state == CrashedState.INSTANCE) {
       throw new IllegalStateException("Cannot release a payload while CRASHED");
     }
+    double released = payload.mass();
     payload = null;
+    publish(SimulationEventType.PAYLOAD_DROPPED,
+        String.format(Locale.ROOT, "%.1f kg", released));
+  }
+
+  @Override
+  public void setEvents(EventPublisher events) {
+    this.events = Objects.requireNonNull(events, "events must not be null");
   }
 
   @Override
   public DragArea getDragArea() {
     return dragArea;
+  }
+
+  private void publish(SimulationEventType type, String details) {
+    events.publish(type, id, details);
   }
 
   private static double requirePositive(String name, double value) {
