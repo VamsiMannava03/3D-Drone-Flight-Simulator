@@ -32,6 +32,7 @@ public final class StatusLines {
     return List.of(
         List.of("Drone", drone.id() + " (" + drone.type() + ")"),
         List.of("State", drone.state()),
+        List.of("Mass", String.format(Locale.ROOT, "%.2f kg", drone.mass())),
         List.of("Altitude", String.format(Locale.ROOT, "%.1f m", drone.position().z())),
         List.of("Speed", String.format(Locale.ROOT, "%.1f m/s", drone.velocity().magnitude())),
         List.of("Throttle", String.format(Locale.ROOT, "%.0f %%", drone.throttle() * 100)),

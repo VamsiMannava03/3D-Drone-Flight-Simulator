@@ -21,6 +21,7 @@ public class StatusLinesTest {
     assertEquals(List.of(
         List.of("Drone", "q1 (Quadcopter)"),
         List.of("State", "FLYING"),
+        List.of("Mass", "1.50 kg"),
         List.of("Altitude", "12.0 m"),
         List.of("Speed", "5.0 m/s"),
         List.of("Throttle", "49 %"),
@@ -33,7 +34,7 @@ public class StatusLinesTest {
     assertEquals(List.of(List.of("Drone", "none selected")), StatusLines.of(null));
     DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "LANDED", Vector3D.ZERO,
         Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.3, 1.5, Vector3D.ZERO, null);
-    assertEquals(List.of("Target", "none"), StatusLines.of(drone).get(6));
+    assertEquals(List.of("Target", "none"), StatusLines.of(drone).get(7));
   }
 
   @Test
