@@ -43,7 +43,7 @@ public class SimulationEngineTest {
   private static Function<SimulationClock, Scenario> drop(double height) {
     return clock -> new Scenario(List.of(new Gravity()),
         List.of(new Pilot(flying("q1", new Vector3D(0, 0, height)),
-            NullFlightControl`ler.INSTANCE)));
+            NullFlightController.INSTANCE)));
   }
 
   /** Two drones hovering in seeded gusty wind, for the determinism tests. */
