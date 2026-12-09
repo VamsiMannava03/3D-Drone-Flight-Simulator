@@ -1,6 +1,8 @@
 package dronesimulation.model.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,6 +10,8 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.obstacles.Building;
+import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Force;
 import dronesimulation.model.physics.Gravity;
@@ -61,22 +65,54 @@ public class ScenarioTest {
     drone.setVelocity(new Vector3D(0, 1, 0));
     drone.setThrottle(0.4);
 
-    DroneSnapshot snapshot = DroneSnapshot.of(drone);
+    DroneSnapshot snapshot = DroneSnapshot.of(drone, Vector3D.ZERO, new Vector3D(5, 5, 5));
     drone.setPosition(Vector3D.ZERO);
 
-    assertEquals(new DroneSnapshot("q1", "IDLE", new Vector3D(1, 2, 3), new Vector3D(0, 1, 0),
-        0.4, 1.0, 0.3, 1.5), snapshot);
+    assertEquals(new DroneSnapshot("q1", "Quadcopter", "IDLE", false, false, new Vector3D(1, 2, 3),
+        new Vector3D(0, 1, 0), new Vector3D(0, 0, 12), 0.4, 1.0, 0.3, 1.5, Vector3D.ZERO,
+        new Vector3D(5, 5, 5)), snapshot);
   }
 
   @Test
-  public void aWorldSnapshotCopiesItsDrones() {
-    List<DroneSnapshot> drones = new ArrayList<>(List.of(DroneSnapshot.of(drone("a"))));
+  public void aDroneSnapshotSaysWhetherTheDroneFliesOrHasCrashed() {
+    Quadcopter drone = drone("q1");
+    assertFalse(DroneSnapshot.of(drone, Vector3D.ZERO, null).active());
+    drone.takeOff();
+    drone.climbComplete();
+    DroneSnapshot flying = DroneSnapshot.of(drone, Vector3D.ZERO, null);
+    assertTrue(flying.active());
+    assertFalse(flying.crashed());
+    drone.crash();
+    DroneSnapshot crashed = DroneSnapshot.of(drone, Vector3D.ZERO, null);
+    assertFalse(crashed.active());
+    assertTrue(crashed.crashed());
+  }
 
-    WorldSnapshot snapshot = new WorldSnapshot(1.5, 150, true, 2, drones);
+  @Test
+  public void aWorldSnapshotCopiesItsLists() {
+    List<DroneSnapshot> drones =
+        new ArrayList<>(List.of(DroneSnapshot.of(drone("a"), Vector3D.ZERO, null)));
+    List<Obstacle> obstacles = new ArrayList<>(List.of(Building.block("B", 0, 0, 2, 2, 5)));
+
+    WorldSnapshot snapshot = new WorldSnapshot(1.5, 150, true, 2, drones, obstacles);
     drones.clear();
+    obstacles.clear();
 
     assertEquals(1, snapshot.drones().size());
+    assertEquals(1, snapshot.obstacles().size());
+    assertNull(snapshot.drones().get(0).target());
     assertThrows(UnsupportedOperationException.class, () -> snapshot.drones().clear());
+    assertThrows(UnsupportedOperationException.class, () -> snapshot.obstacles().clear());
+  }
+
+  @Test
+  public void aScenarioWithoutObstaclesHasAnEmptyList() {
+    Scenario scenario = new Scenario(List.of(new Gravity()), List.of(pilot("a")));
+    Scenario withTown = new Scenario(List.of(), List.of(),
+        List.of(Building.block("B", 0, 0, 2, 2, 5)));
+
+    assertTrue(scenario.obstacles().isEmpty());
+    assertEquals(1, withTown.obstacles().size());
   }
 
   @Test
@@ -93,6 +129,6 @@ public class ScenarioTest {
 
   @Test
   public void aSnapshotGivesTheMassForTheStatusPanel() {
-    assertEquals(1.5, DroneSnapshot.of(drone("q1")).mass());
+    assertEquals(1.5, DroneSnapshot.of(drone("q1"), Vector3D.ZERO, null).mass());
   }
 }

@@ -73,6 +73,7 @@ public class QuadcopterTest {
     assertEquals(9, thrust.x(), EPS);
     assertEquals(0, thrust.y(), EPS);
     assertEquals(12, thrust.z(), EPS);
+    assertEquals(thrust, drone.getThrust());
   }
 
   @Test
@@ -191,6 +192,7 @@ public class QuadcopterTest {
     small.update(10);
     assertEquals(0, small.getBatteryLevel(), 0);
     assertEquals(Vector3D.ZERO, small.ownForces());
+    assertEquals(Vector3D.ZERO, small.getThrust());
   }
 
   @Test
@@ -293,6 +295,7 @@ public class QuadcopterTest {
     };
     lifted.setThrottle(0.5);
     assertEquals(new Vector3D(0, 0, 7), lifted.ownForces());
+    assertEquals(new Vector3D(0, 0, 5), lifted.getThrust());
   }
 
   @Test

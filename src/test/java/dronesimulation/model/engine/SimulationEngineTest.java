@@ -3,6 +3,7 @@ package dronesimulation.model.engine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,9 +12,12 @@ import dronesimulation.model.control.ControlCommand;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.control.WaypointController;
+import dronesimulation.model.drones.Battery;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.Quadcopter;
 import dronesimulation.model.events.SimulationEventType;
+import dronesimulation.model.missions.GoToStep;
 import dronesimulation.model.missions.MissionPlan;
 import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.physics.AtmosphericDrag;
@@ -257,6 +261,27 @@ public class SimulationEngineTest {
   }
 
   @Test
+  public void snapshotsGiveEachDroneItsHomeTargetAndThrust() {
+    Vector3D hoverAt = new Vector3D(0, 0, 10);
+    Vector3D flyTo = new Vector3D(5, 5, 5);
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("h", new Vector3D(0, 0, 9)), new HoverController(hoverAt)),
+            new Pilot(flying("w", new Vector3D(1, 0, 9)), new WaypointController(flyTo)),
+            new Pilot(flying("n", new Vector3D(2, 0, 9)), NullFlightController.INSTANCE))));
+
+    engine.step();
+    List<DroneSnapshot> drones = engine.snapshot().drones();
+
+    assertEquals(hoverAt, drones.get(0).target());
+    assertEquals(flyTo, drones.get(1).target());
+    assertNull(drones.get(2).target());
+    assertEquals(new Vector3D(0, 0, 9), drones.get(0).home(), "home is the start, not now");
+    assertEquals("Quadcopter", drones.get(0).type());
+    assertTrue(drones.get(0).thrust().z() > 0);
+    assertEquals(Vector3D.ZERO, drones.get(2).thrust());
+  }
+
+  @Test
   public void theDronesListCannotBeChanged() {
     SimulationEngine engine = new SimulationEngine(drop(10));
 
@@ -424,6 +449,25 @@ public class SimulationEngineTest {
   }
 
   @Test
+  public void aDroneWithAnEmptyBatteryShowsNoThrust() {
+    SimulationEngine engine = new SimulationEngine(clock -> {
+      // a tiny battery that the first step at any throttle empties
+      Quadcopter drone = new Quadcopter("flat", 1.5, 30, 0.3, DRAG, new Battery(1e-9, 1000),
+          new Vector3D(0, 0, 50));
+      drone.takeOff();
+      drone.climbComplete();
+      return new Scenario(List.of(new Gravity()),
+          List.of(new Pilot(drone, new HoverController(new Vector3D(0, 0, 50)))));
+    });
+    engine.step();
+    engine.step();
+    DroneSnapshot snapshot = engine.snapshot().drones().get(0);
+    assertEquals(0, snapshot.batteryLevel(), 0);
+    assertTrue(snapshot.throttle() > 0, "the controller still asks for thrust");
+    assertEquals(Vector3D.ZERO, snapshot.thrust());
+  }
+
+  @Test
   public void aMissionTakesOffAndItsEventsReachTheListenersAtTheEndOfTheStep() {
     SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
         List.of(Pilot.onMission(new Quadcopter("q1", 1.5, 30, 0.3, DRAG, Vector3D.ZERO),
@@ -505,5 +549,17 @@ public class SimulationEngineTest {
     assertThrows(IllegalStateException.class, () -> engine.advance(60));
 
     assertEquals(1, engine.advance(0.01), "no catch-up burst afterwards");
+  }
+
+  @Test
+  public void aSnapshotShowsTheTargetOfTheMissionsCurrentStep() {
+    Vector3D destination = new Vector3D(20, 0, 10);
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(Pilot.onMission(flying("q1", new Vector3D(0, 0, 10)),
+            new MissionPlan(List.of(new GoToStep(destination)))))));
+
+    engine.step();
+
+    assertEquals(destination, engine.snapshot().drones().get(0).target());
   }
 }

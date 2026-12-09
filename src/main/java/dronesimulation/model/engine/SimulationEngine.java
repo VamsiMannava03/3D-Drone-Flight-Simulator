@@ -1,5 +1,6 @@
 package dronesimulation.model.engine;
 
+import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.ControlCommand;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.EventBus;
@@ -57,6 +58,7 @@ public final class SimulationEngine {
   private StepClock clock;
   private Scenario scenario;
   private PhysicsEngine physics;
+  private List<Vector3D> homes;
   private boolean paused;
   private double timeScale = 1;
   private double owed;
@@ -248,8 +250,16 @@ public final class SimulationEngine {
    * @return the snapshot
    */
   public WorldSnapshot snapshot() {
-    List<DroneSnapshot> drones = getDrones().stream().map(DroneSnapshot::of).toList();
-    return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones);
+    List<Pilot> pilots = scenario.pilots();
+    List<DroneSnapshot> drones = new ArrayList<>(pilots.size());
+    for (int i = 0; i < pilots.size(); i++) {
+      Pilot pilot = pilots.get(i);
+      // a mission's current step picks the controller, so its target is the one to draw
+      drones.add(DroneSnapshot.of(pilot.drone(), homes.get(i),
+          pilot.flightController().target().orElse(null)));
+    }
+    return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
+        scenario.obstacles());
   }
 
   private void build() {
@@ -267,16 +277,20 @@ public final class SimulationEngine {
         }
       }
     }
-    PhysicsEngine newPhysics = new GroundContactEngine(new OwnPhysicsEngine(newScenario.forces()));
+    PhysicsEngine newPhysics =
+        new GroundContactEngine(new OwnPhysicsEngine(newScenario.forces()));
+    List<Vector3D> newHomes = new ArrayList<>();
     for (Pilot pilot : newScenario.pilots()) {
       newPhysics.addBody(pilot.drone());
       pilot.drone().setEvents(events);
       pilot.mission().ifPresent(runner -> runner.setEvents(events));
       pilot.controller().reset();
+      newHomes.add(pilot.drone().getPosition());
     }
     clock = newClock;
     scenario = newScenario;
     physics = newPhysics;
+    homes = List.copyOf(newHomes);
     owed = 0;
   }
 }
