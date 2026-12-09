@@ -10,6 +10,7 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.NullDrone;
 import dronesimulation.model.physics.PhysicsConstants;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -53,11 +54,17 @@ public class NullFlightControllerTest {
   }
 
   @Test
+  public void hasNoTarget() {
+    assertEquals(Optional.empty(), controller.target());
+  }
+
+  @Test
   public void aLambdaControllerGetsTheDefaults() {
     FlightController full = (d, dt) -> new ControlCommand(1, Vector3D.UP);
 
     assertEquals(1, full.decide(drone, PhysicsConstants.TIME_STEP).throttle(), 0);
     assertFalse(full.hasArrived(drone));
     assertDoesNotThrow(full::reset);
+    assertEquals(Optional.empty(), full.target());
   }
 }
