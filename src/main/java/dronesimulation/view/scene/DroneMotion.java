@@ -131,13 +131,15 @@ public final class DroneMotion {
   }
 
   /**
-   * Tells whether the drone is a fixed-wing plane.
+   * Tells whether the drone is a fixed-wing plane: its type's name starts with
+   * {@code FixedWing}, as {@code FixedWingDrone} does. Once wings are in the model (PR #45) this
+   * should ask the drone's wing instead.
    *
    * @param d the drone's snapshot
    * @return true for a plane
    */
   public static boolean isPlane(DroneSnapshot d) {
-    return d.type().equals("FixedWing");
+    return d.type().startsWith("FixedWing");
   }
 
   /**
