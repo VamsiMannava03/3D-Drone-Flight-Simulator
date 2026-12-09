@@ -63,6 +63,9 @@ public final class HoverApp extends Application implements SimulationView {
   /** The accent of a toast that says something could not be done. */
   private static final String WARNING = "#FBBF24";
 
+  /** The oldest an event can be, in simulated seconds, and still pop up. */
+  private static final double TOAST_AGE = 1.0;
+
   /** The longest frame the simulation is moved on by, so a stall does not jump far ahead. */
   private static final double MAX_FRAME_SECONDS = 0.1;
 
@@ -108,6 +111,7 @@ public final class HoverApp extends Application implements SimulationView {
   private Button play;
   private CheckBox follow;
   private Toasts toasts;
+  private int eventsSeen;
   private AnimationTimer loop;
   private Stage stage;
   private WorldSnapshot latest;
@@ -305,6 +309,28 @@ public final class HoverApp extends Application implements SimulationView {
     }
   }
 
+  /**
+   * Pops up the events that just happened. Events from a jump or a reset are not shown, and a
+   * collision is told by its crash.
+   */
+  private void toastNewEvents(WorldSnapshot snapshot) {
+    List<FlightEvent> events = snapshot.events();
+    if (events.size() < eventsSeen) {
+      eventsSeen = events.size(); // the run went back
+      return;
+    }
+    for (FlightEvent event : events.subList(eventsSeen, events.size())) {
+      boolean recent = snapshot.time() - event.time() < TOAST_AGE;
+      if (recent && event.kind() != FlightEvent.Kind.COLLISION
+          && event.kind() != FlightEvent.Kind.ORDERED) {
+        String text = event.droneId() + " " + event.kind().text()
+            + (event.detail().isEmpty() ? "" : " — " + event.detail());
+        toasts.show(text, StatusLines.colourOf(event.kind()));
+      }
+    }
+    eventsSeen = events.size();
+  }
+
   /** The keyboard shortcuts of the whole window. */
   private void shortcut(KeyEvent e) {
     if (e.getTarget() instanceof TextInputControl) {
@@ -444,6 +470,7 @@ public final class HoverApp extends Application implements SimulationView {
     status.setText(snapshot.paused() ? "PAUSED" : "LIVE");
     status.getStyleClass().removeAll("live", "paused");
     status.getStyleClass().add(snapshot.paused() ? "paused" : "live");
+    toastNewEvents(snapshot);
     world3d.update(snapshot);
     top.update(snapshot);
     side.update(snapshot);

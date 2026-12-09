@@ -122,7 +122,7 @@ final class DroneCards extends VBox {
             "CRASHED".equals(d.state()));
       }
       numbers.setText(StatusLines.summary(d));
-      throttle.setProgress(d.throttle());
+      throttle.setProgress(d.state().equals("CRASHED") ? 0 : d.throttle());
       StringBuilder text = new StringBuilder();
       for (List<String> row : StatusLines.of(d)) {
         text.append(row.get(0)).append(": ").append(row.get(1)).append('\n');
