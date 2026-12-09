@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.NullDrone;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.Test;
  * Tests for {@link MissionRunner}.
  */
 public class MissionRunnerTest {
+
+  private static final double DT = 0.01;
 
   private final CountingStep first = new CountingStep(2);
   private final CountingStep second = new CountingStep(1);
@@ -29,31 +32,31 @@ public class MissionRunnerTest {
 
   @Test
   public void staysOnAStepUntilItCompletes() {
-    runner.update();
+    runner.update(DT);
     assertSame(first, runner.getCurrentStep());
-    runner.update();
+    runner.update(DT);
     assertSame(second, runner.getCurrentStep());
   }
 
   @Test
   public void completesAfterTheLastStep() {
-    runner.update();
-    runner.update();
-    runner.update();
+    runner.update(DT);
+    runner.update(DT);
+    runner.update(DT);
     assertTrue(runner.isComplete());
     assertSame(NullMissionStep.INSTANCE, runner.getCurrentStep());
-    runner.update();
+    runner.update(DT);
     assertEquals(1, second.executions());
   }
 
   @Test
   public void abortSkipsTheRemainingSteps() {
-    runner.update();
+    runner.update(DT);
     runner.abort();
     assertTrue(runner.isAborted());
     assertFalse(runner.isComplete());
     assertSame(NullMissionStep.INSTANCE, runner.getCurrentStep());
-    runner.update();
+    runner.update(DT);
     assertEquals(1, first.executions());
     assertEquals(0, second.executions());
   }
@@ -62,10 +65,37 @@ public class MissionRunnerTest {
   public void abortAfterCompletionDoesNothing() {
     MissionRunner single =
         new MissionRunner(new MissionPlan(List.of(NullMissionStep.INSTANCE)), NullDrone.INSTANCE);
-    single.update();
+    single.update(DT);
     single.abort();
     assertTrue(single.isComplete());
     assertFalse(single.isAborted());
+  }
+
+  @Test
+  public void startsEachStepOnceAndTheNextAsSoonAsOneCompletes() {
+    runner.update(DT);
+    assertEquals(1, first.starts());
+    assertEquals(0, second.starts());
+    runner.update(DT);
+    assertEquals(1, first.starts());
+    assertEquals(1, second.starts());
+    assertEquals(0, second.executions());
+  }
+
+  @Test
+  public void givesTheCurrentStepsController() {
+    assertSame(first.controller(), runner.getController());
+    runner.update(DT);
+    runner.update(DT);
+    assertSame(second.controller(), runner.getController());
+    runner.update(DT);
+    assertSame(NullFlightController.INSTANCE, runner.getController());
+  }
+
+  @Test
+  public void rejectsAnInvalidTimeStep() {
+    assertThrows(IllegalArgumentException.class, () -> runner.update(0));
+    assertThrows(IllegalArgumentException.class, () -> runner.update(Double.NaN));
   }
 
   @Test

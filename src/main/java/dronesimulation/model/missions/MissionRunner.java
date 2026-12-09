@@ -1,5 +1,7 @@
 package dronesimulation.model.missions;
 
+import dronesimulation.model.control.FlightController;
+import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
 import java.util.List;
 import java.util.Objects;
@@ -7,7 +9,8 @@ import java.util.Objects;
 /**
  * Runs one mission plan on one drone, one step at a time.
  *
- * <p>Each call to {@link #update()} executes the current step once. When that step reports it is
+ * <p>Each simulation step, the loop calls {@link #update(double)}, which executes the current step
+ * once, and then flies the drone with {@link #getController()}. When that step reports it is
  * complete, the runner moves on to the next. The mission ends when the last step completes or when
  * it is aborted, for example to send the drone home on low battery.
  */
@@ -17,6 +20,7 @@ public final class MissionRunner {
   private final Drone drone;
   private int current;
   private boolean aborted;
+  private boolean started;
 
   /**
    * Creates a runner that starts at the first step.
@@ -31,17 +35,44 @@ public final class MissionRunner {
   }
 
   /**
-   * Runs the current step for one simulation step. Does nothing once the mission has ended.
+   * Runs the current step for one simulation step. Call it before {@link #getController()} each
+   * step. When a step completes, the next one is started at once, so its controller is ready.
+   * Does nothing once the mission has ended.
+   *
+   * @param dt the time step in seconds, positive and finite
+   * @throws IllegalArgumentException if {@code dt} is not positive and finite
    */
-  public void update() {
+  public void update(double dt) {
+    if (!Double.isFinite(dt) || dt <= 0) {
+      throw new IllegalArgumentException("dt must be positive and finite but was " + dt);
+    }
     if (!isRunning()) {
       return;
     }
+    if (!started) {
+      steps.get(current).start(drone);
+      started = true;
+    }
     MissionStep step = steps.get(current);
-    step.execute(drone);
+    step.execute(drone, dt);
     if (step.isComplete(drone)) {
       current++;
+      started = false;
+      if (isRunning()) {
+        steps.get(current).start(drone);
+        started = true;
+      }
     }
+  }
+
+  /**
+   * Returns the controller that should fly the drone this step.
+   *
+   * @return the current step's controller, or {@link NullFlightController#INSTANCE} once the
+   *     mission has ended
+   */
+  public FlightController getController() {
+    return getCurrentStep().controller();
   }
 
   /**

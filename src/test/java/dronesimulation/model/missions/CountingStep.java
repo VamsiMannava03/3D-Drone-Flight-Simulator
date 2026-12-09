@@ -1,5 +1,8 @@
 package dronesimulation.model.missions;
 
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.FlightController;
+import dronesimulation.model.control.HoverController;
 import dronesimulation.model.drones.Drone;
 
 /**
@@ -8,6 +11,8 @@ import dronesimulation.model.drones.Drone;
 final class CountingStep implements MissionStep {
 
   private final int needed;
+  private final FlightController controller = new HoverController(Vector3D.ZERO);
+  private int starts;
   private int executions;
 
   CountingStep(int needed) {
@@ -18,14 +23,28 @@ final class CountingStep implements MissionStep {
     return executions;
   }
 
+  int starts() {
+    return starts;
+  }
+
+  @Override
+  public void start(Drone drone) {
+    starts++;
+  }
+
   @Override
   public boolean isValidFor(Drone drone) {
     return true;
   }
 
   @Override
-  public void execute(Drone drone) {
+  public void execute(Drone drone, double dt) {
     executions++;
+  }
+
+  @Override
+  public FlightController controller() {
+    return controller;
   }
 
   @Override
