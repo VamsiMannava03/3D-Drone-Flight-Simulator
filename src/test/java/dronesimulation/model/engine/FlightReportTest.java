@@ -11,6 +11,8 @@ import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
@@ -75,6 +77,40 @@ public class FlightReportTest {
   }
 
   @Test
+  public void aRunWhoseDronesAreStillParkedIsNotFinished() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(Pilot.onMission(new Quadcopter("q1", 1.5, 30, 0.3, DRAG, Vector3D.ZERO),
+            new MissionPlan(List.of(new TakeOffStep(5)))))));
+
+    assertFalse(engine.report().finished(), "nothing has flown yet at t = 0");
+    engine.step();
+    assertFalse(engine.report().finished(), "it is taking off");
+  }
+
+  @Test
+  public void theStepADroneCrashesOnCountsInItsFlight() {
+    Quadcopter drone = new Quadcopter("q1", 1.5, 30, 0.3, DRAG, new Vector3D(0, 0, 10));
+    drone.takeOff();
+    drone.climbComplete();
+    List<Pilot> pilots = List.of(new Pilot(drone, NullFlightController.INSTANCE));
+    FlightRecorder recorder = new FlightRecorder(pilots);
+
+    for (int step = 1; step <= 100; step++) { // 1 m/s for 100 steps of 0.01 s
+      drone.setPosition(new Vector3D(step * 0.01, 0, 10));
+      if (step == 100) {
+        drone.crash();
+      }
+      recorder.afterStep(step * 0.01, step * 0.01, pilots);
+    }
+    drone.setPosition(new Vector3D(1, 0, 5)); // the wreck falls: not flying any more
+    recorder.afterStep(1.01, 1.01, pilots);
+
+    DroneReport q1 = recorder.report(1.01, pilots).drones().get(0);
+    assertEquals(1.0, q1.distance(), 1e-9);
+    assertEquals(1.0, q1.airTime(), 1e-9);
+  }
+
+  @Test
   public void aCrashedRunIsFinishedAndGivesTheCause() {
     SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
         List.of(pilot("q1", new Vector3D(0, 0, 5), new WaypointController(new Vector3D(20, 0, 5))),
@@ -85,8 +121,8 @@ public class FlightReportTest {
     FlightReport report = engine.report();
 
     assertTrue(report.finished());
-    assertEquals("hit Wall", report.drones().get(0).crashCause());
-    assertEquals("hit the ground too fast", report.drones().get(1).crashCause());
+    assertEquals("hit obstacle Wall", report.drones().get(0).crashCause());
+    assertTrue(report.drones().get(1).crashCause().startsWith("hit the ground at "));
     assertEquals("0 of 2 drones reached their target, 2 crashed", report.headline());
     double airTime = report.drones().get(0).airTime();
     run(engine, 500);

@@ -50,10 +50,11 @@ public final class StatusLines {
     return switch (kind) {
       case CRASHED -> "#F87171";
       case COLLISION -> "#FB923C";
-      case LANDED -> "#4ADE80";
+      case LOW_BATTERY, BATTERY_DEPLETED, ZONE_ENTERED, RETURN_HOME -> "#FBBF24";
+      case LANDED, MISSION_COMPLETE -> "#4ADE80";
       case TARGET_REACHED -> "#60A5FA";
       case ORDERED -> "#C4B5FD";
-      case TAKE_OFF, LANDING -> "#94A3B8";
+      case TAKE_OFF, MISSION_STEP_DONE, PAYLOAD_DROPPED, ZONE_EXITED -> "#94A3B8";
     };
   }
 

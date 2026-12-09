@@ -8,12 +8,14 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.events.SimulationEvent;
+import dronesimulation.model.events.SimulationEventType;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Tests for {@link FlightRecorder} and the events the engine gives. */
+/** Tests for {@link FlightRecorder} and the event log the engine keeps. */
 public class FlightRecorderTest {
 
   private static final DragArea DRAG = new DragArea(0.02, 0.05);
@@ -53,39 +55,41 @@ public class FlightRecorderTest {
   }
 
   @Test
-  public void writesDownEachLifecycleChangeOnce() {
-    Quadcopter drone = idle("q1", Vector3D.ZERO);
-    List<Pilot> pilots = List.of(new Pilot(drone, NullFlightController.INSTANCE));
-    FlightRecorder recorder = new FlightRecorder(pilots);
+  public void writesTheSimulationsEventsIntoTheLog() {
+    FlightRecorder recorder = new FlightRecorder(
+        List.of(new Pilot(idle("q1", Vector3D.ZERO), NullFlightController.INSTANCE)));
 
-    drone.takeOff();
-    recorder.afterStep(1, pilots);
-    recorder.afterStep(2, pilots);
-    drone.climbComplete();
-    recorder.afterStep(3, pilots);
-    drone.land();
-    recorder.afterStep(4, pilots);
-    drone.onGroundContact(0.5);
-    recorder.afterStep(5, pilots);
+    recorder.onEvent(new SimulationEvent(SimulationEventType.TOOK_OFF, 1, "q1", ""));
+    recorder.onEvent(new SimulationEvent(SimulationEventType.LOW_BATTERY, 2, "q1", "20%"));
+    recorder.onEvent(new SimulationEvent(SimulationEventType.LANDED, 5, "q1", ""));
 
-    assertEquals(List.of(FlightEvent.Kind.TAKE_OFF, FlightEvent.Kind.LANDING,
-        FlightEvent.Kind.LANDED), kinds(recorder.events()));
-    assertEquals(1, recorder.events().get(0).time());
-    assertEquals(5, recorder.events().get(2).time());
+    assertEquals(List.of(new FlightEvent(1, "q1", FlightEvent.Kind.TAKE_OFF, ""),
+        new FlightEvent(2, "q1", FlightEvent.Kind.LOW_BATTERY, "20%"),
+        new FlightEvent(5, "q1", FlightEvent.Kind.LANDED, "")), recorder.events());
   }
 
   @Test
-  public void aCrashGivesTheCauseTheEngineNamed() {
-    Quadcopter drone = flying("q1", new Vector3D(0, 0, 10));
-    List<Pilot> pilots = List.of(new Pilot(drone, NullFlightController.INSTANCE));
-    FlightRecorder recorder = new FlightRecorder(pilots);
+  public void aCrashGivesWhatTheDroneHitFirst() {
+    FlightRecorder recorder = new FlightRecorder(
+        List.of(new Pilot(flying("q1", new Vector3D(0, 0, 10)), NullFlightController.INSTANCE)));
 
-    recorder.crashCause("q1", "hit Tower A");
-    drone.crash();
-    recorder.afterStep(2, pilots);
+    recorder.onEvent(new SimulationEvent(SimulationEventType.COLLISION, 2, "q1",
+        "hit obstacle Tower A"));
+    recorder.onEvent(new SimulationEvent(SimulationEventType.COLLISION, 2, "q1", "hit drone q2"));
+    recorder.onEvent(new SimulationEvent(SimulationEventType.CRASHED, 2, "q1", ""));
 
-    assertEquals(new FlightEvent(2, "q1", FlightEvent.Kind.CRASHED, "hit Tower A"),
-        recorder.events().get(0));
+    assertEquals(new FlightEvent(2, "q1", FlightEvent.Kind.CRASHED, "hit obstacle Tower A"),
+        recorder.events().get(2));
+  }
+
+  @Test
+  public void aCrashWithNoCollisionGivesWhatTheDroneSaid() {
+    FlightRecorder recorder = new FlightRecorder(
+        List.of(new Pilot(flying("q1", new Vector3D(0, 0, 10)), NullFlightController.INSTANCE)));
+
+    recorder.onEvent(new SimulationEvent(SimulationEventType.CRASHED, 2, "q1", ""));
+
+    assertEquals(FlightRecorder.UNKNOWN_CAUSE, recorder.events().get(0).detail());
   }
 
   @Test
@@ -107,8 +111,9 @@ public class FlightRecorderTest {
 
     run(engine, 300);
 
-    assertEquals(List.of(new FlightEvent(engine.getEvents().get(0).time(), "q1",
-        FlightEvent.Kind.CRASHED, "hit the ground too fast")), engine.getEvents());
+    assertEquals(List.of(FlightEvent.Kind.CRASHED), kinds(engine.getEvents()));
+    assertTrue(engine.getEvents().get(0).detail().startsWith("hit the ground at "),
+        engine.getEvents().get(0).detail());
     assertTrue(engine.getEvents().get(0).time() > 0.9, "a 5 m fall takes about a second");
   }
 

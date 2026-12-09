@@ -1,5 +1,6 @@
 package dronesimulation.model.engine;
 
+import dronesimulation.model.events.SimulationEventType;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -13,7 +14,10 @@ import java.util.Objects;
  */
 public record FlightEvent(double time, String droneId, Kind kind, String detail) {
 
-  /** The kinds of event. */
+  /**
+   * The kinds of event. Most come from the simulation's events (see {@link #of}); the engine adds
+   * {@link #ORDERED} and {@link #TARGET_REACHED} itself.
+   */
   public enum Kind {
     /** The drone started to take off. */
     TAKE_OFF("took off"),
@@ -21,14 +25,28 @@ public record FlightEvent(double time, String droneId, Kind kind, String detail)
     ORDERED("was sent"),
     /** The drone came within reach of its controller's target. */
     TARGET_REACHED("reached its target"),
-    /** The drone started to land. */
-    LANDING("is landing"),
     /** The drone touched down safely. */
     LANDED("landed"),
     /** The drone hit a building or another drone. */
     COLLISION("collided"),
     /** The drone crashed. */
-    CRASHED("crashed");
+    CRASHED("crashed"),
+    /** The drone's battery ran low. */
+    LOW_BATTERY("is low on battery"),
+    /** The drone's battery ran out. */
+    BATTERY_DEPLETED("ran out of battery"),
+    /** The drone dropped its payload. */
+    PAYLOAD_DROPPED("dropped its payload"),
+    /** The drone finished a step of its mission. */
+    MISSION_STEP_DONE("finished a mission step"),
+    /** The drone finished its mission. */
+    MISSION_COMPLETE("finished its mission"),
+    /** The drone entered a no-fly zone. */
+    ZONE_ENTERED("entered a zone"),
+    /** The drone left a no-fly zone. */
+    ZONE_EXITED("left a zone"),
+    /** The drone was sent home. */
+    RETURN_HOME("is returning home");
 
     private final String text;
 
@@ -43,6 +61,30 @@ public record FlightEvent(double time, String droneId, Kind kind, String detail)
      */
     public String text() {
       return text;
+    }
+
+    /**
+     * Returns the kind the event log uses for one of the simulation's events.
+     *
+     * @param type the simulation event type, not {@code null}
+     * @return the matching kind
+     * @throws NullPointerException if the type is {@code null}
+     */
+    public static Kind of(SimulationEventType type) {
+      return switch (Objects.requireNonNull(type, "type must not be null")) {
+        case TOOK_OFF -> TAKE_OFF;
+        case LANDED -> LANDED;
+        case CRASHED -> CRASHED;
+        case COLLISION -> COLLISION;
+        case LOW_BATTERY -> LOW_BATTERY;
+        case BATTERY_DEPLETED -> BATTERY_DEPLETED;
+        case PAYLOAD_DROPPED -> PAYLOAD_DROPPED;
+        case MISSION_STEP_DONE -> MISSION_STEP_DONE;
+        case MISSION_COMPLETE -> MISSION_COMPLETE;
+        case ZONE_ENTERED -> ZONE_ENTERED;
+        case ZONE_EXITED -> ZONE_EXITED;
+        case RETURN_HOME -> RETURN_HOME;
+      };
     }
   }
 

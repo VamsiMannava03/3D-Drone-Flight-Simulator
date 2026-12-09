@@ -8,6 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.controller.DemoScenario;
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.Gravity;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -103,14 +107,42 @@ public class OrdersTest {
 
   @Test
   public void aCrashedDroneTakesNoOrders() {
-    SimulationEngine engine = demo();
-    assertTrue(engine.flyTo("q3", new Vector3D(30, 10, 10))); // the middle of Tower A
-    for (int step = 0; step < 6000 && !"CRASHED".equals(drone(engine, "q3").state()); step++) {
-      engine.step();
-    }
+    SimulationEngine engine = new SimulationEngine(clock -> {
+      Quadcopter falling = new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+          new Vector3D(0, 0, 5));
+      falling.takeOff();
+      falling.climbComplete();
+      return new Scenario(List.of(new Gravity()),
+          List.of(new Pilot(falling, NullFlightController.INSTANCE)));
+    });
+    run(engine, 300); // a 5 m fall with no thrust is a crash
 
-    assertFalse(engine.flyTo("q3", SPOT));
-    assertEquals("CRASHED", drone(engine, "q3").state());
+    assertEquals("CRASHED", drone(engine, "q1").state());
+    assertFalse(engine.flyTo("q1", SPOT));
+    assertEquals("CRASHED", drone(engine, "q1").state());
+  }
+
+  @Test
+  public void seekingBackOneStepGivesThatStepOfTheSameRun() {
+    SimulationEngine engine = demo();
+    run(engine, 99);
+    WorldSnapshot before = engine.snapshot();
+    engine.step();
+
+    engine.seek(0.99);
+
+    assertEquals(before, engine.snapshot());
+  }
+
+  @Test
+  public void aDroneCannotBeSentIntoABuilding() {
+    SimulationEngine engine = demo();
+
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> engine.flyTo("q3", new Vector3D(30, 10, 10))); // the middle of Tower A
+
+    assertTrue(e.getMessage().contains("Tower A"), e.getMessage());
+    assertTrue(engine.getEvents().isEmpty(), "no order was given");
   }
 
   @Test
