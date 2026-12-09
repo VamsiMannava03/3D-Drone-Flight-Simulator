@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.ControlCommand;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
@@ -342,5 +343,79 @@ public class SimulationEngineTest {
     assertEquals("IDLE", idle.getState().name(), "only a mission takes off");
     assertEquals("TAKING_OFF", climbing.getState().name(), "only a mission ends the climb");
     assertTrue(climbing.getPosition().z() > 4, "but the controller still flies it");
+  }
+
+  @Test
+  public void theFirstStepIsExactlyControlsThenPhysics() {
+    Vector3D above = new Vector3D(0, 0, 12);
+    Quadcopter drone = flying("q1", new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(drone, new HoverController(above)))));
+    ControlCommand expected = new HoverController(above)
+        .decide(flying("copy", new Vector3D(0, 0, 10)), DT);
+
+    engine.step();
+
+    double g = PhysicsConstants.GRAVITY;
+    double vz = (expected.throttle() * 30 * expected.direction().z() - 1.5 * g) / 1.5 * DT;
+    assertEquals(expected.throttle(), drone.getThrottle(), 1e-12);
+    assertEquals(expected.direction(), drone.getThrustDirection());
+    assertEquals(vz, drone.getVelocity().z(), 1e-12, "the new throttle already pushed");
+    assertTrue(vz > 0, "climbing towards a target above");
+    assertEquals(10 + vz * DT, drone.getPosition().z(), 1e-12);
+  }
+
+  @Test
+  public void aSidewaysTargetTiltsTheThrustAndMovesTheDrone() {
+    Quadcopter drone = flying("q1", new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(drone, new HoverController(new Vector3D(10, 0, 10))))));
+
+    for (int i = 0; i < 200; i++) {
+      engine.step();
+    }
+
+    assertTrue(drone.getPosition().x() > 1, "and the drone moved along x: "
+        + drone.getPosition().x());
+  }
+
+  @Test
+  public void theEngineResetsTheControllersWhenItBuilds() {
+    int[] resets = {0};
+    FlightController counting = new FlightController() {
+      @Override
+      public ControlCommand decide(Drone drone, double dt) {
+        return NullFlightController.INSTANCE.decide(drone, dt);
+      }
+
+      @Override
+      public void reset() {
+        resets[0]++;
+      }
+    };
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("q1", new Vector3D(0, 0, 10)), counting))));
+    assertEquals(1, resets[0], "reset when first built");
+
+    engine.reset();
+
+    assertEquals(2, resets[0], "and again on reset");
+  }
+
+  @Test
+  public void theFactoryGetsTheEnginesOwnClock() {
+    SimulationClock[] given = new SimulationClock[1];
+    SimulationEngine engine = new SimulationEngine(clock -> {
+      given[0] = clock;
+      return new Scenario(List.of(new Gravity()), List.of(new Pilot(
+          flying("q1", new Vector3D(0, 0, 100)), NullFlightController.INSTANCE)));
+    });
+
+    for (int i = 0; i < 37; i++) {
+      engine.step();
+    }
+
+    assertEquals(engine.getTime(), given[0].now(), 1e-12, "gusts read the time that passes");
+    assertEquals(0.37, given[0].now(), 1e-9);
   }
 }
