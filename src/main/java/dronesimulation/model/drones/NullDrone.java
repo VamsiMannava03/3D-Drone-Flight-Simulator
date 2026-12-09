@@ -1,6 +1,7 @@
 package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
+import java.util.Optional;
 
 /**
  * A drone that does nothing (Null Object pattern).
@@ -90,6 +91,21 @@ public final class NullDrone implements Drone {
 
   @Override
   public void crash() {
+    // ignored
+  }
+
+  @Override
+  public Optional<Payload> getPayload() {
+    return Optional.empty();
+  }
+
+  @Override
+  public void attachPayload(Payload payload) {
+    // ignored
+  }
+
+  @Override
+  public void releasePayload() {
     // ignored
   }
 

@@ -3,6 +3,7 @@ package dronesimulation.model.drones;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.physics.DragArea;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Shared behavior of every drone type (Template Method pattern).
@@ -22,6 +23,8 @@ public abstract class AbstractDrone implements Drone {
   private final double maxThrust;
   private final double radius;
   private final DragArea dragArea;
+  private final Battery battery;
+  private Payload payload;
   private Vector3D position;
   private Vector3D velocity = Vector3D.ZERO;
   private double throttle;
@@ -32,16 +35,17 @@ public abstract class AbstractDrone implements Drone {
    * Creates an idle drone at rest.
    *
    * @param id the unique id, not blank
-   * @param mass the mass in kilograms, positive and finite
+   * @param mass the mass without payload in kilograms, positive and finite
    * @param maxThrust the maximum thrust in newtons, positive and finite
    * @param radius the collision radius in metres, positive and finite
    * @param dragArea how much the drone resists the air, not {@code null}
+   * @param battery the drone's own battery, not {@code null} and not shared with another drone
    * @param position the starting position in metres, not {@code null}
    * @throws NullPointerException if any object argument is {@code null}
    * @throws IllegalArgumentException if the id is blank or a number is out of range
    */
   protected AbstractDrone(String id, double mass, double maxThrust, double radius,
-      DragArea dragArea, Vector3D position) {
+      DragArea dragArea, Battery battery, Vector3D position) {
     Objects.requireNonNull(id, "id must not be null");
     if (id.isBlank()) {
       throw new IllegalArgumentException("id must not be blank");
@@ -51,6 +55,7 @@ public abstract class AbstractDrone implements Drone {
     this.maxThrust = requirePositive("Max thrust", maxThrust);
     this.radius = requirePositive("Radius", radius);
     this.dragArea = Objects.requireNonNull(dragArea, "dragArea must not be null");
+    this.battery = Objects.requireNonNull(battery, "battery must not be null");
     setPosition(position);
   }
 
@@ -65,8 +70,7 @@ public abstract class AbstractDrone implements Drone {
 
   @Override
   public final Vector3D ownForces() {
-    // TODO(FR7): unreachable until the Battery from #26 is wired in; getBatteryLevel() is always 1.
-    Vector3D thrust = getBatteryLevel() > 0
+    Vector3D thrust = !battery.isEmpty()
         ? thrustDirection.scale(throttle * maxThrust)
         : Vector3D.ZERO;
     return thrust.add(extraForces());
@@ -82,14 +86,9 @@ public abstract class AbstractDrone implements Drone {
     return state;
   }
 
-  /**
-   * Returns the battery level. The battery does not drain yet, so it is always full.
-   *
-   * @return 1.0
-   */
   @Override
   public double getBatteryLevel() {
-    return 1.0;
+    return battery.getLevel();
   }
 
   @Override
@@ -132,13 +131,16 @@ public abstract class AbstractDrone implements Drone {
   /**
    * {@inheritDoc}
    *
-   * <p>For now this only checks {@code dt}: battery drain comes once the {@link Battery} from #26
-   * is wired in.
+   * <p>The battery drains at the current throttle only while the drone is active, so a drone on
+   * the ground keeps its charge. Once it is empty, {@link #ownForces()} gives no thrust.
    */
   @Override
   public void update(double dt) {
     if (!Double.isFinite(dt) || dt <= 0) {
       throw new IllegalArgumentException("dt must be positive and finite but was " + dt);
+    }
+    if (isActive()) {
+      battery.drain(throttle, dt);
     }
   }
 
@@ -220,9 +222,47 @@ public abstract class AbstractDrone implements Drone {
     this.velocity = Objects.requireNonNull(velocity, "velocity must not be null");
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * @return the drone's own mass plus the payload's, in kilograms
+   */
   @Override
   public double getMass() {
-    return mass;
+    return payload == null ? mass : mass + payload.mass();
+  }
+
+  @Override
+  public boolean isLanded() {
+    return state == LandedState.INSTANCE;
+  }
+
+  @Override
+  public Optional<Payload> getPayload() {
+    return Optional.ofNullable(payload);
+  }
+
+  @Override
+  public void attachPayload(Payload payload) {
+    Objects.requireNonNull(payload, "payload must not be null");
+    if (this.payload != null) {
+      throw new IllegalStateException("Drone " + id + " already carries a payload");
+    }
+    if (state != IdleState.INSTANCE && state != LandedState.INSTANCE) {
+      throw new IllegalStateException("Cannot attach a payload while " + state.name());
+    }
+    this.payload = payload;
+  }
+
+  @Override
+  public void releasePayload() {
+    if (payload == null) {
+      throw new IllegalStateException("Drone " + id + " carries no payload");
+    }
+    if (state == CrashedState.INSTANCE) {
+      throw new IllegalStateException("Cannot release a payload while CRASHED");
+    }
+    payload = null;
   }
 
   @Override

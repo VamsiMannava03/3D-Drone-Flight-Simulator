@@ -32,6 +32,7 @@ public class NullDroneTest {
   public void hasPositiveMassAndIsNeverActive() {
     assertTrue(drone.getMass() > 0);
     assertFalse(drone.isActive());
+    assertFalse(drone.isLanded());
   }
 
   @Test
@@ -51,10 +52,13 @@ public class NullDroneTest {
     drone.climbComplete();
     drone.land();
     drone.crash();
+    drone.attachPayload(new Payload(1));
+    drone.releasePayload();
     assertEquals(0, drone.getThrottle(), 0);
     assertEquals(Vector3D.UP, drone.getThrustDirection());
     assertEquals(Vector3D.ZERO, drone.getPosition());
     assertEquals(Vector3D.ZERO, drone.getVelocity());
     assertSame(NullDroneState.INSTANCE, drone.getState());
+    assertTrue(drone.getPayload().isEmpty());
   }
 }

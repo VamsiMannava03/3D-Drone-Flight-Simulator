@@ -157,8 +157,87 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void rejectsANullBattery() {
+    assertThrows(NullPointerException.class,
+        () -> new Quadcopter("q", 1, 1, 1, DRAG, null, START));
+  }
+
+  @Test
+  public void drainsTheBatteryOnlyWhileActive() {
+    // 1 Wh at 360 W full throttle lasts 10 s.
+    Quadcopter small = new Quadcopter("s", 1.5, 30, 0.3, DRAG, new Battery(1, 360), START);
+    small.setThrottle(1);
+    small.update(1);
+    assertEquals(1.0, small.getBatteryLevel(), 0);
+    small.takeOff();
+    small.update(1);
+    assertEquals(0.9, small.getBatteryLevel(), EPS);
+  }
+
+  @Test
+  public void anEmptyBatteryCutsThrust() {
+    Quadcopter small = new Quadcopter("s", 1.5, 30, 0.3, DRAG, new Battery(1, 360), START);
+    small.takeOff();
+    small.setThrottle(1);
+    small.update(10);
+    assertEquals(0, small.getBatteryLevel(), 0);
+    assertEquals(Vector3D.ZERO, small.ownForces());
+  }
+
+  @Test
+  public void theShortConstructorUsesTheDefaultBattery() {
+    flying().setThrottle(1);
+    drone.update(60);
+    double used = 1 - drone.getBatteryLevel();
+    double expected = DroneType.QUADCOPTER.fullThrottlePower() * 60
+        / (DroneType.QUADCOPTER.batteryCapacity() * 3600);
+    assertEquals(expected, used, EPS);
+  }
+
+  @Test
+  public void isLandedOnlyAfterASafeTouchdown() {
+    assertFalse(drone.isLanded());
+    flying();
+    assertFalse(drone.isLanded());
+    drone.onGroundContact(1);
+    assertTrue(drone.isLanded());
+    drone.crash();
+    assertFalse(drone.isLanded());
+  }
+
+  @Test
+  public void payloadAddsMassUntilReleased() {
+    drone.attachPayload(new Payload(0.5));
+    assertEquals(2.0, drone.getMass(), EPS);
+    assertEquals(0.5, drone.getPayload().orElseThrow().mass(), 0);
+    flying().releasePayload();
+    assertEquals(1.5, drone.getMass(), 0);
+    assertTrue(drone.getPayload().isEmpty());
+  }
+
+  @Test
+  public void payloadCanOnlyBeAttachedOnTheGround() {
+    flying();
+    assertThrows(IllegalStateException.class, () -> drone.attachPayload(new Payload(1)));
+    drone.land();
+    drone.onGroundContact(1);
+    drone.attachPayload(new Payload(1));
+    assertEquals(2.5, drone.getMass(), EPS);
+  }
+
+  @Test
+  public void rejectsInvalidPayloadActions() {
+    assertThrows(NullPointerException.class, () -> drone.attachPayload(null));
+    assertThrows(IllegalStateException.class, drone::releasePayload);
+    drone.attachPayload(new Payload(1));
+    assertThrows(IllegalStateException.class, () -> drone.attachPayload(new Payload(1)));
+    drone.crash();
+    assertThrows(IllegalStateException.class, drone::releasePayload);
+  }
+
+  @Test
   public void subclassesCanAddExtraForces() {
-    AbstractDrone lifted = new AbstractDrone("w1", 1, 10, 1, DRAG, START) {
+    AbstractDrone lifted = new AbstractDrone("w1", 1, 10, 1, DRAG, new Battery(1, 1), START) {
       @Override
       protected Vector3D extraForces() {
         return new Vector3D(0, 0, 2);
