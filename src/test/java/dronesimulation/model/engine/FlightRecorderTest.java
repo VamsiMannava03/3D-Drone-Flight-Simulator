@@ -125,8 +125,10 @@ public class FlightRecorderTest {
 
   @Test
   public void resetClearsTheEvents() {
-    SimulationEngine engine = engineWith(
-        new Pilot(flying("q1", new Vector3D(0, 0, 0.4)), NullFlightController.INSTANCE));
+    // a reset needs new drones every time, so the factory builds them
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("q1", new Vector3D(0, 0, 0.4)),
+            NullFlightController.INSTANCE))));
     run(engine, 100);
 
     engine.reset();
