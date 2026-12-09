@@ -24,6 +24,11 @@ import java.util.function.Function;
  *
  * <p>The engine can be paused, sped up or slowed down, and reset to the start of its scenario.
  * Views read it only through {@link #snapshot()}.
+ *
+ * <p>The engine does not drive the drones' lifecycle: it never calls {@code takeOff},
+ * {@code climbComplete} or {@code land}. That is the job of the missions, through
+ * {@code MissionRunner}. Until a mission does it, an idle drone stays idle, and a drone only
+ * lands or crashes through ground contact while it is flying or landing.
  */
 public final class SimulationEngine {
 
@@ -52,7 +57,7 @@ public final class SimulationEngine {
    *
    * @param scenarioFactory builds the scenario; it is given the engine's clock (for example for
    *     gusty wind) and is called again on every {@link #reset()}, so it must return new drones
-   *     each time
+   *     each time; {@link #reset()} throws if it does not
    * @throws NullPointerException if the factory is {@code null} or returns {@code null}
    */
   public SimulationEngine(Function<SimulationClock, Scenario> scenarioFactory) {
@@ -61,7 +66,11 @@ public final class SimulationEngine {
     build();
   }
 
-  /** Throws the world away and builds the scenario again from the start. Pause and speed stay. */
+  /**
+   * Throws the world away and builds the scenario again from the start. Pause and speed stay.
+   *
+   * @throws IllegalStateException if the scenario factory gives back a drone from the last run
+   */
   public void reset() {
     build();
   }
@@ -187,11 +196,12 @@ public final class SimulationEngine {
   }
 
   /**
-   * Returns the drones, in the order the scenario lists them.
+   * Returns the live drones, in the order the scenario lists them. This is for the engine and
+   * its tests only: anything else reads the simulation through {@link #snapshot()}.
    *
-   * @return an unmodifiable list
+   * @return an unmodifiable list of the live drones
    */
-  public List<Drone> getDrones() {
+  List<Drone> getDrones() {
     return scenario.pilots().stream().map(Pilot::drone).toList();
   }
 
@@ -209,6 +219,17 @@ public final class SimulationEngine {
     StepClock newClock = new StepClock(dt);
     Scenario newScenario = Objects.requireNonNull(scenarioFactory.apply(newClock),
         "scenarioFactory must not return null");
+    if (scenario != null) {
+      for (Pilot pilot : newScenario.pilots()) {
+        for (Pilot old : scenario.pilots()) {
+          if (pilot.drone() == old.drone()) {
+            throw new IllegalStateException("The scenario factory gave back drone "
+                + pilot.drone().getId() + " from the last run; it must build new drones every"
+                + " time, or a reset would keep the old position, speed and state");
+          }
+        }
+      }
+    }
     PhysicsEngine newPhysics = new GroundContactEngine(new OwnPhysicsEngine(newScenario.forces()));
     for (Pilot pilot : newScenario.pilots()) {
       newPhysics.addBody(pilot.drone());

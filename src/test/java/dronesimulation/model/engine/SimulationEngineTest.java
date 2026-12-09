@@ -315,4 +315,32 @@ public class SimulationEngineTest {
     assertTrue(e.getMessage().contains("q7"), e.getMessage());
     assertEquals(0, engine.snapshot().steps());
   }
+
+  @Test
+  public void resetRefusesAFactoryThatGivesBackTheSameDrones() {
+    Quadcopter reused = flying("q1", new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(reused, NullFlightController.INSTANCE))));
+
+    IllegalStateException e = assertThrows(IllegalStateException.class, engine::reset);
+    assertTrue(e.getMessage().contains("q1"), e.getMessage());
+  }
+
+  @Test
+  public void theEngineDoesNotDriveTheLifecycle() {
+    Quadcopter idle = new Quadcopter("idle", 1.5, 30, 0.3, DRAG, Vector3D.ZERO);
+    Quadcopter climbing = new Quadcopter("climbing", 1.5, 30, 0.3, DRAG, Vector3D.ZERO);
+    climbing.takeOff();
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(idle, NullFlightController.INSTANCE),
+            new Pilot(climbing, new HoverController(new Vector3D(0, 0, 5))))));
+
+    for (int i = 0; i < 1000; i++) {
+      engine.step();
+    }
+
+    assertEquals("IDLE", idle.getState().name(), "only a mission takes off");
+    assertEquals("TAKING_OFF", climbing.getState().name(), "only a mission ends the climb");
+    assertTrue(climbing.getPosition().z() > 4, "but the controller still flies it");
+  }
 }
