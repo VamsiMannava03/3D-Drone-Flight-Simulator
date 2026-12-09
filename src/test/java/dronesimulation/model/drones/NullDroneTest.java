@@ -33,6 +33,7 @@ public class NullDroneTest {
     assertTrue(drone.getMass() > 0);
     assertFalse(drone.isActive());
     assertFalse(drone.isLanded());
+    assertFalse(drone.isCrashed());
   }
 
   @Test

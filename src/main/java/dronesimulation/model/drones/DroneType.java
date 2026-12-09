@@ -7,10 +7,10 @@ import dronesimulation.model.physics.DragArea;
  */
 public enum DroneType {
 
-  /** A 1.5 kg quadcopter with 30 N of thrust and a 50 Wh battery drawing 300 W at full throttle. */
+  /** A 1.5 kg quadcopter: 30 N of thrust, and a 50 Wh battery drawing 300 W at full throttle. */
   QUADCOPTER(1.5, 30, 0.3, new DragArea(0.02, 0.05), 50, 300),
 
-  /** A 2.5 kg hexacopter with 60 N of thrust and an 80 Wh battery drawing 600 W at full throttle. */
+  /** A 2.5 kg hexacopter: 60 N of thrust, and an 80 Wh battery drawing 600 W at full throttle. */
   HEXACOPTER(2.5, 60, 0.45, new DragArea(0.03, 0.08), 80, 600);
 
   private final double mass;
