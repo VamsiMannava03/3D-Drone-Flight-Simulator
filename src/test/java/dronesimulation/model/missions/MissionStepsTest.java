@@ -12,6 +12,8 @@ import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.drones.Payload;
+import dronesimulation.model.events.EventBus;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -165,6 +167,44 @@ public class MissionStepsTest {
       flight.tick();
     }
     assertTrue(flight.drone.isLanded(), "ended " + flight.drone.getState().name());
+  }
+
+  @Test
+  public void reportsTheMissionAndTheDronesEventsInOrder() {
+    Drone drone = quad();
+    drone.attachPayload(new Payload(0.5));
+    Flight flight = new Flight(drone, new TakeOffStep(5), new DropPayloadStep(), new LandStep());
+    EventBus bus = new EventBus();
+    List<String> heard = new ArrayList<>();
+    bus.subscribe(e -> heard.add(e.type() + (e.details().isEmpty() ? "" : " " + e.details())));
+    drone.setEvents(bus);
+    flight.runner.setEvents(bus);
+
+    flight.fly(60);
+    bus.deliver();
+
+    assertEquals(List.of("TOOK_OFF", "MISSION_STEP_DONE TakeOffStep", "PAYLOAD_DROPPED 0.5 kg",
+        "MISSION_STEP_DONE DropPayloadStep", "LANDED", "MISSION_STEP_DONE LandStep",
+        "MISSION_COMPLETE"), heard);
+  }
+
+  @Test
+  public void anAbortedMissionIsNotReportedComplete() {
+    Flight flight = new Flight(new TakeOffStep(5), new HoverStep(60));
+    EventBus bus = new EventBus();
+    List<String> heard = new ArrayList<>();
+    bus.subscribe(e -> heard.add(e.type().name()));
+    flight.runner.setEvents(bus);
+
+    flight.fly(1);
+    flight.runner.abort();
+    for (int i = 0; i < 1000; i++) {
+      flight.tick();
+    }
+    bus.deliver();
+
+    assertEquals(List.of(), heard);
+    assertThrows(NullPointerException.class, () -> flight.runner.setEvents(null));
   }
 
   @Test
