@@ -2,8 +2,10 @@ package dronesimulation.model.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Quadcopter;
 import dronesimulation.model.physics.DragArea;
@@ -63,7 +65,7 @@ public class ScenarioTest {
     drone.setPosition(Vector3D.ZERO);
 
     assertEquals(new DroneSnapshot("q1", "IDLE", new Vector3D(1, 2, 3), new Vector3D(0, 1, 0),
-        0.4, 1.0, 0.3), snapshot);
+        0.4, 1.0, 0.3, 1.5), snapshot);
   }
 
   @Test
@@ -75,5 +77,22 @@ public class ScenarioTest {
 
     assertEquals(1, snapshot.drones().size());
     assertThrows(UnsupportedOperationException.class, () -> snapshot.drones().clear());
+  }
+
+  @Test
+  public void twoDronesCannotShareAController() {
+    HoverController shared = new HoverController(new Vector3D(0, 0, 10));
+
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> new Scenario(List.of(), List.of(new Pilot(drone("a"), shared),
+            new Pilot(drone("b"), shared))));
+    assertTrue(e.getMessage().contains("b"), e.getMessage());
+    new Scenario(List.of(), List.of(new Pilot(drone("a"), NullFlightController.INSTANCE),
+        new Pilot(drone("b"), NullFlightController.INSTANCE)));
+  }
+
+  @Test
+  public void aSnapshotGivesTheMassForTheStatusPanel() {
+    assertEquals(1.5, DroneSnapshot.of(drone("q1")).mass());
   }
 }

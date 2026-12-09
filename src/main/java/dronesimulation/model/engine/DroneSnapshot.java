@@ -13,9 +13,10 @@ import dronesimulation.model.drones.Drone;
  * @param throttle its throttle, from 0 to 1
  * @param batteryLevel its battery level, from 0 to 1
  * @param radius its size, in metres
+ * @param mass its mass now, in kilograms, which changes when it picks up or drops a payload
  */
 public record DroneSnapshot(String id, String state, Vector3D position, Vector3D velocity,
-    double throttle, double batteryLevel, double radius) {
+    double throttle, double batteryLevel, double radius, double mass) {
 
   /**
    * Copies a drone.
@@ -25,6 +26,7 @@ public record DroneSnapshot(String id, String state, Vector3D position, Vector3D
    */
   public static DroneSnapshot of(Drone drone) {
     return new DroneSnapshot(drone.getId(), drone.getState().name(), drone.getPosition(),
-        drone.getVelocity(), drone.getThrottle(), drone.getBatteryLevel(), drone.getRadius());
+        drone.getVelocity(), drone.getThrottle(), drone.getBatteryLevel(), drone.getRadius(),
+        drone.getMass());
   }
 }
