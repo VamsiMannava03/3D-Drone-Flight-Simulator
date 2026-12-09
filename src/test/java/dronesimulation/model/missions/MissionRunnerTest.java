@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.drones.NullDrone;
@@ -96,8 +97,8 @@ public class MissionRunnerTest {
 
   @Test
   public void aStepThatCannotStartAbortsTheMission() {
-    MissionRunner landing = new MissionRunner(
-        new MissionPlan(List.of(new LandStep())), new DroneBuilder(DroneType.QUADCOPTER, "q").build());
+    Drone idle = new DroneBuilder(DroneType.QUADCOPTER, "q").build();
+    MissionRunner landing = new MissionRunner(new MissionPlan(List.of(new LandStep())), idle);
     assertThrows(IllegalStateException.class, () -> landing.update(DT));
     assertTrue(landing.isAborted());
     landing.update(DT);
