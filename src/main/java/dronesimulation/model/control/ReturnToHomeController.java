@@ -11,14 +11,16 @@ import java.util.Optional;
  * <p>The return has three phases, in this order. A phase can be skipped, but the controller never
  * goes back to an earlier one:
  * <ol>
- *   <li><b>Climb.</b> A drone lower than the return altitude first climbs over the spot where
- *       the return started, to within {@link #CLIMB_TOLERANCE} of that altitude. A drone handed
- *       over while moving brakes and heads back over that spot; if it reaches the altitude first,
+ *   <li><b>Climb.</b> A drone lower than the cruise height first climbs over the spot where the
+ *       return started, to within {@link #CLIMB_TOLERANCE} of that height. A drone handed
+ *       over while moving brakes and heads back over that spot; if it reaches the height first,
  *       the climb ends there.</li>
- *   <li><b>Return.</b> It flies to the point above home at the cruise height: the return
- *       altitude, or the height the return started at if that was higher. It aims at that height
- *       all the way, so it only dips as far as gusts push it down: a few centimetres, up to about
- *       20 cm in strong headwinds.</li>
+ *   <li><b>Return.</b> It flies to the point above home at the cruise height. That is the return
+ *       altitude, but close to home at most {@link #CONE_SLOPE} times the sideways distance to
+ *       home where the return started, so a drone a metre away does not climb to the full
+ *       altitude first; and never lower than the height the return started at. It aims at that
+ *       height all the way, so it only dips as far as gusts push it down: a few centimetres, up
+ *       to about 20 cm in strong headwinds.</li>
  *   <li><b>Descend.</b> As soon as it is within {@link #OVER_HOME_DISTANCE} of home sideways and
  *       moving sideways at most {@link #OVER_HOME_SPEED}, even while still climbing, it comes
  *       straight down: at {@link #FAST_DESCENT_SPEED} above {@link #SLOW_DOWN_HEIGHT}, then at
@@ -37,7 +39,9 @@ import java.util.Optional;
  * <ul>
  *   <li>It does not avoid obstacles. Choose a return altitude above the tallest obstacle on the
  *       way; the default of {@value #DEFAULT_RETURN_ALTITUDE} m is too low for a town with taller
- *       buildings.</li>
+ *       buildings. Near home it flies lower (see {@link #CONE_SLOPE}), so it can hit anything
+ *       near home taller than {@link #CONE_SLOPE} times the drone's distance from home where the
+ *       return started.</li>
  *   <li>It does not look at the battery. Deciding when to return, early enough for the battery
  *       to last, is up to the caller.</li>
  *   <li>A drone that is still taking off when it touches the ground does not land (it stays in
@@ -52,7 +56,10 @@ import java.util.Optional;
  */
 public final class ReturnToHomeController implements FlightController {
 
-  /** The default lowest height to fly home at, in metres. */
+  /**
+   * The default height to fly home at, in metres; lower close to home (see {@link #CONE_SLOPE})
+   * and higher if the drone already is.
+   */
   public static final double DEFAULT_RETURN_ALTITUDE = 15;
 
   /** How fast the drone comes down above {@link #SLOW_DOWN_HEIGHT}, in m/s. */
@@ -73,6 +80,13 @@ public final class ReturnToHomeController implements FlightController {
   /** How slowly the drone must move sideways to start descending, in m/s. */
   public static final double OVER_HOME_SPEED = 0.5;
 
+  /**
+   * Caps the cruise height close to home: it is at most this many times the sideways distance from
+   * home where the return started, unless the drone is already higher. This is the same idea as
+   * ArduPilot's return-to-launch cone, whose default slope is also 3.
+   */
+  public static final double CONE_SLOPE = 3;
+
   /** The phases of a return, in order. */
   enum Phase {
     CLIMB, RETURN, DESCEND
@@ -86,8 +100,8 @@ public final class ReturnToHomeController implements FlightController {
   private double cruise;
 
   /**
-   * Creates a controller that flies home at {@value #DEFAULT_RETURN_ALTITUDE} m or higher, with
-   * the default gains.
+   * Creates a controller with the default return altitude of {@value #DEFAULT_RETURN_ALTITUDE} m
+   * and the default gains.
    *
    * @param home where to land; only its x and y are used, not {@code null}
    * @throws NullPointerException if home is {@code null}
@@ -100,7 +114,8 @@ public final class ReturnToHomeController implements FlightController {
    * Creates a controller.
    *
    * @param home where to land; only its x and y are used, not {@code null}
-   * @param returnAltitude the lowest height to fly home at, in metres, positive and finite
+   * @param returnAltitude the height to fly home at, in metres, positive and finite; lower close to
+   *     home (see {@link #CONE_SLOPE}), never below the height the return starts at
    * @param gains the tuning, not {@code null}
    * @throws NullPointerException if home or the gains are {@code null}
    * @throws IllegalArgumentException if the return altitude is not positive and finite
@@ -125,7 +140,7 @@ public final class ReturnToHomeController implements FlightController {
   }
 
   /**
-   * Returns the lowest height the drone flies home at.
+   * Returns the height the drone flies home at, away from home and unless it is already higher.
    *
    * @return the return altitude in metres
    */
@@ -160,7 +175,8 @@ public final class ReturnToHomeController implements FlightController {
     Vector3D velocity = drone.getVelocity();
     if (phase == null) {
       start = position;
-      cruise = Math.max(returnAltitude, position.z());
+      double cone = CONE_SLOPE * sidewaysDistanceFromHome(position);
+      cruise = Math.max(Math.min(returnAltitude, cone), position.z());
       phase = Phase.CLIMB;
     }
     if (phase == Phase.CLIMB && position.z() >= cruise - CLIMB_TOLERANCE) {
@@ -173,9 +189,12 @@ public final class ReturnToHomeController implements FlightController {
   }
 
   private boolean isOverHome(Vector3D position, Vector3D velocity) {
-    double distance = Math.hypot(position.x() - home.x(), position.y() - home.y());
     double speed = Math.hypot(velocity.x(), velocity.y());
-    return distance <= OVER_HOME_DISTANCE && speed <= OVER_HOME_SPEED;
+    return sidewaysDistanceFromHome(position) <= OVER_HOME_DISTANCE && speed <= OVER_HOME_SPEED;
+  }
+
+  private double sidewaysDistanceFromHome(Vector3D position) {
+    return Math.hypot(position.x() - home.x(), position.y() - home.y());
   }
 
   private Vector3D aimFor(Vector3D position) {

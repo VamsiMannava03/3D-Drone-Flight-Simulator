@@ -128,6 +128,19 @@ public class ReturnToHomeFlightTest {
   }
 
   @Test
+  public void aDroneJustBesideHomeLandsWithoutClimbing() {
+    Quadcopter drone = flyingQuadcopter(new Vector3D(0.6, 0, 2));
+    ReturnToHomeController rth = new ReturnToHomeController(Vector3D.ZERO);
+    Flight flight = fly(rth, drone);
+
+    for (Point p : flight.points()) {
+      assertTrue(p.position().z() <= 2.1, "climbed to " + p.position().z());
+    }
+    assertLandedSoftlyAt(Vector3D.ZERO, drone, rth, flight, 0.1);
+    assertTrue(flight.points().getLast().time() < 7, "took " + flight.points().getLast().time());
+  }
+
+  @Test
   public void itComesDownFastThenSlowsForTheLastMetres() {
     Quadcopter drone = flyingQuadcopter(new Vector3D(0, 0, 15));
     ReturnToHomeController rth = new ReturnToHomeController(Vector3D.ZERO);

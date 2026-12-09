@@ -101,10 +101,68 @@ public class ReturnToHomeControllerTest {
     assertEquals(Phase.DESCEND,
         startedAt(new Vector3D(0, 0, 15), new Vector3D(0.5, 0, -3)).phase(),
         "only the sideways speed counts");
-    assertEquals(Phase.CLIMB, startedAt(new Vector3D(0.51, 0, 2), Vector3D.ZERO).phase());
+    assertEquals(Phase.RETURN, startedAt(new Vector3D(0.51, 0, 2), Vector3D.ZERO).phase(),
+        "just outside, but too close to home to climb");
     assertEquals(Phase.RETURN,
         startedAt(new Vector3D(0, 0, 15), new Vector3D(0.51, 0, 0)).phase(),
         "too fast to count as over home");
+  }
+
+  @Test
+  public void nearHomeItClimbsToAtMostThreeTimesItsDistanceFromHome() {
+    // 3 m from home: the cone allows 3 * 3 = 9 m, below the 15 m return altitude
+    ReturnToHomeController rth = new ReturnToHomeController(HOME);
+    TestDrone drone = new TestDrone(new Vector3D(3, 0, 2));
+    rth.decide(drone, DT);
+    assertEquals(Phase.CLIMB, rth.phase());
+
+    drone.teleport(new Vector3D(3, 0, 8.49), Vector3D.ZERO);
+    rth.decide(drone, DT);
+    assertEquals(Phase.CLIMB, rth.phase());
+    drone.teleport(new Vector3D(3, 0, 8.5), Vector3D.ZERO);
+    rth.decide(drone, DT);
+    assertEquals(Phase.RETURN, rth.phase(), "9 m is enough this close to home");
+
+    ReturnToHomeController far = new ReturnToHomeController(HOME);
+    TestDrone farDrone = new TestDrone(new Vector3D(5, 0, 14.4));
+    far.decide(farDrone, DT);
+    assertEquals(Phase.CLIMB, far.phase(), "from 5 m away the cone reaches the 15 m altitude");
+  }
+
+  @Test
+  public void theConeIsMeasuredSidewaysFromHomeInAnyDirection() {
+    // Home away from the origin, the drone 3 m from it diagonally (1.8 m and 2.4 m): again 9 m
+    Vector3D home = new Vector3D(10, 20, 0);
+    ReturnToHomeController rth = new ReturnToHomeController(home);
+    TestDrone drone = new TestDrone(new Vector3D(11.8, 22.4, 2));
+    rth.decide(drone, DT);
+
+    // a little room around the 8.5 m switch: 1.8 and 2.4 are not exact in binary
+    drone.teleport(new Vector3D(11.8, 22.4, 8.48), Vector3D.ZERO);
+    rth.decide(drone, DT);
+    assertEquals(Phase.CLIMB, rth.phase());
+    drone.teleport(new Vector3D(11.8, 22.4, 8.52), Vector3D.ZERO);
+    rth.decide(drone, DT);
+    assertEquals(Phase.RETURN, rth.phase());
+  }
+
+  @Test
+  public void aDroneJustBesideHomeFliesOverAtItsOwnHeight() {
+    ReturnToHomeController rth = new ReturnToHomeController(HOME);
+    ControlCommand command = rth.decide(new TestDrone(new Vector3D(0.6, 0, 2)), DT);
+
+    assertEquals(Phase.RETURN, rth.phase());
+    assertEquals(HOVER_FORCE, upForce(command), 1e-9, "no climb, no sink");
+    assertTrue(command.direction().x() < 0, "slides over home");
+  }
+
+  @Test
+  public void theConeNeverMakesAHighDroneSink() {
+    ReturnToHomeController rth = new ReturnToHomeController(HOME);
+    ControlCommand command = rth.decide(new TestDrone(new Vector3D(1, 0, 10)), DT);
+
+    assertEquals(Phase.RETURN, rth.phase());
+    assertEquals(HOVER_FORCE, upForce(command), 1e-9, "keeps its 10 m until over home");
   }
 
   @Test
@@ -237,6 +295,7 @@ public class ReturnToHomeControllerTest {
     assertEquals(new Vector3D(1, 2, 3), rth.getHome());
     assertEquals(15, rth.getReturnAltitude(), 0);
     assertEquals(15, ReturnToHomeController.DEFAULT_RETURN_ALTITUDE, 0);
+    assertEquals(3, ReturnToHomeController.CONE_SLOPE, 0);
     assertSame(ControlGains.DEFAULT, rth.getGains());
     assertNull(rth.phase(), "nothing happens before the first step");
 
