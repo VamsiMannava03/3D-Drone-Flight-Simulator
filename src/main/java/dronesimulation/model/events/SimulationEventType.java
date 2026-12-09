@@ -9,7 +9,7 @@ package dronesimulation.model.events;
  */
 public enum SimulationEventType {
 
-  /** A drone finished taking off and is now flying. */
+  /** A drone started taking off. */
   TOOK_OFF,
 
   /** A drone touched down safely. */

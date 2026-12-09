@@ -4,6 +4,9 @@ import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
+import dronesimulation.model.events.EventPublisher;
+import dronesimulation.model.events.NullEventPublisher;
+import dronesimulation.model.events.SimulationEventType;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,6 +23,8 @@ import java.util.Optional;
  *
  * <p>The runner works on its own copies of the plan's steps, so one plan can be flown by several
  * drones at once.
+ *
+ * <p>It reports each completed step, and the completed mission, to its {@link EventPublisher}.
  */
 public final class MissionRunner {
 
@@ -30,6 +35,7 @@ public final class MissionRunner {
   private boolean started;
   private FlightController hold = NullFlightController.INSTANCE;
   private String failure;
+  private EventPublisher events = NullEventPublisher.INSTANCE;
 
   /**
    * Creates a runner that starts at the first step.
@@ -66,9 +72,12 @@ public final class MissionRunner {
     MissionStep step = steps.get(current);
     step.execute(drone, dt);
     if (step.isComplete(drone)) {
+      events.publish(SimulationEventType.MISSION_STEP_DONE, drone.getId(), nameOf(step));
       current++;
       started = false;
-      if (isRunning()) {
+      if (isComplete()) {
+        events.publish(SimulationEventType.MISSION_COMPLETE, drone.getId(), "");
+      } else {
         startCurrent();
       }
     }
@@ -121,6 +130,16 @@ public final class MissionRunner {
   }
 
   /**
+   * Sets where the runner reports completed steps and missions.
+   *
+   * @param events where to report events, not {@code null}; by default nothing is reported
+   * @throws NullPointerException if events is {@code null}
+   */
+  public void setEvents(EventPublisher events) {
+    this.events = Objects.requireNonNull(events, "events must not be null");
+  }
+
+  /**
    * Returns the step being run.
    *
    * @return the current step, or {@link NullMissionStep#INSTANCE} once the mission has ended
@@ -170,13 +189,16 @@ public final class MissionRunner {
     try {
       steps.get(current).start(drone);
     } catch (RuntimeException e) {
-      Class<?> type = steps.get(current).getClass();
-      String name = type.getSimpleName().isEmpty() ? type.getName() : type.getSimpleName();
-      fail(name + " could not start: " + e.getMessage());
+      fail(nameOf(steps.get(current)) + " could not start: " + e.getMessage());
       return false;
     }
     started = true;
     return true;
+  }
+
+  private static String nameOf(MissionStep step) {
+    Class<?> type = step.getClass();
+    return type.getSimpleName().isEmpty() ? type.getName() : type.getSimpleName();
   }
 
   private void fail(String reason) {
