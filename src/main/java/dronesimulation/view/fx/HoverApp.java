@@ -117,6 +117,7 @@ public final class HoverApp extends Application implements SimulationView {
   private Button play;
   private CheckBox follow;
   private Toasts toasts;
+  private HelpCard help;
   private int eventsSeen;
   private TimelineBar timeline;
   private double furthest;
@@ -164,7 +165,8 @@ public final class HoverApp extends Application implements SimulationView {
     world3d.setOnFollow(this::follow);
     top.setOnSend(this::sendSelected);
     side.setOnSend(this::sendSelected);
-    StackPane centre = new StackPane(viewArea, viewSwitcher(), toasts, card);
+    help = new HelpCard();
+    StackPane centre = new StackPane(viewArea, viewSwitcher(), toasts, card, help);
     timeline = new TimelineBar(this::seek);
     ScrollPane sideScroll = new ScrollPane(panel);
     sideScroll.setFitToWidth(true);
@@ -245,6 +247,7 @@ public final class HoverApp extends Application implements SimulationView {
     });
 
 
+    Button helpButton = iconButton(Icons.HELP, "Keys and mouse (H)", () -> help.toggle());
     Button report = new Button("Report", Icons.of(Icons.REPORT));
     report.getStyleClass().add("ghost");
     report.setTooltip(new Tooltip("Pause and show how the flights went"));
@@ -257,7 +260,7 @@ public final class HoverApp extends Application implements SimulationView {
     Region gap = new Region();
     HBox.setHgrow(gap, Priority.ALWAYS);
     HBox bar = new HBox(name, new Separator(Orientation.VERTICAL), transport, speedGroup, gap,
-        report, status, clock);
+        report, helpButton, status, clock);
     bar.getStyleClass().add("top-bar");
     return bar;
   }
@@ -375,11 +378,14 @@ public final class HoverApp extends Application implements SimulationView {
         follow.setSelected(false);
       }
       case V -> (show3d.isSelected() ? show2d : show3d).setSelected(true);
+      case H -> help.toggle();
       case TAB -> selectNext(e.isShiftDown() ? -1 : 1);
       case PLUS, EQUALS, ADD -> changeSpeed(1);
       case MINUS, SUBTRACT -> changeSpeed(-1);
       case ESCAPE -> {
-        if (card.showing()) {
+        if (help.showing()) {
+          help.hide();
+        } else if (card.showing()) {
           card.hide();
         } else {
           selection.set(null);

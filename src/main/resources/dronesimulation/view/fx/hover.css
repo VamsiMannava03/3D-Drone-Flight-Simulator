@@ -262,3 +262,16 @@
 
 .side-scroll { -fx-background-color: -hv-surface; -fx-padding: 0; -fx-background-insets: 0; }
 .side-scroll > .viewport { -fx-background-color: -hv-surface; }
+
+/* ---- help card ---- */
+.key {
+  -fx-background-color: -hv-raised;
+  -fx-border-color: -hv-border;
+  -fx-border-width: 1 1 2 1;
+  -fx-border-radius: 6;
+  -fx-background-radius: 6;
+  -fx-padding: 2 8 2 8;
+  -fx-font-family: "Cascadia Mono", "Consolas", monospace;
+  -fx-font-size: 12px;
+  -fx-text-fill: white;
+}
