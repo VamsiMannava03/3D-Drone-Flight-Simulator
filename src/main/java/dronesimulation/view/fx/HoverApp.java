@@ -1,5 +1,6 @@
 package dronesimulation.view.fx;
 
+import dronesimulation.controller.DemoScenario;
 import dronesimulation.controller.HoverFacade;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.FlightEvent;
@@ -29,6 +30,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.SplitPane;
@@ -39,6 +41,7 @@ import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -77,8 +80,11 @@ public final class HoverApp extends Application implements SimulationView {
    * @param screenshotAt how many simulated seconds to wait before the pictures
    * @param reportAt after how many simulated seconds to pause and show the outcome card, if the
    *     drones have not all come down before
+   * @param seed the seed of the demo's gusts
+   * @param wind the demo's steady wind speed, in m/s
    */
-  public record Setup(HoverFacade hover, Path screenshot, double screenshotAt, double reportAt) {
+  public record Setup(HoverFacade hover, Path screenshot, double screenshotAt, double reportAt,
+      long seed, double wind) {
 
     /**
      * Checks the setup.
@@ -148,7 +154,8 @@ public final class HoverApp extends Application implements SimulationView {
     twoD.setPadding(new Insets(52, 0, 0, 0)); // room for the view switcher
     plans = twoD;
     viewArea = new StackPane(pane3d);
-    panel = new SidePanel(selection, palette, this::follow);
+    ScenarioCard scenario = new ScenarioCard(setup.seed(), setup.wind(), this::newRun);
+    panel = new SidePanel(selection, palette, this::follow, scenario);
     card = new OutcomeCard(this::replay);
     toasts = new Toasts();
     StackPane.setAlignment(toasts, Pos.TOP_RIGHT);
@@ -159,12 +166,19 @@ public final class HoverApp extends Application implements SimulationView {
     side.setOnSend(this::sendSelected);
     StackPane centre = new StackPane(viewArea, viewSwitcher(), toasts, card);
     timeline = new TimelineBar(this::seek);
-    BorderPane root = new BorderPane(centre, topBar(), panel, timeline, null);
+    ScrollPane sideScroll = new ScrollPane(panel);
+    sideScroll.setFitToWidth(true);
+    sideScroll.setFitToHeight(true);
+    sideScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+    sideScroll.getStyleClass().add("side-scroll");
+    BorderPane root = new BorderPane(centre, topBar(), sideScroll, timeline, null);
 
     Scene scene = new Scene(root, 1440, 860);
     scene.getStylesheets().add(
         Objects.requireNonNull(HoverApp.class.getResource("hover.css")).toExternalForm());
     scene.addEventFilter(KeyEvent.KEY_PRESSED, this::shortcut);
+    // clicking the views takes the keyboard back from the seed field, for the shortcuts
+    centre.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> root.requestFocus());
     stage.setTitle(TITLE);
     stage.setScene(scene);
     stage.setMinWidth(980);
@@ -175,6 +189,7 @@ public final class HoverApp extends Application implements SimulationView {
       Platform.exit();
     });
     stage.show();
+    root.requestFocus();
 
     show(hover.snapshot());
     loop = new AnimationTimer() {
@@ -468,6 +483,17 @@ public final class HoverApp extends Application implements SimulationView {
     furthest = 0;
     knownEvents = List.of();
     show(start);
+  }
+
+  /** Starts a new run of the demo with another seed or wind. */
+  private void newRun(long seed, double wind) {
+    WorldSnapshot start = hover.load(DemoScenario.factory(seed, wind));
+    furthest = 0;
+    knownEvents = List.of();
+    eventsSeen = 0;
+    show(start);
+    toasts.show(String.format(Locale.ROOT, "New run: seed %d, wind %.1f m/s", seed, wind),
+        "#38BDF8");
   }
 
   /** Jumps to a moment of the run, replaying it exactly. */

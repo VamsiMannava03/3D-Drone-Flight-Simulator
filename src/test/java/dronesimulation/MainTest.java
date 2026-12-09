@@ -26,6 +26,12 @@ public class MainTest {
   }
 
   @Test
+  public void rejectsAWindOutOfRange() {
+    assertThrows(IllegalArgumentException.class,
+        () -> Main.main(new String[] {"text", "--wind=99"}));
+  }
+
+  @Test
   public void rejectsAReportTimeThatIsNotPositive() {
     assertThrows(IllegalArgumentException.class,
         () -> Main.main(new String[] {"text", "--report-at=0"}));

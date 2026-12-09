@@ -251,3 +251,14 @@
   -fx-background-color: -hv-surface;
   -fx-border-color: -hv-border transparent transparent transparent;
 }
+
+/* ---- scenario card ---- */
+.segmented-bar {
+  -fx-background-color: #0F192C;
+  -fx-background-radius: 9;
+  -fx-padding: 3;
+}
+.wind-choice { -fx-padding: 4 4 4 4; -fx-font-size: 12px; }
+
+.side-scroll { -fx-background-color: -hv-surface; -fx-padding: 0; -fx-background-insets: 0; }
+.side-scroll > .viewport { -fx-background-color: -hv-surface; }

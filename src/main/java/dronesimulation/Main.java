@@ -16,7 +16,8 @@ import java.nio.file.Path;
  * <p>Opens the JavaFX window by default. {@code text} runs the same demo in the console instead.
  * Options: {@code --seed=N} for the wind, {@code --screenshot=file.png} to save pictures of the
  * views and close, {@code --screenshot-at=S} for when to take them, and {@code --report-at=S}
- * for when to stop and show the outcome (60 s unless every drone comes down first).
+ * for when to stop and show the outcome (60 s unless every drone comes down first), and
+ * {@code --wind=S} for the steady wind speed in m/s (0 to 12).
  */
 public final class Main {
 
@@ -44,6 +45,7 @@ public final class Main {
     Path screenshot = null;
     double screenshotAt = 8;
     double reportAt = DEFAULT_REPORT_AT;
+    double wind = DemoScenario.DEFAULT_WIND;
     for (String arg : args) {
       if (arg.equals("text")) {
         text = true;
@@ -55,6 +57,8 @@ public final class Main {
         screenshot = Path.of(arg.substring("--screenshot=".length()));
       } else if (arg.startsWith("--screenshot-at=")) {
         screenshotAt = Double.parseDouble(arg.substring("--screenshot-at=".length()));
+      } else if (arg.startsWith("--wind=")) {
+        wind = Double.parseDouble(arg.substring("--wind=".length()));
       } else if (arg.startsWith("--report-at=")) {
         reportAt = Double.parseDouble(arg.substring("--report-at=".length()));
         if (!(reportAt > 0)) {
@@ -62,12 +66,12 @@ public final class Main {
         }
       } else {
         throw new IllegalArgumentException("Unknown argument: " + arg
-            + " (use text, gui, --seed=N, --screenshot=file.png, --screenshot-at=S, --report-at=S)");
+            + " (use text, gui, --seed=N, --screenshot=file.png, --screenshot-at=S, --report-at=S, --wind=S)");
       }
     }
-    HoverFacade hover = new HoverFacade(new SimulationEngine(DemoScenario.factory(seed)));
+    HoverFacade hover = new HoverFacade(new SimulationEngine(DemoScenario.factory(seed, wind)));
     if (!text) {
-      HoverApp.open(new HoverApp.Setup(hover, screenshot, screenshotAt, reportAt));
+      HoverApp.open(new HoverApp.Setup(hover, screenshot, screenshotAt, reportAt, seed, wind));
       return;
     }
     TextView view = new TextView();
