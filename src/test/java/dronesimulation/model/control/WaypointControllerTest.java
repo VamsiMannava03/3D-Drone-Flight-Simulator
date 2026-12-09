@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.ClosedLoop.Sample;
+import dronesimulation.model.drones.sensors.BiasedSensor;
+import dronesimulation.model.drones.sensors.Sensor;
+import dronesimulation.model.drones.sensors.Sensors;
 import dronesimulation.model.physics.NoWind;
 import dronesimulation.model.physics.PhysicsConstants;
 import java.util.List;
@@ -117,5 +120,77 @@ public class WaypointControllerTest {
     assertThrows(NullPointerException.class, () -> waypoint.hasArrived(null));
     assertThrows(NullPointerException.class, () -> waypoint.decide(null, DT));
     assertThrows(IllegalArgumentException.class, () -> waypoint.decide(new TestDrone(START), -1));
+  }
+
+  @Test
+  public void itFliesThroughItsSensors() {
+    assertSame(NavigationSensors.EXACT, new WaypointController(POINT).getSensors());
+    NavigationSensors gps = new NavigationSensors(
+        new BiasedSensor(Sensors.POSITION, new Vector3D(1, 0, 0)), Sensors.VELOCITY);
+    WaypointController biased = new WaypointController(POINT, 0.5, 0.5, ControlGains.DEFAULT, gps);
+    assertSame(gps, biased.getSensors());
+    // near the point, where no speed limit hides the bias: 1 m east reads as 1 m closer
+    assertEquals(new WaypointController(POINT).decide(new TestDrone(new Vector3D(19, 0, 10)), DT),
+        biased.decide(new TestDrone(new Vector3D(18, 0, 10)), DT));
+  }
+
+  @Test
+  public void itJudgesArrivalOnWhatItsSensorsMeasure() {
+    NavigationSensors eastGps = new NavigationSensors(
+        new BiasedSensor(Sensors.POSITION, new Vector3D(1, 0, 0)), Sensors.VELOCITY);
+    WaypointController waypoint =
+        new WaypointController(POINT, 0.5, 0.5, ControlGains.DEFAULT, eastGps);
+
+    // really at the point, but measured 1 m east of it: not arrived
+    assertFalse(waypoint.hasArrived(new TestDrone(POINT)));
+    // really 1 m west, measured at the point: arrived
+    assertTrue(waypoint.hasArrived(new TestDrone(new Vector3D(19, 0, 10))));
+
+    // still, but a speed sensor reading 0.6 m/s: not arrived
+    NavigationSensors drifting = new NavigationSensors(
+        Sensors.POSITION, new BiasedSensor(Sensors.VELOCITY, new Vector3D(0, 0.6, 0)));
+    assertFalse(new WaypointController(POINT, 0.5, 0.5, ControlGains.DEFAULT, drifting)
+        .hasArrived(new TestDrone(POINT)));
+  }
+
+  @Test
+  public void eachArrivalCheckReadsEachSensorOnce() {
+    CountingSensor position = new CountingSensor(Sensors.POSITION);
+    CountingSensor velocity = new CountingSensor(Sensors.VELOCITY);
+    WaypointController waypoint = new WaypointController(POINT, 0.5, 0.5, ControlGains.DEFAULT,
+        new NavigationSensors(position, velocity));
+    waypoint.hasArrived(new TestDrone(POINT));
+    assertEquals(1, position.reads());
+    assertEquals(1, velocity.reads());
+    waypoint.hasArrived(new TestDrone(START));
+    assertEquals(2, position.reads());
+    assertEquals(2, velocity.reads());
+
+    // a parked drone is still measured, and at the point it counts as arrived
+    TestDrone parked = new TestDrone(POINT);
+    parked.setActive(false);
+    assertTrue(waypoint.hasArrived(parked));
+    assertEquals(3, position.reads());
+    assertEquals(3, velocity.reads());
+  }
+
+  @Test
+  public void aSensorThatReturnsNullIsReportedByTheArrivalCheck() {
+    Sensor broken = d -> null;
+    TestDrone drone = new TestDrone(POINT);
+    assertEquals("position sensor returned null", assertThrows(NullPointerException.class,
+        () -> new WaypointController(POINT, 0.5, 0.5, ControlGains.DEFAULT,
+            new NavigationSensors(broken, Sensors.VELOCITY)).hasArrived(drone)).getMessage());
+    assertEquals("velocity sensor returned null", assertThrows(NullPointerException.class,
+        () -> new WaypointController(POINT, 0.5, 0.5, ControlGains.DEFAULT,
+            new NavigationSensors(Sensors.POSITION, broken)).hasArrived(drone)).getMessage());
+  }
+
+  @Test
+  public void rejectsMissingSensors() {
+    assertThrows(NullPointerException.class,
+        () -> new WaypointController(POINT, 0.5, 0.5, ControlGains.DEFAULT, null));
+    assertThrows(IllegalArgumentException.class, () -> new WaypointController(POINT, 0, 0.5,
+        ControlGains.DEFAULT, NavigationSensors.EXACT));
   }
 }

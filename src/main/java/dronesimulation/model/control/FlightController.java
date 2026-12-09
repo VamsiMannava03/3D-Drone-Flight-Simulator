@@ -14,7 +14,9 @@ import java.util.Optional;
  * command and moving the drone is the job of the simulation loop and the physics engine.
  *
  * <p>Implementations must be deterministic: the same drone state and history give the same
- * command, with no randomness and no dependence on wall-clock time.
+ * command, with no randomness of their own and no dependence on wall-clock time. Measurement
+ * noise may only come in through seeded sensors (see {@link NavigationSensors}); then the same
+ * seed and the same sequence of calls give the same commands.
  *
  * <p>Not to be confused with the MVC controller in {@code dronesimulation.controller}, which turns
  * user input into commands on the model.

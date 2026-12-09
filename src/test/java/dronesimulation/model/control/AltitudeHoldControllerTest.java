@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.ClosedLoop.Sample;
+import dronesimulation.model.drones.sensors.BiasedSensor;
+import dronesimulation.model.drones.sensors.Sensors;
 import dronesimulation.model.physics.ConstantWind;
 import dronesimulation.model.physics.PhysicsConstants;
 import java.util.List;
@@ -104,5 +106,24 @@ public class AltitudeHoldControllerTest {
     assertThrows(NullPointerException.class, () -> hold.decide(null, DT));
     assertThrows(IllegalArgumentException.class,
         () -> hold.decide(new TestDrone(Vector3D.UP), Double.NaN));
+  }
+
+  @Test
+  public void itReadsTheHeightThroughItsSensors() {
+    assertSame(NavigationSensors.EXACT, new AltitudeHoldController(10).getSensors());
+    NavigationSensors altimeter = new NavigationSensors(
+        new BiasedSensor(Sensors.POSITION, new Vector3D(3, 4, 0.5)), Sensors.VELOCITY);
+    AltitudeHoldController biased =
+        new AltitudeHoldController(10, ControlGains.DEFAULT, altimeter);
+    assertSame(altimeter, biased.getSensors());
+
+    // reading 0.5 m high (and sideways, which it ignores) gives the command for 10.5 m
+    assertEquals(
+        new AltitudeHoldController(10).decide(new TestDrone(new Vector3D(0, 0, 10.5)), DT),
+        biased.decide(new TestDrone(new Vector3D(0, 0, 10)), DT));
+    assertThrows(NullPointerException.class,
+        () -> new AltitudeHoldController(10, ControlGains.DEFAULT, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> new AltitudeHoldController(Double.NaN, ControlGains.DEFAULT, altimeter));
   }
 }
