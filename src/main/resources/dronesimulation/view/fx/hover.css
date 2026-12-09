@@ -233,3 +233,15 @@
 .throttle { -fx-pref-height: 6; }
 .throttle > .track { -fx-background-color: #0F192C; -fx-background-radius: 999; -fx-background-insets: 0; }
 .throttle > .bar { -fx-background-radius: 999; -fx-background-insets: 0; -fx-padding: 2; }
+
+/* ---- toasts ---- */
+.toast {
+  -fx-background-color: rgba(15, 23, 42, 0.92);
+  -fx-background-radius: 10;
+  -fx-border-radius: 10;
+  -fx-border-width: 0 0 0 4;
+  -fx-padding: 8 14 8 12;
+  -fx-text-fill: white;
+  -fx-font-size: 13px;
+  -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 14, 0, 0, 3);
+}

@@ -16,8 +16,11 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.StrokeLineCap;
@@ -58,6 +61,7 @@ public final class PlanView extends Pane {
   }
 
   private static final int TRAIL_LENGTH = 800;
+  private static final double PICK_RADIUS = 16;
   private static final double MIN_SPAN = 10;
   private static final double PADDING = 0.08;
   private static final double LEFT = 52;
@@ -81,6 +85,8 @@ public final class PlanView extends Pane {
   private final Map<String, Deque<Vector3D>> trails = new LinkedHashMap<>();
   private Bounds2D seen;
   private WorldSnapshot latest;
+  private Mapper shown;
+  private Consumer<Vector3D> onSend = point -> { };
 
   /**
    * Creates a 2D view.
@@ -99,6 +105,62 @@ public final class PlanView extends Pane {
     canvas.widthProperty().addListener(o -> paint());
     canvas.heightProperty().addListener(o -> paint());
     setMinSize(200, 150);
+    canvas.setOnMouseMoved(e -> setCursor(droneAt(e.getX(), e.getY()) != null
+        ? Cursor.HAND : Cursor.CROSSHAIR));
+    canvas.setOnMouseClicked(e -> {
+      if (e.getButton() != MouseButton.PRIMARY || shown == null) {
+        return;
+      }
+      String id = droneAt(e.getX(), e.getY());
+      if (id != null) {
+        selection.set(id);
+      } else if (e.getClickCount() == 2) {
+        Vector3D point = pointAt(e.getX(), e.getY());
+        if (point != null) {
+          onSend.accept(point);
+        }
+      }
+    });
+  }
+
+  /**
+   * Sets what happens when the view is double-clicked away from a drone: the point there is
+   * given to the selected drone. The top view keeps the drone's height and the side view its y.
+   *
+   * @param action gets the point, in metres
+   */
+  public void setOnSend(Consumer<Vector3D> action) {
+    onSend = action;
+  }
+
+  private String droneAt(double x, double y) {
+    if (shown == null || latest == null) {
+      return null;
+    }
+    String best = null;
+    double bestDistance = PICK_RADIUS;
+    for (DroneSnapshot d : latest.drones()) {
+      double distance = Math.hypot(shown.toX(projection.h(d.position())) - x,
+          shown.toY(projection.v(d.position())) - y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = d.id();
+      }
+    }
+    return best;
+  }
+
+  /** The world point under a pixel, filling the missing axis from the selected drone. */
+  private Vector3D pointAt(double x, double y) {
+    DroneSnapshot d = latest.drones().stream().filter(b -> b.id().equals(selection.get()))
+        .findFirst().orElse(null);
+    double h = shown.toH(x);
+    double v = shown.toV(y);
+    if (projection == Projection.TOP) {
+      double height = d != null && d.position().z() >= 2 ? d.position().z() : 15;
+      return new Vector3D(h, v, height);
+    }
+    return new Vector3D(h, d != null ? d.position().y() : 0, Math.max(2, v));
   }
 
   /**
@@ -183,6 +245,7 @@ public final class PlanView extends Pane {
         plotH / (fit.maxV() - fit.minV()));
     Mapper m = new Mapper(LEFT + plotW / 2.0, TOP + plotH / 2.0,
         (fit.minH() + fit.maxH()) / 2, (fit.minV() + fit.maxV()) / 2, scale);
+    shown = m;
     double minH = m.toH(LEFT);
     double maxH = m.toH(LEFT + plotW);
     double minV = m.toV(TOP + plotH);

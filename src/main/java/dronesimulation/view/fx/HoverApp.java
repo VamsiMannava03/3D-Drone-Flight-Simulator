@@ -1,10 +1,14 @@
 package dronesimulation.view.fx;
 
 import dronesimulation.controller.HoverFacade;
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.engine.FlightEvent;
+import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.view.SimulationView;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
+import dronesimulation.view.panel.StatusLines;
 import dronesimulation.view.scene.World3D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -26,12 +30,15 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -52,6 +59,9 @@ public final class HoverApp extends Application implements SimulationView {
 
   /** The window title. */
   public static final String TITLE = "Hover drone flight simulator";
+
+  /** The accent of a toast that says something could not be done. */
+  private static final String WARNING = "#FBBF24";
 
   /** The longest frame the simulation is moved on by, so a stall does not jump far ahead. */
   private static final double MAX_FRAME_SECONDS = 0.1;
@@ -97,6 +107,7 @@ public final class HoverApp extends Application implements SimulationView {
   private ToggleGroup speeds;
   private Button play;
   private CheckBox follow;
+  private Toasts toasts;
   private AnimationTimer loop;
   private Stage stage;
   private WorldSnapshot latest;
@@ -132,12 +143,20 @@ public final class HoverApp extends Application implements SimulationView {
     viewArea = new StackPane(pane3d);
     panel = new SidePanel(selection, palette, this::follow);
     card = new OutcomeCard(this::replay);
-    StackPane centre = new StackPane(viewArea, viewSwitcher(), card);
+    toasts = new Toasts();
+    StackPane.setAlignment(toasts, Pos.TOP_RIGHT);
+    StackPane.setMargin(toasts, new Insets(64, 14, 0, 0));
+    world3d.setOnSend(this::sendSelected);
+    world3d.setOnFollow(this::follow);
+    top.setOnSend(this::sendSelected);
+    side.setOnSend(this::sendSelected);
+    StackPane centre = new StackPane(viewArea, viewSwitcher(), toasts, card);
     BorderPane root = new BorderPane(centre, topBar(), panel, null, null);
 
     Scene scene = new Scene(root, 1440, 860);
     scene.getStylesheets().add(
         Objects.requireNonNull(HoverApp.class.getResource("hover.css")).toExternalForm());
+    scene.addEventFilter(KeyEvent.KEY_PRESSED, this::shortcut);
     stage.setTitle(TITLE);
     stage.setScene(scene);
     stage.setMinWidth(980);
@@ -257,7 +276,8 @@ public final class HoverApp extends Application implements SimulationView {
     camera.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
     StackPane.setAlignment(camera, Pos.TOP_RIGHT);
     StackPane.setMargin(camera, new Insets(12));
-    Label hint = new Label("Drag to turn  \u00B7  right-drag to move  \u00B7  scroll to zoom");
+    Label hint = new Label("Click a drone to select  \u00B7  double-click the ground to send it"
+        + "  \u00B7  drag to turn  \u00B7  right-drag to move  \u00B7  scroll to zoom");
     hint.getStyleClass().addAll("glass", "hint");
     hint.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
     StackPane.setAlignment(hint, Pos.BOTTOM_LEFT);
@@ -265,6 +285,91 @@ public final class HoverApp extends Application implements SimulationView {
     StackPane layer = new StackPane(camera, hint);
     layer.setPickOnBounds(false);
     return layer;
+  }
+
+  /** Sends the selected drone to a point the user double-clicked. */
+  private void sendSelected(Vector3D point) {
+    String id = selection.get();
+    if (id == null) {
+      toasts.show("Select a drone first, then double-click where it should go", WARNING);
+      return;
+    }
+    Vector3D target = new Vector3D(point.x(), point.y(),
+        Math.max(SimulationEngine.MIN_ORDER_ALTITUDE, point.z()));
+    if (hover.flyTo(id, target)) {
+      toasts.show(String.format(Locale.ROOT, "%s sent to (%.0f, %.0f, %.0f)", id, target.x(),
+          target.y(), target.z()), StatusLines.colourOf(FlightEvent.Kind.ORDERED));
+      show(hover.snapshot());
+    } else {
+      toasts.show(id + " is not flying, so it cannot be sent", WARNING);
+    }
+  }
+
+  /** The keyboard shortcuts of the whole window. */
+  private void shortcut(KeyEvent e) {
+    if (e.getTarget() instanceof TextInputControl) {
+      return; // typing in a field
+    }
+    KeyCode key = e.getCode();
+    boolean handled = true;
+    switch (key) {
+      case SPACE -> togglePause();
+      case S -> show(hover.stepOnce());
+      case R -> show(hover.reset());
+      case F -> {
+        boolean on = !follow.isSelected() && selection.get() != null;
+        follow.setSelected(on);
+        world3d.setFollowing(on);
+      }
+      case O -> {
+        world3d.overview();
+        follow.setSelected(false);
+      }
+      case V -> (show3d.isSelected() ? show2d : show3d).setSelected(true);
+      case TAB -> selectNext(e.isShiftDown() ? -1 : 1);
+      case PLUS, EQUALS, ADD -> changeSpeed(1);
+      case MINUS, SUBTRACT -> changeSpeed(-1);
+      case ESCAPE -> {
+        if (card.showing()) {
+          card.hide();
+        } else {
+          selection.set(null);
+        }
+      }
+      default -> handled = key.isDigitKey() && selectNumber(key);
+    }
+    if (handled) {
+      e.consume();
+    }
+  }
+
+  private void selectNext(int direction) {
+    List<String> ids = latest.drones().stream().map(d -> d.id()).toList();
+    if (ids.isEmpty()) {
+      return;
+    }
+    int at = ids.indexOf(selection.get());
+    int next = at < 0 ? (direction > 0 ? 0 : ids.size() - 1)
+        : Math.floorMod(at + direction, ids.size());
+    selection.set(ids.get(next));
+  }
+
+  private boolean selectNumber(KeyCode key) {
+    String name = key.getName();
+    int n = Character.getNumericValue(name.charAt(name.length() - 1));
+    if (n < 1 || n > latest.drones().size()) {
+      return false;
+    }
+    selection.set(latest.drones().get(n - 1).id());
+    return true;
+  }
+
+  private void changeSpeed(int direction) {
+    List<javafx.scene.control.Toggle> all = speeds.getToggles();
+    int at = all.indexOf(speeds.getSelectedToggle());
+    int next = Math.max(0, Math.min(all.size() - 1, at + direction));
+    all.get(next).setSelected(true);
+    toasts.show("Speed " + formatSpeed(SPEED_STEPS.get(next)), "#38BDF8");
   }
 
   /** Selects a drone and keeps the 3D camera on it. */

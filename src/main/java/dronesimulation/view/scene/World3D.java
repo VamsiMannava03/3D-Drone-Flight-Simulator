@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import javafx.animation.AnimationTimer;
 import javafx.geometry.Point3D;
 import javafx.scene.AmbientLight;
@@ -22,6 +23,7 @@ import javafx.scene.PerspectiveCamera;
 import javafx.scene.SceneAntialiasing;
 import javafx.scene.SubScene;
 import javafx.scene.control.Label;
+import javafx.scene.Cursor;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
@@ -37,7 +39,8 @@ import javafx.scene.transform.Affine;
 /**
  * The 3D view: the landscape and town, and every drone with its trail and
  * target, seen through an orbit camera. Drag to turn the camera, drag with the right button
- * to move it, and scroll to zoom. With follow on, the camera keeps the selected drone in the
+ * to move it, and scroll to zoom. Click a drone to select it, double-click it to follow it, and
+ * double-click the ground to send the selected drone there. With follow on, the camera keeps the selected drone in the
  * middle.
  *
  * <p>The view only reads snapshots; the model is z-up, so the whole world hangs under one
@@ -69,6 +72,10 @@ public final class World3D extends StackPane {
   private static final double LABEL_LIFT = 1.6;
   private static final double FOLLOW_DISTANCE = 40;
   private static final double MAX_FRAME_SECONDS = 0.1;
+  /** How near a click must be to a drone, in pixels, to pick it. */
+  private static final double PICK_RADIUS = 28;
+  private static final double SEND_MIN_HEIGHT = 2;
+  private static final double SEND_DEFAULT_HEIGHT = 15;
 
   private static final float[] QUAD_FRAME = DroneModels.quadFrame().toArray();
   private static final float[] QUAD_BODY = DroneModels.quadBody().toArray();
@@ -104,6 +111,8 @@ public final class World3D extends StackPane {
   private double dragX;
   private double dragY;
   private long lastFrame;
+  private Consumer<Vector3D> onSend = point -> { };
+  private Consumer<String> onFollow = id -> { };
 
   /**
    * Creates the 3D view.
@@ -209,7 +218,81 @@ public final class World3D extends StackPane {
     return new Group(ambient, sun, bounce);
   }
 
+  /**
+   * Sets what happens when the ground is double-clicked: the point there, at the selected
+   * drone's height, is given to it.
+   *
+   * @param action gets the point, in metres
+   */
+  public void setOnSend(Consumer<Vector3D> action) {
+    onSend = Objects.requireNonNull(action, "action");
+  }
+
+  /**
+   * Sets what happens when a drone is double-clicked.
+   *
+   * @param action gets the drone's id
+   */
+  public void setOnFollow(Consumer<String> action) {
+    onFollow = Objects.requireNonNull(action, "action");
+  }
+
+  /**
+   * Finds the drone drawn nearest to a point of the view.
+   *
+   * @param x the x in pixels
+   * @param y the y in pixels
+   * @return the drone's id, or {@code null} if none is within {@link #PICK_RADIUS} pixels
+   */
+  private String droneAt(double x, double y) {
+    WorldSnapshot s = latest;
+    if (s == null) {
+      return null;
+    }
+    CameraFrame frame = new CameraFrame(orbit.eye(), orbit.target());
+    String best = null;
+    double bestDistance = PICK_RADIUS;
+    for (DroneSnapshot d : s.drones()) {
+      double[] at = frame.project(DroneMotion.visualCentre(d), FIELD_OF_VIEW, getWidth(),
+          getHeight());
+      if (at != null && Math.hypot(at[0] - x, at[1] - y) < bestDistance) {
+        bestDistance = Math.hypot(at[0] - x, at[1] - y);
+        best = d.id();
+      }
+    }
+    return best;
+  }
+
+  /** The point under a pixel at the height the selected drone flies at, or null. */
+  private Vector3D groundAt(double x, double y) {
+    DroneSnapshot d = selected();
+    double height = d != null && d.position().z() >= SEND_MIN_HEIGHT
+        ? d.position().z() : SEND_DEFAULT_HEIGHT;
+    double[] p = new CameraFrame(orbit.eye(), orbit.target()).pointOnPlane(x, y, FIELD_OF_VIEW,
+        getWidth(), getHeight(), height);
+    return p == null ? null : new Vector3D(p[0], p[1], p[2]);
+  }
+
   private void installMouse() {
+    subScene.setOnMouseMoved(e -> subScene.setCursor(
+        droneAt(e.getX(), e.getY()) != null ? Cursor.HAND : Cursor.DEFAULT));
+    subScene.setOnMouseClicked(e -> {
+      if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) {
+        return;
+      }
+      String id = droneAt(e.getX(), e.getY());
+      if (id != null) {
+        selection.set(id);
+        if (e.getClickCount() == 2) {
+          onFollow.accept(id);
+        }
+      } else if (e.getClickCount() == 2) {
+        Vector3D point = groundAt(e.getX(), e.getY());
+        if (point != null) {
+          onSend.accept(point);
+        }
+      }
+    });
     subScene.setOnMousePressed(e -> {
       dragX = e.getX();
       dragY = e.getY();
