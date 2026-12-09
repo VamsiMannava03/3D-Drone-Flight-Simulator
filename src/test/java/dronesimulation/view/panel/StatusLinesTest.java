@@ -44,4 +44,23 @@ public class StatusLinesTest {
       assertEquals(7, StatusLines.colourOf(kind).length(), kind.name());
     }
   }
+
+  @Test
+  public void eachStateHasABadgeColour() {
+    assertEquals("#F87171", StatusLines.stateColour("CRASHED"));
+    assertEquals("#4ADE80", StatusLines.stateColour("LANDED"));
+    assertEquals("#38BDF8", StatusLines.stateColour("FLYING"));
+    assertEquals("#FBBF24", StatusLines.stateColour("LANDING"));
+    assertEquals("#94A3B8", StatusLines.stateColour("IDLE"));
+  }
+
+  @Test
+  public void theSummaryGivesHeightSpeedAndDistanceToGo() {
+    DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "FLYING", new Vector3D(0, 0, 12),
+        new Vector3D(3, 4, 0), Vector3D.UP, 0.5, 1, 0.3, Vector3D.ZERO, new Vector3D(0, 0, 15));
+    assertEquals("12.0 m up  \u00B7  5.0 m/s  \u00B7  3.0 m to go", StatusLines.summary(drone));
+    DroneSnapshot wreck = new DroneSnapshot("q3", "Quadcopter", "CRASHED", Vector3D.ZERO,
+        Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.3, Vector3D.ZERO, null);
+    assertEquals("0.0 m up  \u00B7  0.0 m/s", StatusLines.summary(wreck));
+  }
 }

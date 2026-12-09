@@ -209,3 +209,27 @@
 /* ---- split panes and tabs ---- */
 .split-pane { -fx-background-color: -hv-bg; -fx-padding: 0; }
 .split-pane > .split-pane-divider { -fx-background-color: -hv-border; -fx-padding: 0 1 0 1; }
+
+/* ---- drone cards ---- */
+.drone-card { -fx-cursor: hand; -fx-padding: 9 12 9 12; }
+.drone-card:hover { -fx-background-color: -hv-hover; }
+.drone-card:selected {
+  -fx-border-color: -hv-accent;
+  -fx-background-color: #1A2C48;
+  -fx-effect: dropshadow(gaussian, rgba(56, 189, 248, 0.35), 12, 0, 0, 0);
+}
+.drone-card:crashed { -fx-opacity: 0.75; }
+.drone-name { -fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: white; }
+.drone-numbers { -fx-font-size: 11px; }
+.badge {
+  -fx-font-size: 10px;
+  -fx-font-weight: bold;
+  -fx-padding: 1 7 1 7;
+  -fx-border-radius: 999;
+  -fx-background-radius: 999;
+  -fx-border-width: 1;
+}
+.tiny { -fx-font-size: 10px; -fx-text-fill: -hv-muted; }
+.throttle { -fx-pref-height: 6; }
+.throttle > .track { -fx-background-color: #0F192C; -fx-background-radius: 999; -fx-background-insets: 0; }
+.throttle > .bar { -fx-background-radius: 999; -fx-background-insets: 0; -fx-padding: 2; }

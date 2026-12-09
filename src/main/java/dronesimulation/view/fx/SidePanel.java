@@ -1,41 +1,39 @@
 package dronesimulation.view.fx;
 
-import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
 import dronesimulation.view.panel.StatusLines;
 import java.util.List;
+import java.util.function.Consumer;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * The panel beside the views: the selected drone's live status and the time-stamped event log.
- * Clicking an event selects its drone. It only reads snapshots.
+ * The panel beside the views: a live card for each drone and the time-stamped event log.
+ * Clicking a card or an event selects its drone. It only reads snapshots.
  */
 final class SidePanel extends VBox {
 
-  private final DroneSelection selection;
-  private final GridPane status = new GridPane();
+  private final DroneCards cards;
   private final ListView<FlightEvent> log = new ListView<>();
-  private WorldSnapshot latest;
 
   /**
    * Creates the panel.
    *
    * @param selection the drone selection it shows and sets
+   * @param palette gives each drone its colour
+   * @param follow called with a drone's id when its card is double-clicked
    */
-  SidePanel(DroneSelection selection) {
-    this.selection = selection;
+  SidePanel(DroneSelection selection, DronePalette palette, Consumer<String> follow) {
     getStyleClass().add("side-panel");
     setPrefWidth(340);
     setMinWidth(280);
-    status.setHgap(12);
-    status.setVgap(2);
+    cards = new DroneCards(selection, palette, follow);
     log.setPlaceholder(new Label("Nothing has happened yet"));
     log.setCellFactory(list -> new EventCell());
     log.getSelectionModel().selectedItemProperty().addListener((seen, was, event) -> {
@@ -44,47 +42,39 @@ final class SidePanel extends VBox {
       }
     });
     VBox.setVgrow(log, Priority.ALWAYS);
-    status.getStyleClass().add("card");
-    getChildren().addAll(heading("SELECTED DRONE"), status, heading("EVENT LOG"), log);
-    selection.onChange(id -> showStatus());
+    getChildren().addAll(heading("DRONES"), cards, heading("EVENT LOG"), log);
   }
 
   /**
-   * Shows a new snapshot: the status of the selected drone and any new events.
+   * Shows a new snapshot: the drones' cards and any new events.
    *
    * @param snapshot the snapshot
    */
   void update(WorldSnapshot snapshot) {
-    latest = snapshot;
-    showStatus();
+    cards.update(snapshot.drones());
     List<FlightEvent> events = snapshot.events();
-    if (events.size() < log.getItems().size()) {
-      log.getItems().clear(); // the simulation was reset
+    List<FlightEvent> shown = log.getItems();
+    boolean rewritten = events.size() < shown.size()
+        || (!shown.isEmpty() && !events.get(shown.size() - 1).equals(shown.get(shown.size() - 1)));
+    if (rewritten) {
+      shown.clear(); // the run was reset or jumped back
     }
-    if (events.size() > log.getItems().size()) {
-      log.getItems().addAll(events.subList(log.getItems().size(), events.size()));
-      log.scrollTo(log.getItems().size() - 1);
+    if (events.size() > shown.size()) {
+      shown.addAll(events.subList(shown.size(), events.size()));
+      log.scrollTo(shown.size() - 1);
     }
   }
 
-  private void showStatus() {
-    DroneSnapshot drone = latest == null ? null : latest.drones().stream()
-        .filter(d -> d.id().equals(selection.get())).findFirst().orElse(null);
-    List<List<String>> rows = StatusLines.of(drone);
-    if (status.getChildren().size() != rows.size() * 2) {
-      status.getChildren().clear();
-      for (int i = 0; i < rows.size(); i++) {
-        Label name = new Label();
-        name.getStyleClass().add("muted");
-        Label value = new Label();
-        value.getStyleClass().add("mono");
-        status.addRow(i, name, value);
-      }
-    }
-    for (int i = 0; i < rows.size(); i++) {
-      ((Label) status.getChildren().get(2 * i)).setText(rows.get(i).get(0));
-      ((Label) status.getChildren().get(2 * i + 1)).setText(rows.get(i).get(1));
-    }
+  /**
+   * Adds a section to the panel under the cards, such as the telemetry chart.
+   *
+   * @param title the section's heading
+   * @param content what it shows
+   */
+  void addSection(String title, javafx.scene.Node content) {
+    int at = getChildren().indexOf(cards) + 1;
+    getChildren().add(at, content);
+    getChildren().add(at, heading(title));
   }
 
   private static Label heading(String text) {

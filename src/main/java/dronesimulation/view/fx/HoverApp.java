@@ -1,7 +1,6 @@
 package dronesimulation.view.fx;
 
 import dronesimulation.controller.HoverFacade;
-import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.view.SimulationView;
 import dronesimulation.view.panel.DronePalette;
@@ -25,7 +24,6 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
@@ -98,7 +96,7 @@ public final class HoverApp extends Application implements SimulationView {
   private Label status;
   private ToggleGroup speeds;
   private Button play;
-  private ComboBox<String> drones;
+  private CheckBox follow;
   private AnimationTimer loop;
   private Stage stage;
   private WorldSnapshot latest;
@@ -132,7 +130,7 @@ public final class HoverApp extends Application implements SimulationView {
     twoD.setPadding(new Insets(52, 0, 0, 0)); // room for the view switcher
     plans = twoD;
     viewArea = new StackPane(pane3d);
-    panel = new SidePanel(selection);
+    panel = new SidePanel(selection, palette, this::follow);
     card = new OutcomeCard(this::replay);
     StackPane centre = new StackPane(viewArea, viewSwitcher(), card);
     BorderPane root = new BorderPane(centre, topBar(), panel, null, null);
@@ -204,10 +202,6 @@ public final class HoverApp extends Application implements SimulationView {
       hover.setSpeed((Double) now.getUserData());
     });
 
-    drones = new ComboBox<>();
-    drones.setPromptText("Select drone");
-    drones.setOnAction(e -> selection.set(drones.getValue()));
-    selection.onChange(drones::setValue);
 
     Button report = new Button("Report", Icons.of(Icons.REPORT));
     report.getStyleClass().add("ghost");
@@ -220,8 +214,8 @@ public final class HoverApp extends Application implements SimulationView {
     status.getStyleClass().add("chip");
     Region gap = new Region();
     HBox.setHgrow(gap, Priority.ALWAYS);
-    HBox bar = new HBox(name, new Separator(Orientation.VERTICAL), transport, speedGroup, drones,
-        gap, report, status, clock);
+    HBox bar = new HBox(name, new Separator(Orientation.VERTICAL), transport, speedGroup, gap,
+        report, status, clock);
     bar.getStyleClass().add("top-bar");
     return bar;
   }
@@ -251,7 +245,7 @@ public final class HoverApp extends Application implements SimulationView {
 
   /** The camera controls and the mouse hint floating over the 3D view. */
   private Node overlay3d() {
-    CheckBox follow = new CheckBox("Follow selected");
+    follow = new CheckBox("Follow selected");
     follow.setOnAction(e -> world3d.setFollowing(follow.isSelected()));
     Button overview = new Button("Overview", Icons.of(Icons.HOME));
     overview.setOnAction(e -> {
@@ -271,6 +265,14 @@ public final class HoverApp extends Application implements SimulationView {
     StackPane layer = new StackPane(camera, hint);
     layer.setPickOnBounds(false);
     return layer;
+  }
+
+  /** Selects a drone and keeps the 3D camera on it. */
+  private void follow(String droneId) {
+    selection.set(droneId);
+    follow.setSelected(true);
+    world3d.setFollowing(true);
+    show3d.setSelected(true);
   }
 
   private static HBox group(Node... nodes) {
@@ -332,10 +334,6 @@ public final class HoverApp extends Application implements SimulationView {
       card.hide();
     }
     latest = snapshot;
-    List<String> ids = snapshot.drones().stream().map(DroneSnapshot::id).toList();
-    if (!drones.getItems().equals(ids)) {
-      drones.getItems().setAll(ids);
-    }
     clock.setText(String.format(Locale.ROOT, "%7.2f s", snapshot.time()));
     play.setGraphic(Icons.of(snapshot.paused() ? Icons.PLAY : Icons.PAUSE));
     status.setText(snapshot.paused() ? "PAUSED" : "LIVE");

@@ -55,4 +55,36 @@ public final class StatusLines {
       case TAKE_OFF, LANDING -> "#94A3B8";
     };
   }
+
+  /**
+   * Returns the colour of a drone's state badge.
+   *
+   * @param state the state name, such as {@code FLYING}
+   * @return a CSS colour
+   */
+  public static String stateColour(String state) {
+    return switch (state) {
+      case "FLYING" -> "#38BDF8";
+      case "LANDED" -> "#4ADE80";
+      case "CRASHED" -> "#F87171";
+      case "TAKING_OFF", "LANDING" -> "#FBBF24";
+      default -> "#94A3B8";
+    };
+  }
+
+  /**
+   * Returns a drone's numbers in one short line for its card.
+   *
+   * @param drone the drone
+   * @return such as {@code "12.0 m up  ·  3.4 m/s  ·  5.2 m to go"}
+   */
+  public static String summary(DroneSnapshot drone) {
+    String line = String.format(Locale.ROOT, "%.1f m up  \u00B7  %.1f m/s",
+        Math.max(0, drone.position().z()), drone.velocity().magnitude());
+    if (drone.target() == null) {
+      return line;
+    }
+    return line + String.format(Locale.ROOT, "  \u00B7  %.1f m to go",
+        drone.target().subtract(drone.position()).magnitude());
+  }
 }
