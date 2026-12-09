@@ -73,20 +73,41 @@ Requires JDK 25 and Maven 3.9 or newer.
 ```
 
 On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes around
-`"-Djavafx.args=..."`. In the window: **Pause**/**Resume**, **Step** (one 0.01 s step),
-**Reset**, **Report**, **Speed** (0.25x to 8x) and **Select drone**. In the 3D
-view drag to turn, right-drag to move, scroll to zoom, and tick **Follow selected drone** to
-follow it. The demo flies four quadcopters with the team's hover, waypoint and altitude-hold
-controllers over a small town in seeded gusty wind; the same seed always gives the same flight.
+`"-Djavafx.args=..."`. `--wind=S` sets the steady wind in m/s (0 to 12).
 
-The panel on the right shows the selected drone's live status and a time-stamped event log
-(take-offs, landings, targets reached, collisions and crashes); click an event to select its
-drone. Hitting a building or another drone is a crash, and the wreck falls to the ground. When
-every drone has come down, or after 60 s (`--report-at=S`), the run pauses and an outcome card
-shows how each flight went: reached its target or crashed and why, distance, top altitude and
-air time, with **Replay** to run it again. With the default seed 42, q3 drifts in the wind and
-hits Tower A at 33.46 s, every time; with `--seed=7` it misses. The console mode prints the
-same events as they happen and ends with the same report.
+The demo flies four quadcopters with the team's hover, waypoint and altitude-hold controllers
+over a small town in seeded gusty wind; the same seed and wind always give the same flight.
+With the default seed 42, q3 drifts in the wind and hits Tower A at 33.46 s, every time; with
+`--seed=7` it misses. The console mode prints the events as they happen and ends with the
+flight report.
+
+### The window
+
+- **Top bar:** pause or resume, one 0.01 s step, start again, speed from 1/4x to 8x,
+  **Report**, **?** for help, a LIVE or PAUSED chip and the clock.
+- **3D view or Top and side views**, switched at the top left. Click a drone to select it,
+  double-click it to follow it, and double-click the ground to send the selected drone there
+  at its height. Drag to turn, right-drag to move and scroll to zoom the 3D camera.
+- **Side panel:** the **Scenario** card (five wind presets from calm to storm, the seed and a
+  dice button; changing them starts a new run), a live card per drone (state, height, speed,
+  distance to go, throttle; click to select, double-click to follow), a telemetry chart of the
+  last 30 s and the time-stamped event log (click an event to select its drone).
+- **Timeline** along the bottom: a mark for every event; click or drag to jump to any moment.
+  Jumping back replays the run with the orders you gave, so it is the same flight.
+- **Toasts** pop up for crashes, landings and targets reached. Hitting a building or another
+  drone is a crash, and the wreck falls to the ground.
+- **Outcome card:** when every drone has come down, or after 60 s (`--report-at=S`), the run
+  pauses and shows targets reached, crashes, distance flown and flight time, and each drone's
+  outcome, with **Replay**.
+
+| Keys | |
+|---|---|
+| Space, S, R | pause or resume, one step, start again |
+| + and - | faster or slower |
+| Left and Right (Shift: 10 s), Home, End | move along the timeline |
+| 1 to 9, Tab | select a drone |
+| F, O, V | follow the selected drone, overview, switch 3D and 2D |
+| H, Esc | help; close a card or clear the selection |
 
 ## Progress so Far
 
@@ -97,7 +118,7 @@ same events as they happen and ends with the same report.
 | FR3: Physics engine (gravity, thrust, drag) | In progress | Being built this phase |
 | FR13: Collision detection with obstacles | Complete | Drones that hit a building or each other crash |
 | FR1, FR9, FR10: Drones, flight controllers, missions | Not started | Planned for Phase 3 |
-| FR17, FR18: JavaFX 2D and 3D views, controls | Complete | 3D view, top and side views, live status, event log, outcome card; pause, step, reset, speed |
+| FR17, FR18: JavaFX 2D and 3D views, controls | Complete | 3D view, top and side views, drone cards, telemetry, event log, timeline, outcome card; pause, step, reset, speed, send drones, wind and seed |
 
 ## Testing So Far
 
