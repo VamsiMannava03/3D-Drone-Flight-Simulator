@@ -63,6 +63,11 @@ public final class HoverStep implements MissionStep {
   }
 
   @Override
+  public MissionStep copy() {
+    return new HoverStep(duration);
+  }
+
+  @Override
   public FlightController controller() {
     return controller;
   }

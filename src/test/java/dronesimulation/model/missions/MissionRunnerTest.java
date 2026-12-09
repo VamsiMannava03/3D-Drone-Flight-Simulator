@@ -2,16 +2,19 @@ package dronesimulation.model.missions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.drones.NullDrone;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -96,12 +99,38 @@ public class MissionRunnerTest {
   }
 
   @Test
-  public void aStepThatCannotStartAbortsTheMission() {
+  public void aStepThatCannotStartAbortsWithAReason() {
     Drone idle = new DroneBuilder(DroneType.QUADCOPTER, "q").build();
     MissionRunner landing = new MissionRunner(new MissionPlan(List.of(new LandStep())), idle);
-    assertThrows(IllegalStateException.class, () -> landing.update(DT));
-    assertTrue(landing.isAborted());
     landing.update(DT);
+    assertTrue(landing.isAborted());
+    assertEquals("LandStep could not start: Cannot land while IDLE",
+        landing.getFailure().orElseThrow());
+    landing.update(DT);
+  }
+
+  @Test
+  public void holdsPositionAfterAnAbort() {
+    runner.update(DT);
+    runner.abort();
+    assertInstanceOf(HoverController.class, runner.getController());
+    assertEquals(Optional.of(NullDrone.INSTANCE.getPosition()),
+        runner.getController().target());
+    assertTrue(runner.getFailure().isEmpty());
+  }
+
+  @Test
+  public void divertStartsTheNewPlanOnTheNextUpdate() {
+    runner.update(DT);
+    runner.abort();
+    CountingStep home = new CountingStep(1);
+    runner.divert(new MissionPlan(List.of(home)));
+    assertFalse(runner.isAborted());
+    assertSame(home, runner.getCurrentStep());
+    runner.update(DT);
+    assertEquals(1, home.starts());
+    assertTrue(runner.isComplete());
+    assertThrows(NullPointerException.class, () -> runner.divert(null));
   }
 
   @Test

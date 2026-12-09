@@ -40,6 +40,13 @@ public interface MissionStep {
   void execute(Drone drone, double dt);
 
   /**
+   * Returns a fresh copy of this step with no progress, so each run has its own.
+   *
+   * @return a new step with the same settings, or this step if it keeps no state
+   */
+  MissionStep copy();
+
+  /**
    * Returns the controller that flies the drone during this step.
    *
    * @return the controller, never {@code null}

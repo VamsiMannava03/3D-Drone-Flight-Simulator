@@ -41,19 +41,24 @@ final class Flight {
   double fly(double maxSeconds) {
     int steps = 0;
     while (!runner.isComplete() && !runner.isAborted() && steps * DT < maxSeconds) {
-      runner.update(DT);
-      ControlCommand command = runner.getController().decide(drone, DT);
-      drone.setThrottle(command.throttle());
-      drone.setThrustDirection(command.direction());
-      drone.update(DT);
-      double downward = -drone.getVelocity().z();
-      physics.step(DT);
-      if (drone.isLanded()) {
-        maxTouchdownSpeed = Math.max(maxTouchdownSpeed, downward);
-      }
+      tick();
       steps++;
     }
     return steps * DT;
+  }
+
+  /** Runs one simulation step, even after the mission has ended. */
+  void tick() {
+    runner.update(DT);
+    ControlCommand command = runner.getController().decide(drone, DT);
+    drone.setThrottle(command.throttle());
+    drone.setThrustDirection(command.direction());
+    drone.update(DT);
+    double downward = -drone.getVelocity().z();
+    physics.step(DT);
+    if (drone.isLanded()) {
+      maxTouchdownSpeed = Math.max(maxTouchdownSpeed, downward);
+    }
   }
 
   double touchdownSpeed() {

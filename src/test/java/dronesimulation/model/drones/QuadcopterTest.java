@@ -151,6 +151,15 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void hardContactWhileTakingOffCrashes() {
+    drone.takeOff();
+    drone.onGroundContact(AbstractDrone.SAFE_LANDING_SPEED);
+    assertSame(TakingOffState.INSTANCE, drone.getState());
+    drone.onGroundContact(16.7);
+    assertSame(CrashedState.INSTANCE, drone.getState());
+  }
+
+  @Test
   public void rejectsInvalidContactSpeed() {
     assertThrows(IllegalArgumentException.class, () -> drone.onGroundContact(-1));
     assertThrows(IllegalArgumentException.class, () -> drone.onGroundContact(Double.NaN));

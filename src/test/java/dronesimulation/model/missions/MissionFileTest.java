@@ -47,8 +47,14 @@ public class MissionFileTest {
   }
 
   @Test
+  public void treatsUnicodeSpacesAsSpaces() {
+    assertEquals(15, ((TakeOffStep) MissionFile.parse("\u2003takeoff\u200315\u2003").steps()
+        .get(0)).getAltitude(), 0);
+  }
+
+  @Test
   public void acceptsOnlyPlainDecimals() {
-    assertEquals(0.001, ((TakeOffStep) MissionFile.parse("takeoff 1e-3").steps().get(0))
+    assertEquals(10, ((TakeOffStep) MissionFile.parse("takeoff 1e1").steps().get(0))
         .getAltitude(), 0);
     assertError("Line 1: '0x1p3' is not a number", "takeoff 0x1p3");
     assertError("Line 1: '5d' is not a number", "takeoff 5d");
@@ -57,7 +63,7 @@ public class MissionFileTest {
 
   @Test
   public void formatReadsBackTheSameSteps() {
-    MissionPlan plan = new MissionPlan(List.of(new TakeOffStep(0.1),
+    MissionPlan plan = new MissionPlan(List.of(new TakeOffStep(1.5),
         new GoToStep(new Vector3D(1e-3, 2.0 / 3, 7)), new HoverStep(1.25), new DropPayloadStep(),
         new LandStep()));
     String text = MissionFile.format(plan);
@@ -80,7 +86,7 @@ public class MissionFileTest {
     assertError("Line 1: 'goto' needs 3 number(s) but has 2", "goto 1 2");
     assertError("Line 1: 'land' needs 0 number(s) but has 1", "land 5");
     assertError("Line 1: 'ten' is not a number", "hover ten");
-    assertError("Line 1: Altitude must be positive and finite but was -5.0", "takeoff -5");
+    assertError("Line 1: Altitude must be finite and at least 1.0 m but was -5.0", "takeoff -5");
     assertError("A mission needs at least one step", "# nothing\n\n");
   }
 

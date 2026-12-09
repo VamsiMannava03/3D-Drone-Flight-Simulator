@@ -8,7 +8,7 @@ import dronesimulation.model.drones.Drone;
 /**
  * A test step that completes after a set number of executions.
  */
-final class CountingStep implements MissionStep {
+class CountingStep implements MissionStep {
 
   private final int needed;
   private final FlightController controller = new HoverController(Vector3D.ZERO);
@@ -40,6 +40,12 @@ final class CountingStep implements MissionStep {
   @Override
   public void execute(Drone drone, double dt) {
     executions++;
+  }
+
+  /** Returns this step, so tests can count what the runner did with it. */
+  @Override
+  public MissionStep copy() {
+    return this;
   }
 
   @Override

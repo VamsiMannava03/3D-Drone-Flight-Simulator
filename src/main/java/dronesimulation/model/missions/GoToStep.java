@@ -63,6 +63,11 @@ public final class GoToStep implements MissionStep {
   }
 
   @Override
+  public MissionStep copy() {
+    return new GoToStep(target);
+  }
+
+  @Override
   public FlightController controller() {
     return controller;
   }

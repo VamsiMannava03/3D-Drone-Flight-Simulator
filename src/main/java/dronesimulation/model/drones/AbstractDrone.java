@@ -158,11 +158,14 @@ public abstract class AbstractDrone implements Drone {
       throw new IllegalArgumentException(
           "Vertical speed must be finite and not negative but was " + verticalSpeed);
     }
-    if (state != FlyingState.INSTANCE && state != LandingState.INSTANCE) {
+    if (!isActive()) {
       return;
     }
     if (verticalSpeed > SAFE_LANDING_SPEED) {
       crash();
+      return;
+    }
+    if (state == TakingOffState.INSTANCE) {
       return;
     }
     if (state == FlyingState.INSTANCE) {

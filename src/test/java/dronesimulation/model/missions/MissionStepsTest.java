@@ -101,12 +101,75 @@ public class MissionStepsTest {
   }
 
   @Test
+  public void twoDronesCanFlyOnePlanAtOnce() {
+    MissionStep[] shared = MissionFile.parse("takeoff 10\nhover 5\nland").steps()
+        .toArray(MissionStep[]::new);
+    double aloneTime = new Flight(shared).fly(60);
+    Drone b = new DroneBuilder(DroneType.QUADCOPTER, "b").position(new Vector3D(20, 0, 0))
+        .build();
+    Flight first = new Flight(shared);
+    Flight second = new Flight(b, shared);
+    int ticks = 0;
+    while (!first.runner.isComplete() && ticks < 6000) {
+      first.tick();
+      second.tick();
+      ticks++;
+    }
+    assertTrue(second.runner.isComplete());
+    assertEquals(1, first.drone.getPosition().x(), 0.1);
+    assertEquals(20, b.getPosition().x(), 0.1);
+    assertEquals(aloneTime, ticks * Flight.DT, 2 * Flight.DT);
+  }
+
+  @Test
+  public void anOverweightTakeOffAbortsTheMission() {
+    Drone heavy = quad();
+    heavy.attachPayload(new Payload(2));
+    Flight flight = new Flight(heavy, new TakeOffStep(5), new LandStep());
+    flight.fly(5);
+    assertTrue(flight.runner.isAborted());
+    assertTrue(flight.runner.getFailure().orElseThrow().startsWith("TakeOffStep could not start"));
+  }
+
+  @Test
+  public void anAbortedDroneHoldsItsAltitude() {
+    Flight flight = new Flight(new TakeOffStep(15), new HoverStep(60));
+    flight.fly(20);
+    flight.runner.abort();
+    Vector3D stopped = flight.drone.getPosition();
+    for (int i = 0; i < 500; i++) {
+      flight.tick();
+    }
+    assertTrue(flight.drone.getPosition().subtract(stopped).magnitude() < 0.1,
+        "drifted to " + flight.drone.getPosition());
+  }
+
+  @Test
   public void aCrashEndsTheMission() {
     Drone weak = new DroneBuilder(DroneType.QUADCOPTER, "w").battery(0.5, 300).build();
     Flight flight = new Flight(weak, new TakeOffStep(10), new HoverStep(30), new LandStep());
     flight.fly(120);
     assertTrue(weak.isCrashed());
     assertTrue(flight.runner.isAborted());
+    assertEquals("The drone crashed", flight.runner.getFailure().orElseThrow());
+  }
+
+  @Test
+  public void copiesHaveTheSameSettingsAndNoProgress() {
+    assertEquals(15, ((TakeOffStep) new TakeOffStep(15).copy()).getAltitude(), 0);
+    assertEquals(Vector3D.UP, ((GoToStep) new GoToStep(Vector3D.UP).copy()).getTarget());
+    assertEquals(3, ((HoverStep) new HoverStep(3).copy()).getDuration(), 0);
+    DropPayloadStep drop = new DropPayloadStep();
+    Drone drone = quad();
+    drone.attachPayload(new Payload(1));
+    drop.start(drone);
+    assertFalse(drop.copy().isComplete(drone));
+    assertSame(NullMissionStep.INSTANCE, NullMissionStep.INSTANCE.copy());
+    assertInstanceOfLand(new LandStep().copy());
+  }
+
+  private static void assertInstanceOfLand(MissionStep step) {
+    assertTrue(step instanceof LandStep);
   }
 
   @Test
@@ -140,7 +203,7 @@ public class MissionStepsTest {
 
   @Test
   public void rejectsInvalidParameters() {
-    assertThrows(IllegalArgumentException.class, () -> new TakeOffStep(0));
+    assertThrows(IllegalArgumentException.class, () -> new TakeOffStep(0.9));
     assertThrows(IllegalArgumentException.class, () -> new TakeOffStep(Double.NaN));
     assertThrows(NullPointerException.class, () -> new GoToStep(null));
     assertThrows(IllegalArgumentException.class, () -> new GoToStep(new Vector3D(0, 0, -1)));

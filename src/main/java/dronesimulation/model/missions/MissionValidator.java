@@ -1,6 +1,7 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.drones.Drone;
+import dronesimulation.model.physics.PhysicsConstants;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,8 +12,9 @@ import java.util.Objects;
  *
  * <p>Each step is checked with {@link MissionStep#isValidFor(Drone)}, and the plan is walked in
  * order from the drone's current state: the drone must be in the air before it can fly anywhere,
- * must land before taking off again, and can drop its payload only once. A crashed drone can fly
- * nothing.
+ * must land before taking off again, and can drop its payload only once. The drone's weight is
+ * followed through the plan, so a take-off after a drop is checked without the payload. A crashed
+ * drone can fly nothing, and a landing one can only finish landing.
  */
 public final class MissionValidator {
 
@@ -45,8 +47,10 @@ public final class MissionValidator {
       problems.add(new Problem(0, "The drone has crashed"));
       return problems;
     }
-    boolean airborne = drone.isActive();
+    // A drone already landing is on its way down: it cannot fly on or land again.
+    boolean airborne = drone.isActive() && !"LANDING".equals(drone.getState().name());
     boolean payloadDropped = drone.getPayload().isEmpty();
+    double weight = drone.getMass() * PhysicsConstants.GRAVITY;
     List<MissionStep> steps = plan.steps();
     for (int i = 0; i < steps.size(); i++) {
       MissionStep step = steps.get(i);
@@ -64,12 +68,16 @@ public final class MissionValidator {
       if (step instanceof DropPayloadStep) {
         if (payloadDropped) {
           problems.add(new Problem(i, name + ": the drone has no payload to drop"));
+        } else {
+          weight -= drone.getPayload().orElseThrow().mass() * PhysicsConstants.GRAVITY;
         }
         payloadDropped = true;
-      } else if (step instanceof TakeOffStep && !step.isValidFor(drone)) {
-        problems.add(new Problem(i, String.format(Locale.ROOT,
-            "%s: the drone is too heavy to lift (%.2f kg needs more than %.1f N of thrust)",
-            name, drone.getMass(), drone.getMaxThrust())));
+      } else if (step instanceof TakeOffStep) {
+        if (weight >= drone.getMaxThrust()) {
+          problems.add(new Problem(i, String.format(Locale.ROOT,
+              "%s: the drone is too heavy to lift: it needs more than %.1f N of thrust, has %.1f N",
+              name, weight, drone.getMaxThrust())));
+        }
       } else if (!step.isValidFor(drone)) {
         problems.add(new Problem(i, name + ": this drone cannot do this step"));
       }

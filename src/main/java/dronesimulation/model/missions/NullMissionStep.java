@@ -27,6 +27,11 @@ public final class NullMissionStep implements MissionStep {
   }
 
   @Override
+  public MissionStep copy() {
+    return this;
+  }
+
+  @Override
   public FlightController controller() {
     return NullFlightController.INSTANCE;
   }

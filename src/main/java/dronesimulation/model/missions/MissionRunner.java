@@ -1,10 +1,12 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.control.FlightController;
+import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Runs one mission plan on one drone, one step at a time.
@@ -12,15 +14,21 @@ import java.util.Objects;
  * <p>Each simulation step, the loop calls {@link #update(double)}, which executes the current step
  * once, and then flies the drone with {@link #getController()}. When that step reports it is
  * complete, the runner moves on to the next. The mission ends when the last step completes or when
- * it is aborted, for example to send the drone home on low battery.
+ * it is aborted. After an abort the drone holds its position until {@link #divert(MissionPlan)}
+ * gives it a new plan, for example to fly home on low battery.
+ *
+ * <p>The runner works on its own copies of the plan's steps, so one plan can be flown by several
+ * drones at once.
  */
 public final class MissionRunner {
 
-  private final List<MissionStep> steps;
   private final Drone drone;
+  private List<MissionStep> steps;
   private int current;
   private boolean aborted;
   private boolean started;
+  private FlightController hold = NullFlightController.INSTANCE;
+  private String failure;
 
   /**
    * Creates a runner that starts at the first step.
@@ -30,34 +38,29 @@ public final class MissionRunner {
    * @throws NullPointerException if either argument is {@code null}
    */
   public MissionRunner(MissionPlan plan, Drone drone) {
-    this.steps = Objects.requireNonNull(plan, "plan must not be null").steps();
     this.drone = Objects.requireNonNull(drone, "drone must not be null");
+    load(plan);
   }
 
   /**
    * Runs the current step for one simulation step. Call it before {@link #getController()} each
    * step, even while the drone is inactive, since starting a take-off is done here. When a step
    * completes, the next one is started at once, so its controller is ready. The mission is
-   * aborted if the drone has crashed, or if a step cannot start. Does nothing once the mission has
-   * ended.
+   * aborted if the drone has crashed, or if a step cannot start; see {@link #getFailure()}. Does
+   * nothing once the mission has ended.
    *
    * @param dt the time step in seconds, positive and finite
    * @throws IllegalArgumentException if {@code dt} is not positive and finite
-   * @throws IllegalStateException if a step cannot start in the drone's current state; the
-   *     mission is aborted first
    */
   public void update(double dt) {
     if (!Double.isFinite(dt) || dt <= 0) {
       throw new IllegalArgumentException("dt must be positive and finite but was " + dt);
     }
     if (isRunning() && drone.isCrashed()) {
-      aborted = true;
+      fail("The drone crashed");
     }
-    if (!isRunning()) {
+    if (!isRunning() || (!started && !startCurrent())) {
       return;
-    }
-    if (!started) {
-      startCurrent();
     }
     MissionStep step = steps.get(current);
     step.execute(drone, dt);
@@ -70,33 +73,39 @@ public final class MissionRunner {
     }
   }
 
-  private void startCurrent() {
-    try {
-      steps.get(current).start(drone);
-    } catch (IllegalStateException e) {
-      aborted = true;
-      throw e;
-    }
-    started = true;
-  }
-
   /**
    * Returns the controller that should fly the drone this step.
    *
-   * @return the current step's controller, or {@link NullFlightController#INSTANCE} once the
-   *     mission has ended
+   * @return the current step's controller; after an abort, one that holds the drone where it
+   *     stopped; or {@link NullFlightController#INSTANCE} once the mission is complete
    */
   public FlightController getController() {
+    if (aborted) {
+      return hold;
+    }
     return getCurrentStep().controller();
   }
 
   /**
-   * Stops the mission and skips the remaining steps. Does nothing once the mission has ended.
+   * Stops the mission and skips the remaining steps. The drone then holds its position. Does
+   * nothing once the mission has ended.
    */
   public void abort() {
     if (isRunning()) {
       aborted = true;
+      hold = new HoverController(drone.getPosition());
     }
+  }
+
+  /**
+   * Replaces the mission with a new one, starting at its first step on the next
+   * {@link #update(double)}. Use it to send the drone somewhere else without a gap in control.
+   *
+   * @param plan the new mission, not {@code null}
+   * @throws NullPointerException if the plan is {@code null}
+   */
+  public void divert(MissionPlan plan) {
+    load(plan);
   }
 
   /**
@@ -120,10 +129,45 @@ public final class MissionRunner {
   /**
    * Returns whether the mission was aborted.
    *
-   * @return {@code true} after {@link #abort()}
+   * @return {@code true} after {@link #abort()}, a crash, or a step that could not start
    */
   public boolean isAborted() {
     return aborted;
+  }
+
+  /**
+   * Returns why the mission stopped early, if it did.
+   *
+   * @return the reason the drone crashed or a step could not start, or empty
+   */
+  public Optional<String> getFailure() {
+    return Optional.ofNullable(failure);
+  }
+
+  private void load(MissionPlan plan) {
+    Objects.requireNonNull(plan, "plan must not be null");
+    steps = plan.steps().stream().map(MissionStep::copy).toList();
+    current = 0;
+    aborted = false;
+    started = false;
+    hold = NullFlightController.INSTANCE;
+    failure = null;
+  }
+
+  private boolean startCurrent() {
+    try {
+      steps.get(current).start(drone);
+    } catch (RuntimeException e) {
+      fail(steps.get(current).getClass().getSimpleName() + " could not start: " + e.getMessage());
+      return false;
+    }
+    started = true;
+    return true;
+  }
+
+  private void fail(String reason) {
+    abort();
+    failure = reason;
   }
 
   private boolean isRunning() {

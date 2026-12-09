@@ -91,9 +91,9 @@ public interface Drone extends PhysicsBody {
   void update(double dt);
 
   /**
-   * Reports that the drone reached the ground. Only counts while flying or landing: the drone
-   * touches down if the speed is at most 3 m/s and crashes if it is higher. In any other state,
-   * such as taking off from the ground, it is ignored.
+   * Reports that the drone reached the ground. Above 3 m/s the drone crashes while taking off,
+   * flying or landing. At or below 3 m/s it lands while flying or landing, and nothing happens
+   * while taking off, as at lift-off. In other states contact is ignored.
    *
    * @param verticalSpeed the downward speed at touchdown in m/s, not negative and finite
    * @throws IllegalArgumentException if the speed is negative or not finite

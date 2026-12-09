@@ -20,6 +20,11 @@ public final class LandStep implements MissionStep {
 
   private FlightController controller = NullFlightController.INSTANCE;
 
+  /** Creates the step. */
+  public LandStep() {
+    // no settings
+  }
+
   @Override
   public boolean isValidFor(Drone drone) {
     return true;
@@ -45,6 +50,11 @@ public final class LandStep implements MissionStep {
   @Override
   public boolean isComplete(Drone drone) {
     return drone.isLanded();
+  }
+
+  @Override
+  public MissionStep copy() {
+    return new LandStep();
   }
 
   @Override

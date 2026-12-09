@@ -75,12 +75,13 @@ public final class MissionFile {
     String[] lines = text.replace(BYTE_ORDER_MARK, "").split("\\R", -1);
     for (int i = 0; i < lines.length; i++) {
       int comment = lines[i].indexOf('#');
-      String line = (comment < 0 ? lines[i] : lines[i].substring(0, comment)).strip();
+      String line = (comment < 0 ? lines[i] : lines[i].substring(0, comment))
+          .replaceAll("^\\h+|\\h+$", "");
       if (line.isEmpty()) {
         continue;
       }
       try {
-        steps.add(parseStep(line.split("\\s+")));
+        steps.add(parseStep(line.split("\\h+")));
       } catch (IllegalArgumentException e) {
         throw new IllegalArgumentException("Line " + (i + 1) + ": " + e.getMessage(), e);
       }

@@ -13,6 +13,11 @@ public final class DropPayloadStep implements MissionStep {
   private FlightController controller = NullFlightController.INSTANCE;
   private boolean done;
 
+  /** Creates the step. */
+  public DropPayloadStep() {
+    // no settings
+  }
+
   /**
    * {@inheritDoc}
    *
@@ -43,6 +48,11 @@ public final class DropPayloadStep implements MissionStep {
   @Override
   public boolean isComplete(Drone drone) {
     return done;
+  }
+
+  @Override
+  public MissionStep copy() {
+    return new DropPayloadStep();
   }
 
   @Override
