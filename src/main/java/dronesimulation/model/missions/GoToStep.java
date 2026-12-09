@@ -2,6 +2,7 @@ package dronesimulation.model.missions;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.FlightController;
+import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
 import java.util.Objects;
@@ -12,7 +13,8 @@ import java.util.Objects;
 public final class GoToStep implements MissionStep {
 
   private final Vector3D target;
-  private final WaypointController controller;
+  private FlightController controller = NullFlightController.INSTANCE;
+  private WaypointController waypoint;
 
   /**
    * Creates the step.
@@ -27,7 +29,6 @@ public final class GoToStep implements MissionStep {
       throw new IllegalArgumentException("Target must not be below the ground but was " + target);
     }
     this.target = target;
-    this.controller = new WaypointController(target);
   }
 
   /**
@@ -44,6 +45,13 @@ public final class GoToStep implements MissionStep {
     return true;
   }
 
+  /** Starts a fresh controller, so the step can be flown again with the same result. */
+  @Override
+  public void start(Drone drone) {
+    waypoint = new WaypointController(target);
+    controller = waypoint;
+  }
+
   @Override
   public void execute(Drone drone, double dt) {
     // the controller does the flying
@@ -51,7 +59,7 @@ public final class GoToStep implements MissionStep {
 
   @Override
   public boolean isComplete(Drone drone) {
-    return controller.hasArrived(drone);
+    return waypoint != null && waypoint.hasArrived(drone);
   }
 
   @Override

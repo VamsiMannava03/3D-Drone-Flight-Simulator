@@ -88,11 +88,34 @@ public class MissionStepsTest {
   }
 
   @Test
+  public void reusedStepsFlyTheSameWayAgain() {
+    MissionStep[] steps = {new TakeOffStep(5), new GoToStep(new Vector3D(20, 2, 5)),
+        new HoverStep(0.5)};
+    Flight first = new Flight(steps);
+    double firstTime = first.fly(60);
+    Flight second = new Flight(steps);
+    double secondTime = second.fly(60);
+    assertEquals(firstTime, secondTime, 0);
+    assertEquals(first.drone.getPosition(), second.drone.getPosition());
+    assertEquals("FLYING", second.drone.getState().name());
+  }
+
+  @Test
+  public void aCrashEndsTheMission() {
+    Drone weak = new DroneBuilder(DroneType.QUADCOPTER, "w").battery(0.5, 300).build();
+    Flight flight = new Flight(weak, new TakeOffStep(10), new HoverStep(30), new LandStep());
+    flight.fly(120);
+    assertTrue(weak.isCrashed());
+    assertTrue(flight.runner.isAborted());
+  }
+
+  @Test
   public void controllersAreNullUntilStarted() {
     assertSame(NullFlightController.INSTANCE, new TakeOffStep(1).controller());
     assertSame(NullFlightController.INSTANCE, new HoverStep(1).controller());
     assertSame(NullFlightController.INSTANCE, new DropPayloadStep().controller());
     assertSame(NullFlightController.INSTANCE, new LandStep().controller());
+    assertSame(NullFlightController.INSTANCE, new GoToStep(Vector3D.UP).controller());
   }
 
   @Test

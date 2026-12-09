@@ -60,6 +60,7 @@ public final class TakeOffStep implements MissionStep {
   @Override
   public void start(Drone drone) {
     drone.takeOff();
+    done = false;
     Vector3D p = drone.getPosition();
     controller = new HoverController(new Vector3D(p.x(), p.y(), altitude));
   }

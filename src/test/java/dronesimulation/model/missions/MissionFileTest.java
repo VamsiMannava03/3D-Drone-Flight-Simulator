@@ -39,6 +39,23 @@ public class MissionFileTest {
   }
 
   @Test
+  public void acceptsInlineCommentsAByteOrderMarkAndAnyCase() {
+    List<MissionStep> steps =
+        MissionFile.parse("\uFEFFTakeOff 5   # climb\r\nLAND # down\r\n").steps();
+    assertEquals(5, ((TakeOffStep) steps.get(0)).getAltitude(), 0);
+    assertInstanceOf(LandStep.class, steps.get(1));
+  }
+
+  @Test
+  public void acceptsOnlyPlainDecimals() {
+    assertEquals(0.001, ((TakeOffStep) MissionFile.parse("takeoff 1e-3").steps().get(0))
+        .getAltitude(), 0);
+    assertError("Line 1: '0x1p3' is not a number", "takeoff 0x1p3");
+    assertError("Line 1: '5d' is not a number", "takeoff 5d");
+    assertError("Line 1: 'NaN' is not a number", "takeoff NaN");
+  }
+
+  @Test
   public void formatReadsBackTheSameSteps() {
     MissionPlan plan = new MissionPlan(List.of(new TakeOffStep(0.1),
         new GoToStep(new Vector3D(1e-3, 2.0 / 3, 7)), new HoverStep(1.25), new DropPayloadStep(),

@@ -4,7 +4,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * An ordered list of mission steps. It cannot be changed after it is created.
+ * An ordered list of mission steps. The list cannot be changed after it is created. Steps reset
+ * their own progress when they start, so a plan can be flown again.
  *
  * @param steps the steps in the order they run; not {@code null}, not empty, and no step may be
  *     {@code null}

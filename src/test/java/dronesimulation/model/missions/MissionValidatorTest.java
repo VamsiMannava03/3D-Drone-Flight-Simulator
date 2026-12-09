@@ -72,7 +72,31 @@ public class MissionValidatorTest {
   public void flagsADroneTooHeavyToTakeOff() {
     drone.attachPayload(new Payload(100));
     List<Problem> problems = MissionValidator.validate(plan(new TakeOffStep(5)), drone);
-    assertEquals("TakeOffStep: this drone cannot do this step", problems.get(0).message());
+    assertEquals("TakeOffStep: the drone is too heavy to lift (101.50 kg needs more than 30.0 N"
+        + " of thrust)", problems.get(0).message());
+  }
+
+  @Test
+  public void startsFromTheDronesCurrentState() {
+    drone.takeOff();
+    drone.climbComplete();
+    assertTrue(MissionValidator.validate(plan(new GoToStep(Vector3D.UP)), drone).isEmpty());
+    assertEquals(List.of(0),
+        indices(MissionValidator.validate(plan(new TakeOffStep(5)), drone)));
+  }
+
+  @Test
+  public void aCrashedDroneCanFlyNothing() {
+    drone.crash();
+    List<Problem> problems = MissionValidator.validate(plan(new TakeOffStep(5)), drone);
+    assertEquals(List.of(new Problem(0, "The drone has crashed")), problems);
+  }
+
+  @Test
+  public void namesAMissingPayload() {
+    List<Problem> problems =
+        MissionValidator.validate(plan(new TakeOffStep(5), new DropPayloadStep()), drone);
+    assertEquals("DropPayloadStep: the drone has no payload to drop", problems.get(0).message());
   }
 
   @Test

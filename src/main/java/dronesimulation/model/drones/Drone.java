@@ -139,6 +139,15 @@ public interface Drone extends PhysicsBody {
   }
 
   /**
+   * Returns whether the drone has crashed.
+   *
+   * @return {@code true} only in the crashed state; {@code false} by default
+   */
+  default boolean isCrashed() {
+    return false;
+  }
+
+  /**
    * Returns the payload the drone is carrying.
    *
    * @return the payload, or empty if it carries none

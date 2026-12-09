@@ -206,6 +206,15 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void isCrashedOnlyAfterACrash() {
+    assertFalse(drone.isCrashed());
+    flying().onGroundContact(1);
+    assertFalse(drone.isCrashed());
+    drone.crash();
+    assertTrue(drone.isCrashed());
+  }
+
+  @Test
   public void payloadAddsMassUntilReleased() {
     drone.attachPayload(new Payload(0.5));
     assertEquals(2.0, drone.getMass(), EPS);

@@ -7,21 +7,29 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * Reads and writes missions as plain text, one step per line.
  *
  * <pre>
- * # comments and blank lines are ignored
- * takeoff 15          altitude in m
- * goto 10 0 15        x y z in m
+ * # blank lines and text after # are ignored
+ * takeoff 15     # altitude in m
+ * goto 10 0 15   # x y z in m
  * drop
- * hover 10            seconds
+ * hover 10       # seconds
  * land
  * </pre>
+ *
+ * <p>Step names ignore case, and numbers are plain decimals such as {@code -2.5} or {@code 1e-3}.
  */
 public final class MissionFile {
+
+  private static final String BYTE_ORDER_MARK = "\uFEFF";
+  private static final Pattern NUMBER =
+      Pattern.compile("[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?");
 
   private MissionFile() {
     // static methods only
@@ -64,10 +72,11 @@ public final class MissionFile {
   public static MissionPlan parse(String text) {
     Objects.requireNonNull(text, "text must not be null");
     List<MissionStep> steps = new ArrayList<>();
-    String[] lines = text.split("\\R", -1);
+    String[] lines = text.replace(BYTE_ORDER_MARK, "").split("\\R", -1);
     for (int i = 0; i < lines.length; i++) {
-      String line = lines[i].strip();
-      if (line.isEmpty() || line.startsWith("#")) {
+      int comment = lines[i].indexOf('#');
+      String line = (comment < 0 ? lines[i] : lines[i].substring(0, comment)).strip();
+      if (line.isEmpty()) {
         continue;
       }
       try {
@@ -99,7 +108,7 @@ public final class MissionFile {
   }
 
   private static MissionStep parseStep(String[] words) {
-    String command = words[0];
+    String command = words[0].toLowerCase(Locale.ROOT);
     return switch (command) {
       case "takeoff" -> new TakeOffStep(numbers(words, 1)[0]);
       case "goto" -> {
@@ -126,11 +135,11 @@ public final class MissionFile {
     }
     double[] values = new double[count];
     for (int i = 0; i < count; i++) {
-      try {
-        values[i] = Double.parseDouble(words[i + 1]);
-      } catch (NumberFormatException e) {
-        throw new IllegalArgumentException("'" + words[i + 1] + "' is not a number", e);
+      String word = words[i + 1];
+      if (!NUMBER.matcher(word).matches()) {
+        throw new IllegalArgumentException("'" + word + "' is not a number");
       }
+      values[i] = Double.parseDouble(word);
     }
     return values;
   }

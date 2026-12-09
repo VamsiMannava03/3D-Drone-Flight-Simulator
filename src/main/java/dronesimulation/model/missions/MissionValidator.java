@@ -3,14 +3,16 @@ package dronesimulation.model.missions;
 import dronesimulation.model.drones.Drone;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
  * Checks a mission against a drone before it flies (FR11).
  *
  * <p>Each step is checked with {@link MissionStep#isValidFor(Drone)}, and the plan is walked in
- * order: the drone must take off before it can fly anywhere, must land before taking off again,
- * and can drop its payload only once.
+ * order from the drone's current state: the drone must be in the air before it can fly anywhere,
+ * must land before taking off again, and can drop its payload only once. A crashed drone can fly
+ * nothing.
  */
 public final class MissionValidator {
 
@@ -39,8 +41,12 @@ public final class MissionValidator {
     Objects.requireNonNull(plan, "plan must not be null");
     Objects.requireNonNull(drone, "drone must not be null");
     List<Problem> problems = new ArrayList<>();
-    boolean airborne = false;
-    boolean payloadDropped = false;
+    if (drone.isCrashed()) {
+      problems.add(new Problem(0, "The drone has crashed"));
+      return problems;
+    }
+    boolean airborne = drone.isActive();
+    boolean payloadDropped = drone.getPayload().isEmpty();
     List<MissionStep> steps = plan.steps();
     for (int i = 0; i < steps.size(); i++) {
       MissionStep step = steps.get(i);
@@ -57,11 +63,14 @@ public final class MissionValidator {
       }
       if (step instanceof DropPayloadStep) {
         if (payloadDropped) {
-          problems.add(new Problem(i, name + ": the payload was already dropped"));
+          problems.add(new Problem(i, name + ": the drone has no payload to drop"));
         }
         payloadDropped = true;
-      }
-      if (!step.isValidFor(drone)) {
+      } else if (step instanceof TakeOffStep && !step.isValidFor(drone)) {
+        problems.add(new Problem(i, String.format(Locale.ROOT,
+            "%s: the drone is too heavy to lift (%.2f kg needs more than %.1f N of thrust)",
+            name, drone.getMass(), drone.getMaxThrust())));
+      } else if (!step.isValidFor(drone)) {
         problems.add(new Problem(i, name + ": this drone cannot do this step"));
       }
     }

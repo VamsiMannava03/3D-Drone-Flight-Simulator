@@ -36,22 +36,28 @@ public final class MissionRunner {
 
   /**
    * Runs the current step for one simulation step. Call it before {@link #getController()} each
-   * step. When a step completes, the next one is started at once, so its controller is ready.
-   * Does nothing once the mission has ended.
+   * step, even while the drone is inactive, since starting a take-off is done here. When a step
+   * completes, the next one is started at once, so its controller is ready. The mission is
+   * aborted if the drone has crashed, or if a step cannot start. Does nothing once the mission has
+   * ended.
    *
    * @param dt the time step in seconds, positive and finite
    * @throws IllegalArgumentException if {@code dt} is not positive and finite
+   * @throws IllegalStateException if a step cannot start in the drone's current state; the
+   *     mission is aborted first
    */
   public void update(double dt) {
     if (!Double.isFinite(dt) || dt <= 0) {
       throw new IllegalArgumentException("dt must be positive and finite but was " + dt);
     }
+    if (isRunning() && drone.isCrashed()) {
+      aborted = true;
+    }
     if (!isRunning()) {
       return;
     }
     if (!started) {
-      steps.get(current).start(drone);
-      started = true;
+      startCurrent();
     }
     MissionStep step = steps.get(current);
     step.execute(drone, dt);
@@ -59,10 +65,19 @@ public final class MissionRunner {
       current++;
       started = false;
       if (isRunning()) {
-        steps.get(current).start(drone);
-        started = true;
+        startCurrent();
       }
     }
+  }
+
+  private void startCurrent() {
+    try {
+      steps.get(current).start(drone);
+    } catch (IllegalStateException e) {
+      aborted = true;
+      throw e;
+    }
+    started = true;
   }
 
   /**
