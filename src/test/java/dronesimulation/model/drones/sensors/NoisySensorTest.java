@@ -30,15 +30,30 @@ public class NoisySensorTest {
     Sensor gps = new NoisySensor(Sensors.POSITION, 0.3, new Random(1));
     assertNotEquals(drone.getPosition(), gps.read(drone));
     int n = 20_000;
-    double sum = 0;
-    double sumOfSquares = 0;
+    double[] sum = new double[3];
+    double[] sumOfSquares = new double[3];
+    double sumXy = 0;
+    double sumXz = 0;
+    double sumYz = 0;
     for (int i = 0; i < n; i++) {
-      double error = gps.read(drone).x() - drone.getPosition().x();
-      sum += error;
-      sumOfSquares += error * error;
+      Vector3D e = gps.read(drone).subtract(drone.getPosition());
+      double[] error = {e.x(), e.y(), e.z()};
+      for (int k = 0; k < 3; k++) {
+        sum[k] += error[k];
+        sumOfSquares[k] += error[k] * error[k];
+      }
+      sumXy += e.x() * e.y();
+      sumXz += e.x() * e.z();
+      sumYz += e.y() * e.z();
     }
-    assertEquals(0, sum / n, 0.01);
-    assertEquals(0.3, Math.sqrt(sumOfSquares / n), 0.01);
+    for (int k = 0; k < 3; k++) {
+      assertEquals(0, sum[k] / n, 0.01);
+      assertEquals(0.3, Math.sqrt(sumOfSquares[k] / n), 0.01);
+    }
+    // Independent axes: the covariance between any two is near zero (0.09 if they were equal).
+    assertEquals(0, sumXy / n, 0.005);
+    assertEquals(0, sumXz / n, 0.005);
+    assertEquals(0, sumYz / n, 0.005);
   }
 
   @Test

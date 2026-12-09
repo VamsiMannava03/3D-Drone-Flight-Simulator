@@ -2,6 +2,8 @@ package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.PhysicsConstants;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -172,6 +174,12 @@ public abstract class AbstractDrone implements Drone {
 
   @Override
   public void takeOff() {
+    double weight = getMass() * PhysicsConstants.GRAVITY;
+    if (weight >= maxThrust) {
+      throw new IllegalStateException(String.format(Locale.ROOT,
+          "Drone %s is too heavy to lift: it weighs %.1f N but has only %.1f N of thrust",
+          id, weight, maxThrust));
+    }
     state = state.takeOff();
   }
 

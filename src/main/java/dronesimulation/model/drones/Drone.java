@@ -83,8 +83,7 @@ public interface Drone extends PhysicsBody {
   void setThrustDirection(Vector3D direction);
 
   /**
-   * Advances the drone by one simulation step. The drone drains its battery and moves its
-   * lifecycle on.
+   * Advances the drone by one simulation step, draining its battery.
    *
    * @param dt the time step in seconds, must be positive and finite
    * @throws IllegalArgumentException if {@code dt} is not positive and finite
@@ -104,7 +103,8 @@ public interface Drone extends PhysicsBody {
   /**
    * Starts a take-off.
    *
-   * @throws IllegalStateException if the drone cannot take off in its current state
+   * @throws IllegalStateException if the drone cannot take off in its current state, or is too
+   *     heavy for its thrust to lift
    */
   void takeOff();
 
@@ -150,25 +150,33 @@ public interface Drone extends PhysicsBody {
   /**
    * Returns the payload the drone is carrying.
    *
-   * @return the payload, or empty if it carries none
+   * @return the payload, or empty if it carries none; empty by default
    */
-  Optional<Payload> getPayload();
+  default Optional<Payload> getPayload() {
+    return Optional.empty();
+  }
 
   /**
    * Attaches a payload. Its mass is added to the drone's mass at once.
    *
    * @param payload the payload, not {@code null}
    * @throws NullPointerException if the payload is {@code null}
-   * @throws IllegalStateException if the drone already carries one or is not on the ground
+   * @throws IllegalStateException if the drone already carries one or is not idle or landed
+   * @throws UnsupportedOperationException by default, for drones that cannot carry payloads
    */
-  void attachPayload(Payload payload);
+  default void attachPayload(Payload payload) {
+    throw new UnsupportedOperationException("This drone cannot carry a payload");
+  }
 
   /**
    * Releases the payload. Its mass is removed from the drone's mass at once.
    *
    * @throws IllegalStateException if the drone carries none or has crashed
+   * @throws UnsupportedOperationException by default, for drones that cannot carry payloads
    */
-  void releasePayload();
+  default void releasePayload() {
+    throw new UnsupportedOperationException("This drone cannot carry a payload");
+  }
 
   /**
    * Returns the drone's thrust: thrust direction times throttle times maximum thrust.

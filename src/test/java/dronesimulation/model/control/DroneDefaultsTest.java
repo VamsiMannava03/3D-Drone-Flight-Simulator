@@ -1,0 +1,32 @@
+package dronesimulation.model.control;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.drones.Drone;
+import dronesimulation.model.drones.Payload;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests the default methods of {@link Drone}, using {@link TestDrone}, which overrides none of
+ * them.
+ */
+public class DroneDefaultsTest {
+
+  private final Drone drone = new TestDrone(Vector3D.ZERO);
+
+  @Test
+  public void carriesNoPayloadAndCannotTakeOne() {
+    assertTrue(drone.getPayload().isEmpty());
+    assertThrows(UnsupportedOperationException.class, () -> drone.attachPayload(new Payload(1)));
+    assertThrows(UnsupportedOperationException.class, drone::releasePayload);
+  }
+
+  @Test
+  public void isNeitherLandedNorCrashed() {
+    assertFalse(drone.isLanded());
+    assertFalse(drone.isCrashed());
+  }
+}

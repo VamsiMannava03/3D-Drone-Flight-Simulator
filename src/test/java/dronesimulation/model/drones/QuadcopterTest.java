@@ -225,13 +225,34 @@ public class QuadcopterTest {
   }
 
   @Test
-  public void payloadCanOnlyBeAttachedOnTheGround() {
-    flying();
+  public void payloadCanOnlyBeAttachedWhileIdleOrLanded() {
+    drone.takeOff();
+    assertThrows(IllegalStateException.class, () -> drone.attachPayload(new Payload(1)));
+    drone.climbComplete();
     assertThrows(IllegalStateException.class, () -> drone.attachPayload(new Payload(1)));
     drone.land();
+    assertThrows(IllegalStateException.class, () -> drone.attachPayload(new Payload(1)));
     drone.onGroundContact(1);
     drone.attachPayload(new Payload(1));
     assertEquals(2.5, drone.getMass(), EPS);
+  }
+
+  @Test
+  public void payloadCanBeReleasedWhileLanding() {
+    drone.attachPayload(new Payload(0.5));
+    flying().land();
+    drone.releasePayload();
+    assertTrue(drone.getPayload().isEmpty());
+  }
+
+  @Test
+  public void refusesToTakeOffWhenTooHeavyToLift() {
+    // 1.5 kg + 2 kg weighs 34.3 N against 30 N of thrust.
+    drone.attachPayload(new Payload(2));
+    IllegalStateException e = assertThrows(IllegalStateException.class, drone::takeOff);
+    assertEquals("Drone q1 is too heavy to lift: it weighs 34.3 N but has only 30.0 N of thrust",
+        e.getMessage());
+    assertSame(IdleState.INSTANCE, drone.getState());
   }
 
   @Test
