@@ -2,6 +2,8 @@ package dronesimulation.model.engine;
 
 import dronesimulation.model.control.ControlCommand;
 import dronesimulation.model.drones.Drone;
+import dronesimulation.model.events.EventBus;
+import dronesimulation.model.events.SimulationListener;
 import dronesimulation.model.physics.GroundContactEngine;
 import dronesimulation.model.physics.OwnPhysicsEngine;
 import dronesimulation.model.physics.PhysicsConstants;
@@ -25,10 +27,17 @@ import java.util.function.Function;
  * <p>The engine can be paused, sped up or slowed down, and reset to the start of its scenario.
  * Views read it only through {@link #snapshot()}.
  *
- * <p>The engine does not drive the drones' lifecycle: it never calls {@code takeOff},
- * {@code climbComplete} or {@code land}. That is the job of the missions, through
- * {@code MissionRunner}. Until a mission does it, an idle drone stays idle, and a drone only
- * lands or crashes through ground contact while it is flying or landing.
+ * <p>The engine does not drive the drones' lifecycle itself: it never calls {@code takeOff},
+ * {@code climbComplete} or {@code land}. That is the job of the missions: each step the engine
+ * runs every pilot's {@code MissionRunner}, which takes off, flies and lands its drone. A drone
+ * with no mission that starts idle stays idle, and a drone only lands or crashes through ground
+ * contact while it is flying or landing.
+ *
+ * <p>The engine owns an {@link EventBus}. Drones and missions publish to it during a step, and
+ * the events reach the listeners added with {@link #subscribe(SimulationListener)} at the end of
+ * that step.
+ *
+ * <p>Obstacle and drone-drone collisions (FR13) are not checked yet.
  */
 public final class SimulationEngine {
 
@@ -51,13 +60,16 @@ public final class SimulationEngine {
   private boolean paused;
   private double timeScale = 1;
   private double owed;
+  private final EventBus events = new EventBus();
 
   /**
    * Creates an engine and builds its scenario.
    *
    * @param scenarioFactory builds the scenario; it is given the engine's clock (for example for
    *     gusty wind) and is called again on every {@link #reset()}, so it must return new drones
-   *     each time; {@link #reset()} throws if it does not
+   *     each time; {@link #reset()} throws if it does not. Forces, controllers and missions must
+   *     be built inside it too: one built outside (such as a {@code GustyWind}) is shared by
+   *     every run and carries its state across a reset, so the run after a reset differs
    * @throws NullPointerException if the factory is {@code null} or returns {@code null}
    */
   public SimulationEngine(Function<SimulationClock, Scenario> scenarioFactory) {
@@ -78,31 +90,45 @@ public final class SimulationEngine {
   /**
    * Runs one fixed step, even when paused (for stepping through a paused simulation).
    *
-   * <p>Every active drone's controller is asked for its command first, and only then are the
-   * commands applied, so a controller that throws leaves every drone as it was and the step does
-   * not happen.
+   * <p>Each mission runs its current step first, for parked drones too, so a mission can take
+   * off. Then every active drone's controller is asked for its command, and only then are the
+   * commands applied, so a controller that throws leaves every drone's motion as it was and the
+   * clock does not move. It is not a full undo, though: the missions have already run, and the
+   * controllers asked before the one that threw have already updated their own state (for example
+   * a PID integral), so retrying the step does not give exactly the same result.
+   *
+   * <p>Events published during the step are delivered to the listeners at its end, and also when
+   * it throws, so no event is left waiting for a later step or a reset.
    *
    * @throws NullPointerException if a controller returns no command
    */
   public void step() {
-    List<Drone> flying = new ArrayList<>();
-    List<ControlCommand> commands = new ArrayList<>();
-    for (Pilot pilot : scenario.pilots()) {
-      Drone drone = pilot.drone();
-      if (drone.isActive()) {
-        flying.add(drone);
-        commands.add(Objects.requireNonNull(pilot.controller().decide(drone, dt),
-            () -> "The controller of drone " + drone.getId() + " returned no command"));
+    events.setTime(clock.now());
+    try {
+      for (Pilot pilot : scenario.pilots()) {
+        pilot.mission().ifPresent(runner -> runner.update(dt));
       }
+      List<Drone> flying = new ArrayList<>();
+      List<ControlCommand> commands = new ArrayList<>();
+      for (Pilot pilot : scenario.pilots()) {
+        Drone drone = pilot.drone();
+        if (drone.isActive()) {
+          flying.add(drone);
+          commands.add(Objects.requireNonNull(pilot.flightController().decide(drone, dt),
+              () -> "The controller of drone " + drone.getId() + " returned no command"));
+        }
+      }
+      for (int i = 0; i < flying.size(); i++) {
+        Drone drone = flying.get(i);
+        drone.setThrottle(commands.get(i).throttle());
+        drone.setThrustDirection(commands.get(i).direction());
+        drone.update(dt);
+      }
+      physics.step(dt);
+      clock.advance();
+    } finally {
+      events.deliver();
     }
-    for (int i = 0; i < flying.size(); i++) {
-      Drone drone = flying.get(i);
-      drone.setThrottle(commands.get(i).throttle());
-      drone.setThrustDirection(commands.get(i).direction());
-      drone.update(dt);
-    }
-    physics.step(dt);
-    clock.advance();
   }
 
   /**
@@ -134,13 +160,24 @@ public final class SimulationEngine {
       }
     } finally {
       // only the steps that ran are paid for, even if one of them threw
-      if (due > MAX_STEPS_PER_ADVANCE && done == steps) {
+      if (due > MAX_STEPS_PER_ADVANCE) {
         owed = 0; // fell too far behind: drop the backlog instead of catching up in a burst
       } else {
         owed = Math.max(0, owed - done * dt);
       }
     }
     return steps;
+  }
+
+  /**
+   * Adds a listener for the simulation's events, such as take-off, landing and low battery. It
+   * stays subscribed across {@link #reset()}. A listener that throws does not stop the simulation.
+   *
+   * @param listener the listener, not {@code null}
+   * @throws NullPointerException if the listener is {@code null}
+   */
+  public void subscribe(SimulationListener listener) {
+    events.subscribe(listener);
   }
 
   /** Pauses the simulation: {@link #advance(double)} runs no steps until it is resumed. */
@@ -233,6 +270,8 @@ public final class SimulationEngine {
     PhysicsEngine newPhysics = new GroundContactEngine(new OwnPhysicsEngine(newScenario.forces()));
     for (Pilot pilot : newScenario.pilots()) {
       newPhysics.addBody(pilot.drone());
+      pilot.drone().setEvents(events);
+      pilot.mission().ifPresent(runner -> runner.setEvents(events));
       pilot.controller().reset();
     }
     clock = newClock;
