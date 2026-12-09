@@ -74,7 +74,7 @@ Requires JDK 25 and Maven 3.9 or newer.
 On Windows use `mvnw.cmd` in place of `./mvnw`. In the window: **Pause**/**Resume**,
 **Step** (one 0.01 s step), **Reset**, **Speed** (0.25x to 8x) and **Select drone**. In the 3D
 view drag to turn, right-drag to move, scroll to zoom, and tick **Follow selected drone** to
-follow it. The demo flies four quadcopters with the team's hover, waypoint and altitude-hold
+follow it. The demo flies four quadcopters with the team's hover and waypoint
 controllers over a small town in seeded gusty wind; the same seed always gives the same flight.
 
 ## Progress so Far

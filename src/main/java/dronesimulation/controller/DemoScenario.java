@@ -1,7 +1,6 @@
 package dronesimulation.controller;
 
 import dronesimulation.model.Vector3D;
-import dronesimulation.model.control.AltitudeHoldController;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.WaypointController;
@@ -61,7 +60,9 @@ public final class DemoScenario {
     List<Pilot> pilots = List.of(
         pilot("q1", new Vector3D(0, 0, 0), new HoverController(new Vector3D(10, 5, 15))),
         pilot("q2", new Vector3D(4, 0, 0), new WaypointController(new Vector3D(40, -28, 20))),
-        pilot("q3", new Vector3D(0, 4, 0), new AltitudeHoldController(10)),
+        // q3 holds a point, not just a height: an altitude hold drifts with the gusts and,
+        // with no obstacle collision in the engine yet (FR13), flew through Tower A
+        pilot("q3", new Vector3D(0, 4, 0), new HoverController(new Vector3D(0, 4, 10))),
         pilot("q4", new Vector3D(4, 4, 0), new WaypointController(new Vector3D(-26, 28, 18))));
     return new Scenario(List.of(new Gravity(), new AtmosphericDrag(new StandardAtmosphere(), wind)),
         pilots, town());
