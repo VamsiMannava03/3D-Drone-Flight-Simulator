@@ -37,7 +37,7 @@ public class StatusLinesTest {
 
   @Test
   public void crashesStandOutFromLandings() {
-    assertEquals("#DC2626", StatusLines.colourOf(FlightEvent.Kind.CRASHED));
+    assertEquals("#F87171", StatusLines.colourOf(FlightEvent.Kind.CRASHED));
     assertNotEquals(StatusLines.colourOf(FlightEvent.Kind.CRASHED),
         StatusLines.colourOf(FlightEvent.Kind.LANDED));
     for (FlightEvent.Kind kind : FlightEvent.Kind.values()) {

@@ -19,15 +19,19 @@ import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
-import javafx.scene.control.Tab;
-import javafx.scene.control.TabPane;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.BorderPane;
@@ -35,6 +39,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import javax.imageio.ImageIO;
@@ -81,16 +87,22 @@ public final class HoverApp extends Application implements SimulationView {
   private World3D world3d;
   private PlanView top;
   private PlanView side;
+  private StackPane viewArea;
+  private Node pane3d;
+  private Node plans;
+  private ToggleButton show3d;
+  private ToggleButton show2d;
   private SidePanel panel;
   private OutcomeCard card;
-  private boolean reported;
-  private TabPane views;
   private Label clock;
-  private Button pause;
+  private Label status;
+  private ToggleGroup speeds;
+  private Button play;
   private ComboBox<String> drones;
   private AnimationTimer loop;
   private Stage stage;
   private WorldSnapshot latest;
+  private boolean reported;
   private boolean shooting;
 
   /** Creates the window; JavaFX calls this when the application starts. */
@@ -115,31 +127,23 @@ public final class HoverApp extends Application implements SimulationView {
     world3d = new World3D(selection, palette);
     top = new PlanView(PlanView.Projection.TOP, selection, palette);
     side = new PlanView(PlanView.Projection.SIDE, selection, palette);
-
-    CheckBox follow = new CheckBox("Follow selected drone");
-    follow.setOnAction(e -> world3d.setFollowing(follow.isSelected()));
-    Button overview = button("Overview", () -> {
-      world3d.overview();
-      follow.setSelected(false);
-    });
-    Label help = new Label("Drag to turn, right-drag to move, scroll to zoom");
-    help.setStyle("-fx-text-fill: #64748B;");
-    HBox bar3d = new HBox(10, follow, overview, help);
-    bar3d.setAlignment(Pos.CENTER_LEFT);
-    bar3d.setPadding(new Insets(4, 8, 4, 8));
-    BorderPane pane3d = new BorderPane(world3d, bar3d, null, null, null);
-    SplitPane plans = new SplitPane(top, side);
-    views = new TabPane(new Tab("3D view", pane3d), new Tab("Top and side views", plans));
-    views.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-
+    pane3d = new StackPane(world3d, overlay3d());
+    StackPane twoD = new StackPane(new SplitPane(top, side));
+    twoD.setPadding(new Insets(52, 0, 0, 0)); // room for the view switcher
+    plans = twoD;
+    viewArea = new StackPane(pane3d);
     panel = new SidePanel(selection);
     card = new OutcomeCard(this::replay);
-    StackPane centre = new StackPane(views, card);
-    BorderPane root = new BorderPane(centre, toolbar(), panel, null, null);
+    StackPane centre = new StackPane(viewArea, viewSwitcher(), card);
+    BorderPane root = new BorderPane(centre, topBar(), panel, null, null);
+
+    Scene scene = new Scene(root, 1440, 860);
+    scene.getStylesheets().add(
+        Objects.requireNonNull(HoverApp.class.getResource("hover.css")).toExternalForm());
     stage.setTitle(TITLE);
-    stage.setScene(new Scene(root, 1280, 800));
-    stage.setMinWidth(800);
-    stage.setMinHeight(560);
+    stage.setScene(scene);
+    stage.setMinWidth(980);
+    stage.setMinHeight(620);
     stage.setOnCloseRequest(e -> {
       loop.stop();
       world3d.stop();
@@ -161,55 +165,159 @@ public final class HoverApp extends Application implements SimulationView {
     loop.start();
   }
 
-  private HBox toolbar() {
-    pause = button("Pause", () -> {
-      boolean paused = hover.togglePause();
-      pause.setText(paused ? "Resume" : "Pause");
+  /** The bar across the top: name, run controls, speed, report and the clock. */
+  private HBox topBar() {
+    SVGPath mark = Icons.of(Icons.MARK);
+    mark.getStyleClass().setAll("brand-mark");
+    Label brand = new Label("Hover", mark);
+    brand.getStyleClass().add("brand");
+    brand.setGraphicTextGap(8);
+    Label sub = new Label("drone flight simulator");
+    sub.getStyleClass().add("brand-sub");
+    VBox name = new VBox(-2, brand, sub);
+
+    play = iconButton(Icons.PAUSE, "Pause or resume (Space)", this::togglePause);
+    Button step = iconButton(Icons.STEP, "One 0.01 s step (S)", () -> show(hover.stepOnce()));
+    Button reset = iconButton(Icons.RESET, "Start the run again (R)", () -> show(hover.reset()));
+    HBox transport = group(play, step, reset);
+
+    Label speedName = new Label("Speed");
+    speedName.getStyleClass().add("muted");
+    speeds = new ToggleGroup();
+    HBox speedGroup = group(speedName);
+    for (double scale : SPEED_STEPS) {
+      ToggleButton choice = new ToggleButton(formatSpeed(scale));
+      choice.setUserData(scale);
+      choice.setToggleGroup(speeds);
+      choice.setSelected(scale == 1);
+      choice.getStyleClass().add("speed-choice");
+      speedGroup.getChildren().add(choice);
+    }
+    speedGroup.getStyleClass().add("segmented-bar");
+    speedName.setStyle("-fx-padding: 0 4 0 4;");
+    Tooltip.install(speedGroup, new Tooltip("Simulation speed (+ and -)"));
+    speeds.selectedToggleProperty().addListener((seen, was, now) -> {
+      if (now == null) {
+        was.setSelected(true); // a speed is always chosen
+        return;
+      }
+      hover.setSpeed((Double) now.getUserData());
     });
-    Button step = button("Step", () -> show(hover.stepOnce()));
-    Button reset = button("Reset", () -> show(hover.reset()));
-    Button report = button("Report", this::showReport);
-    ComboBox<Double> speed = new ComboBox<>();
-    speed.getItems().addAll(SPEED_STEPS);
-    speed.setValue(1.0);
-    speed.setOnAction(e -> hover.setSpeed(speed.getValue()));
+
     drones = new ComboBox<>();
     drones.setPromptText("Select drone");
     drones.setOnAction(e -> selection.set(drones.getValue()));
     selection.onChange(drones::setValue);
+
+    Button report = new Button("Report", Icons.of(Icons.REPORT));
+    report.getStyleClass().add("ghost");
+    report.setTooltip(new Tooltip("Pause and show how the flights went"));
+    report.setOnAction(e -> showReport());
+
     clock = new Label();
-    clock.setStyle("-fx-font-family: monospace;");
+    clock.getStyleClass().add("clock");
+    status = new Label();
+    status.getStyleClass().add("chip");
     Region gap = new Region();
     HBox.setHgrow(gap, Priority.ALWAYS);
-    HBox bar = new HBox(8, pause, step, reset, report, new Label("Speed"), speed, drones, gap, clock);
-    bar.setAlignment(Pos.CENTER_LEFT);
-    bar.setPadding(new Insets(6, 8, 6, 8));
+    HBox bar = new HBox(name, new Separator(Orientation.VERTICAL), transport, speedGroup, drones,
+        gap, report, status, clock);
+    bar.getStyleClass().add("top-bar");
     return bar;
+  }
+
+  /** The 3D / 2D switch over the top left of the views. */
+  private Node viewSwitcher() {
+    ToggleGroup which = new ToggleGroup();
+    show3d = new ToggleButton("3D view");
+    show2d = new ToggleButton("Top and side");
+    show3d.setToggleGroup(which);
+    show2d.setToggleGroup(which);
+    show3d.setSelected(true);
+    which.selectedToggleProperty().addListener((seen, was, now) -> {
+      if (now == null) {
+        was.setSelected(true); // one view is always shown
+        return;
+      }
+      viewArea.getChildren().setAll(now == show3d ? pane3d : plans);
+    });
+    HBox switcher = new HBox(show3d, show2d);
+    switcher.getStyleClass().add("segmented");
+    switcher.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+    StackPane.setAlignment(switcher, Pos.TOP_LEFT);
+    StackPane.setMargin(switcher, new Insets(12));
+    return switcher;
+  }
+
+  /** The camera controls and the mouse hint floating over the 3D view. */
+  private Node overlay3d() {
+    CheckBox follow = new CheckBox("Follow selected");
+    follow.setOnAction(e -> world3d.setFollowing(follow.isSelected()));
+    Button overview = new Button("Overview", Icons.of(Icons.HOME));
+    overview.setOnAction(e -> {
+      world3d.overview();
+      follow.setSelected(false);
+    });
+    HBox camera = new HBox(follow, overview);
+    camera.getStyleClass().add("glass");
+    camera.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+    StackPane.setAlignment(camera, Pos.TOP_RIGHT);
+    StackPane.setMargin(camera, new Insets(12));
+    Label hint = new Label("Drag to turn  \u00B7  right-drag to move  \u00B7  scroll to zoom");
+    hint.getStyleClass().addAll("glass", "hint");
+    hint.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+    StackPane.setAlignment(hint, Pos.BOTTOM_LEFT);
+    StackPane.setMargin(hint, new Insets(12));
+    StackPane layer = new StackPane(camera, hint);
+    layer.setPickOnBounds(false);
+    return layer;
+  }
+
+  private static HBox group(Node... nodes) {
+    HBox box = new HBox(nodes);
+    box.getStyleClass().add("bar-group");
+    return box;
+  }
+
+  private static Button iconButton(String icon, String tip, Runnable action) {
+    Button button = new Button(null, Icons.of(icon));
+    button.getStyleClass().add("icon-button");
+    button.setTooltip(new Tooltip(tip));
+    button.setOnAction(e -> action.run());
+    return button;
+  }
+
+  private static String formatSpeed(double scale) {
+    if (scale == 0.25) {
+      return "\u00BC\u00D7";
+    }
+    if (scale == 0.5) {
+      return "\u00BD\u00D7";
+    }
+    return String.format(Locale.ROOT, "%.0f\u00D7", scale);
+  }
+
+
+  private void togglePause() {
+    hover.togglePause();
+    show(hover.snapshot());
   }
 
   /** Pauses the simulation and shows the outcome card with the report so far. */
   private void showReport() {
     if (!hover.snapshot().paused()) {
       hover.togglePause();
-      pause.setText("Resume");
     }
     card.show(hover.report());
+    show(hover.snapshot());
   }
 
   /** Starts the run again from the beginning and lets it play. */
   private void replay() {
-    WorldSnapshot start = hover.reset();
-    if (start.paused()) {
+    if (hover.reset().paused()) {
       hover.togglePause();
-      pause.setText("Pause");
     }
     show(hover.snapshot());
-  }
-
-  private static Button button(String text, Runnable action) {
-    Button button = new Button(text);
-    button.setOnAction(e -> action.run());
-    return button;
   }
 
   @Override
@@ -219,7 +327,7 @@ public final class HoverApp extends Application implements SimulationView {
 
   private void show(WorldSnapshot snapshot) {
     if (latest != null && snapshot.time() < latest.time()) {
-      palette.clear(); // the simulation was reset
+      palette.clear(); // the simulation went back: reset or a jump
       reported = false;
       card.hide();
     }
@@ -228,8 +336,11 @@ public final class HoverApp extends Application implements SimulationView {
     if (!drones.getItems().equals(ids)) {
       drones.getItems().setAll(ids);
     }
-    clock.setText(String.format(Locale.ROOT, "t = %6.2f s   speed %.2fx%s", snapshot.time(),
-        snapshot.timeScale(), snapshot.paused() ? "   (paused)" : ""));
+    clock.setText(String.format(Locale.ROOT, "%7.2f s", snapshot.time()));
+    play.setGraphic(Icons.of(snapshot.paused() ? Icons.PLAY : Icons.PAUSE));
+    status.setText(snapshot.paused() ? "PAUSED" : "LIVE");
+    status.getStyleClass().removeAll("live", "paused");
+    status.getStyleClass().add(snapshot.paused() ? "paused" : "live");
     world3d.update(snapshot);
     top.update(snapshot);
     side.update(snapshot);
@@ -251,7 +362,7 @@ public final class HoverApp extends Application implements SimulationView {
     Path dir = base.toAbsolutePath().getParent();
     after(0.8, () -> {
       save(dir.resolve(name + "-3d.png"));
-      views.getSelectionModel().select(1);
+      show2d.setSelected(true);
       after(0.8, () -> {
         save(dir.resolve(name + "-2d.png"));
         stage.getOnCloseRequest().handle(null);

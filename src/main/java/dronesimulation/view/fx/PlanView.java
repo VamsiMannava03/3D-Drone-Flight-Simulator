@@ -64,15 +64,15 @@ public final class PlanView extends Pane {
   private static final double RIGHT = 16;
   private static final double TOP = 34;
   private static final double BOTTOM = 40;
-  private static final Color BACKGROUND = Color.web("#F8FAFC");
-  private static final Color GRID = Color.web("#E2E8F0");
-  private static final Color AXIS_TEXT = Color.web("#64748B");
-  private static final Color GROUND = Color.web("#D9CBB0");
-  private static final Color GROUND_LINE = Color.web("#8B6F47");
-  private static final Color BUILDING = Color.web("#94A3B8");
-  private static final Color HOUSE_WALL = Color.web("#E4D6B8");
-  private static final Color HOUSE_ROOF = Color.web("#9C5A44");
-  private static final Color SHADOW = Color.rgb(0, 0, 0, 0.16);
+  private static final Color BACKGROUND = Color.web("#0F192C");
+  private static final Color GRID = Color.web("#1C2942");
+  private static final Color AXIS_TEXT = Color.web("#8B9BB4");
+  private static final Color GROUND = Color.web("#2B2A25");
+  private static final Color GROUND_LINE = Color.web("#A78B5C");
+  private static final Color BUILDING = Color.web("#4B5B78");
+  private static final Color HOUSE_WALL = Color.web("#6B6252");
+  private static final Color HOUSE_ROOF = Color.web("#8A4E3B");
+  private static final Color SHADOW = Color.rgb(0, 0, 0, 0.35);
 
   private final Projection projection;
   private final DroneSelection selection;
@@ -165,11 +165,11 @@ public final class PlanView extends Pane {
     GraphicsContext g = canvas.getGraphicsContext2D();
     double w = canvas.getWidth();
     double h = canvas.getHeight();
-    g.setFill(Color.WHITE);
+    g.setFill(Color.web("#0B1220"));
     g.fillRect(0, 0, w, h);
     double plotW = w - LEFT - RIGHT;
     double plotH = h - TOP - BOTTOM;
-    g.setFill(Color.web("#334155"));
+    g.setFill(Color.web("#E2E8F0"));
     g.setFont(Font.font("System", FontWeight.BOLD, 14));
     g.fillText(projection.title, LEFT, 22);
     if (seen == null || latest == null || plotW <= 0 || plotH <= 0) {
@@ -228,7 +228,7 @@ public final class PlanView extends Pane {
     for (double v = Math.ceil(minV / step) * step; v <= maxV; v += step) {
       g.fillText(format(v), 8, m.toY(v) + 4);
     }
-    g.setStroke(GRID.darker());
+    g.setStroke(GRID.brighter());
     g.setLineWidth(1);
     g.strokeRect(LEFT + 0.5, TOP + 0.5, plotW, plotH);
     g.setFont(Font.font(12));
@@ -249,7 +249,7 @@ public final class PlanView extends Pane {
       double[] r = rect(m, projection.h(min), projection.v(min), projection.h(max),
           projection.v(max));
       g.setFill(BUILDING);
-      g.setStroke(BUILDING.darker());
+      g.setStroke(BUILDING.brighter());
       if (o instanceof SphereObstacle) {
         g.fillOval(r[0], r[1], r[2], r[3]);
         g.strokeOval(r[0], r[1], r[2], r[3]);
@@ -339,7 +339,7 @@ public final class PlanView extends Pane {
         g.setStroke(c);
         g.strokeOval(x - 12, y - 12, 24, 24);
       }
-      g.setFill(c.darker());
+      g.setFill(c.brighter());
       g.fillText(body.id(), x + 10, y - 8);
     }
   }

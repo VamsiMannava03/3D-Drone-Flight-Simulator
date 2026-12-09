@@ -43,16 +43,16 @@ public final class StatusLines {
    * Returns the colour the event log writes an event in.
    *
    * @param kind the kind of event
-   * @return a CSS colour, such as {@code "#DC2626"} for a crash
+   * @return a CSS colour, such as {@code "#F87171"} for a crash
    */
   public static String colourOf(FlightEvent.Kind kind) {
     return switch (kind) {
-      case CRASHED -> "#DC2626";
-      case COLLISION -> "#EA580C";
-      case LANDED -> "#16A34A";
-      case TARGET_REACHED -> "#2563EB";
-      case ORDERED -> "#7C3AED";
-      case TAKE_OFF, LANDING -> "#475569";
+      case CRASHED -> "#F87171";
+      case COLLISION -> "#FB923C";
+      case LANDED -> "#4ADE80";
+      case TARGET_REACHED -> "#60A5FA";
+      case ORDERED -> "#C4B5FD";
+      case TAKE_OFF, LANDING -> "#94A3B8";
     };
   }
 }

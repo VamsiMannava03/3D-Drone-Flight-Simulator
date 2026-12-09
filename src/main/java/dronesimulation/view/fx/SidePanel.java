@@ -6,7 +6,6 @@ import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.view.panel.DroneSelection;
 import dronesimulation.view.panel.StatusLines;
 import java.util.List;
-import javafx.geometry.Insets;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -20,8 +19,6 @@ import javafx.scene.layout.VBox;
  */
 final class SidePanel extends VBox {
 
-  private static final String HEADING = "-fx-font-weight: bold; -fx-font-size: 13px;";
-
   private final DroneSelection selection;
   private final GridPane status = new GridPane();
   private final ListView<FlightEvent> log = new ListView<>();
@@ -33,11 +30,10 @@ final class SidePanel extends VBox {
    * @param selection the drone selection it shows and sets
    */
   SidePanel(DroneSelection selection) {
-    super(6);
     this.selection = selection;
-    setPadding(new Insets(8));
-    setPrefWidth(320);
-    setMinWidth(260);
+    getStyleClass().add("side-panel");
+    setPrefWidth(340);
+    setMinWidth(280);
     status.setHgap(12);
     status.setVgap(2);
     log.setPlaceholder(new Label("Nothing has happened yet"));
@@ -48,7 +44,8 @@ final class SidePanel extends VBox {
       }
     });
     VBox.setVgrow(log, Priority.ALWAYS);
-    getChildren().addAll(heading("Selected drone"), status, heading("Event log"), log);
+    status.getStyleClass().add("card");
+    getChildren().addAll(heading("SELECTED DRONE"), status, heading("EVENT LOG"), log);
     selection.onChange(id -> showStatus());
   }
 
@@ -78,9 +75,9 @@ final class SidePanel extends VBox {
       status.getChildren().clear();
       for (int i = 0; i < rows.size(); i++) {
         Label name = new Label();
-        name.setStyle("-fx-text-fill: #64748B;");
+        name.getStyleClass().add("muted");
         Label value = new Label();
-        value.setStyle("-fx-font-family: monospace;");
+        value.getStyleClass().add("mono");
         status.addRow(i, name, value);
       }
     }
@@ -92,8 +89,7 @@ final class SidePanel extends VBox {
 
   private static Label heading(String text) {
     Label label = new Label(text);
-    label.setStyle(HEADING);
-    label.setPadding(new Insets(6, 0, 0, 0));
+    label.getStyleClass().add("section-title");
     return label;
   }
 
@@ -108,7 +104,7 @@ final class SidePanel extends VBox {
         return;
       }
       setText(event.message());
-      setStyle("-fx-font-family: monospace; -fx-text-fill: "
+      setStyle("-fx-font-family: 'Cascadia Mono', 'Consolas', monospace; -fx-text-fill: "
           + StatusLines.colourOf(event.kind()) + ";");
     }
   }
