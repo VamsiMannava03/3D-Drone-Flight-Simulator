@@ -94,7 +94,9 @@ it flies through the tower at its height. The console mode prints the events as 
 - **Timeline** along the bottom: a mark for every event; click or drag to jump to any moment.
   Jumping back replays the run with the orders you gave, so it is the same flight.
 - **Toasts** pop up for crashes, landings and targets reached. Hitting a building or another
-  drone is a crash, and the wreck falls to the ground.
+  drone is a crash (found by the `CollisionDetector`), and the wreck falls to the ground,
+  carried by the wind. The log and toasts show the simulation's own events, as the drones,
+  missions and collision detector publish them.
 - **Outcome card:** when every drone has come down, or after 60 s (`--report-at=S`), the run
   pauses and shows targets reached, crashes, distance flown and flight time, and each drone's
   outcome, with **Replay**.
