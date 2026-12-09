@@ -273,4 +273,46 @@ public class SimulationEngineTest {
     assertThrows(IllegalArgumentException.class, () -> engine.setTimeScale(11));
     assertThrows(IllegalArgumentException.class, () -> engine.setTimeScale(Double.NaN));
   }
+
+  @Test
+  public void aThrowingControllerChangesNoDroneAndTheStepIsNotCounted() {
+    Quadcopter first = flying("first", new Vector3D(0, 0, 10));
+    int[] calls = {0};
+    FlightController failsFifthTime = (drone, dt) -> {
+      if (++calls[0] == 5) {
+        throw new IllegalStateException("controller failure");
+      }
+      return NullFlightController.INSTANCE.decide(drone, dt);
+    };
+    HoverController hover = new HoverController(new Vector3D(0, 0, 10));
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(first, hover),
+            new Pilot(flying("second", new Vector3D(5, 0, 10)), failsFifthTime))));
+
+    Quadcopter alone = flying("first", new Vector3D(0, 0, 10));
+    SimulationEngine reference = new SimulationEngine(clock -> new Scenario(
+        List.of(new Gravity()), List.of(new Pilot(alone, new HoverController(
+            new Vector3D(0, 0, 10))))));
+    for (int i = 0; i < 4; i++) {
+      reference.step();
+    }
+
+    assertThrows(IllegalStateException.class, () -> engine.advance(0.1));
+
+    assertEquals(4, engine.snapshot().steps(), "four steps ran before the failure");
+    assertEquals(alone.getThrottle(), first.getThrottle(), "not commanded for the 5th step");
+    assertEquals(alone.getPosition(), first.getPosition());
+    assertEquals(6, engine.advance(0), "the 6 steps still owed run, not 10");
+    assertEquals(10, engine.snapshot().steps(), "0.1 s gave exactly 10 steps in all");
+  }
+
+  @Test
+  public void aControllerThatReturnsNoCommandIsNamed() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(flying("q7", new Vector3D(0, 0, 10)), (drone, dt) -> null))));
+
+    NullPointerException e = assertThrows(NullPointerException.class, engine::step);
+    assertTrue(e.getMessage().contains("q7"), e.getMessage());
+    assertEquals(0, engine.snapshot().steps());
+  }
 }

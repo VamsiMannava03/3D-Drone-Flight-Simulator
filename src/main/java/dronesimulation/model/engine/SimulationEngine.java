@@ -8,6 +8,7 @@ import dronesimulation.model.physics.PhysicsConstants;
 import dronesimulation.model.physics.PhysicsEngine;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StepClock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -65,16 +66,30 @@ public final class SimulationEngine {
     build();
   }
 
-  /** Runs one fixed step, even when paused (for stepping through a paused simulation). */
+  /**
+   * Runs one fixed step, even when paused (for stepping through a paused simulation).
+   *
+   * <p>Every active drone's controller is asked for its command first, and only then are the
+   * commands applied, so a controller that throws leaves every drone as it was and the step does
+   * not happen.
+   *
+   * @throws NullPointerException if a controller returns no command
+   */
   public void step() {
+    List<Drone> flying = new ArrayList<>();
+    List<ControlCommand> commands = new ArrayList<>();
     for (Pilot pilot : scenario.pilots()) {
       Drone drone = pilot.drone();
-      if (!drone.isActive()) {
-        continue;
+      if (drone.isActive()) {
+        flying.add(drone);
+        commands.add(Objects.requireNonNull(pilot.controller().decide(drone, dt),
+            () -> "The controller of drone " + drone.getId() + " returned no command"));
       }
-      ControlCommand command = pilot.controller().decide(drone, dt);
-      drone.setThrottle(command.throttle());
-      drone.setThrustDirection(command.direction());
+    }
+    for (int i = 0; i < flying.size(); i++) {
+      Drone drone = flying.get(i);
+      drone.setThrottle(commands.get(i).throttle());
+      drone.setThrustDirection(commands.get(i).direction());
       drone.update(dt);
     }
     physics.step(dt);
@@ -83,7 +98,9 @@ public final class SimulationEngine {
 
   /**
    * Moves the simulation on by some real time, scaled by the speed. Runs as many whole steps as
-   * that time covers and keeps the rest for the next call. Does nothing while paused.
+   * that time covers and keeps the part of a step left over for the next call. At most
+   * {@link #MAX_STEPS_PER_ADVANCE} steps run; past that the whole backlog is dropped, so a long
+   * stall does not make the simulation race to catch up. Does nothing while paused.
    *
    * @param realSeconds the real time that passed, in seconds, not negative and finite
    * @return how many steps were run
@@ -101,13 +118,18 @@ public final class SimulationEngine {
     // the small allowance keeps rounding from losing a step, so 0.1 s is always 10 steps
     long due = (long) Math.floor(owed / dt + ROUNDING_ALLOWANCE);
     int steps = (int) Math.min(due, MAX_STEPS_PER_ADVANCE);
-    for (int i = 0; i < steps; i++) {
-      step();
-    }
-    if (due > MAX_STEPS_PER_ADVANCE) {
-      owed = 0; // fell too far behind: drop the backlog instead of catching up in a burst
-    } else {
-      owed = Math.max(0, owed - steps * dt);
+    int done = 0;
+    try {
+      for (; done < steps; done++) {
+        step();
+      }
+    } finally {
+      // only the steps that ran are paid for, even if one of them threw
+      if (due > MAX_STEPS_PER_ADVANCE && done == steps) {
+        owed = 0; // fell too far behind: drop the backlog instead of catching up in a burst
+      } else {
+        owed = Math.max(0, owed - done * dt);
+      }
     }
     return steps;
   }
