@@ -17,6 +17,8 @@ public record FlightEvent(double time, String droneId, Kind kind, String detail)
   public enum Kind {
     /** The drone started to take off. */
     TAKE_OFF("took off"),
+    /** The user sent the drone somewhere. */
+    ORDERED("was sent"),
     /** The drone came within reach of its controller's target. */
     TARGET_REACHED("reached its target"),
     /** The drone started to land. */

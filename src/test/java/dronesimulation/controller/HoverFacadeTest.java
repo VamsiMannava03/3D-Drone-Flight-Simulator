@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import org.junit.jupiter.api.Test;
@@ -64,5 +65,29 @@ public class HoverFacadeTest {
     assertEquals(1, hover.report().time(), 1e-9);
     assertEquals(4, hover.report().drones().size());
     assertFalse(hover.report().finished());
+  }
+
+  @Test
+  public void flyToAndSeekReachTheEngine() {
+    hover.advance(1);
+    assertTrue(hover.flyTo("q1", new Vector3D(0, 0, 20)));
+
+    WorldSnapshot back = hover.seek(0.5);
+
+    assertEquals(50, back.steps());
+    assertEquals(new Vector3D(0, 0, 20), hover.seek(2).drones().get(0).target());
+  }
+
+  @Test
+  public void loadStartsANewRunWithTheSameSpeedAndPause() {
+    hover.setSpeed(2);
+    hover.togglePause();
+    hover.stepOnce();
+
+    WorldSnapshot fresh = hover.load(DemoScenario.factory(7, 0));
+
+    assertEquals(0, fresh.steps());
+    assertEquals(2, fresh.timeScale());
+    assertTrue(fresh.paused());
   }
 }

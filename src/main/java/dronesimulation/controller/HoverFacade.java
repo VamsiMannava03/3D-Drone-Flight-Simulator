@@ -1,9 +1,13 @@
 package dronesimulation.controller;
 
+import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.FlightReport;
+import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.physics.SimulationClock;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * The one entry point the views use to run the simulation (Facade pattern).
@@ -13,7 +17,7 @@ import java.util.Objects;
  */
 public final class HoverFacade {
 
-  private final SimulationEngine engine;
+  private SimulationEngine engine;
 
   /**
    * Wraps an engine.
@@ -98,5 +102,46 @@ public final class HoverFacade {
    */
   public FlightReport report() {
     return engine.report();
+  }
+
+  /**
+   * Sends a flying drone to a point, as the user asked.
+   *
+   * @param droneId the drone
+   * @param point where to fly
+   * @return {@code true} if the drone took the order, {@code false} if it is not flying
+   * @throws IllegalArgumentException if no drone has that id or the point is too low
+   */
+  public boolean flyTo(String droneId, Vector3D point) {
+    return engine.flyTo(droneId, point);
+  }
+
+  /**
+   * Goes to a moment of the run, replaying it exactly.
+   *
+   * @param time the simulated time to go to, in seconds
+   * @return the snapshot at that moment
+   * @throws IllegalArgumentException if the time is negative or not finite
+   */
+  public WorldSnapshot seek(double time) {
+    engine.seek(time);
+    return engine.snapshot();
+  }
+
+  /**
+   * Starts a new run of another scenario, keeping the pause and the speed.
+   *
+   * @param scenarioFactory builds the new scenario
+   * @return the first snapshot of the new run
+   * @throws NullPointerException if the factory is {@code null} or returns {@code null}
+   */
+  public WorldSnapshot load(Function<SimulationClock, Scenario> scenarioFactory) {
+    SimulationEngine next = new SimulationEngine(scenarioFactory);
+    next.setTimeScale(engine.getTimeScale());
+    if (engine.isPaused()) {
+      next.pause();
+    }
+    engine = next;
+    return engine.snapshot();
   }
 }

@@ -15,6 +15,7 @@ import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StepClock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -43,6 +44,9 @@ public final class SimulationEngine {
   /** The most steps one call to {@link #advance(double)} runs, so a long pause cannot freeze it. */
   public static final int MAX_STEPS_PER_ADVANCE = 1000;
 
+  /** The lowest point a drone can be sent to, in metres, so it is not flown into the ground. */
+  public static final double MIN_ORDER_ALTITUDE = 2;
+
   private static final double ROUNDING_ALLOWANCE = 1e-9;
 
   private final Function<SimulationClock, Scenario> scenarioFactory;
@@ -52,6 +56,8 @@ public final class SimulationEngine {
   private PhysicsEngine physics;
   private List<Vector3D> homes;
   private FlightRecorder recorder;
+  private List<Pilot> pilots;
+  private final List<FlyTo> orders = new ArrayList<>();
   private boolean paused;
   private double timeScale = 1;
   private double owed;
@@ -70,14 +76,95 @@ public final class SimulationEngine {
     build();
   }
 
-  /** Throws the world away and builds the scenario again from the start. Pause and speed stay. */
+  /**
+   * Throws the world away and builds the scenario again from the start, without the orders given
+   * with {@link #flyTo(String, Vector3D)}. Pause and speed stay.
+   */
   public void reset() {
+    orders.clear();
     build();
+  }
+
+  /**
+   * Sends a flying drone to a point: from now on a {@link WaypointController} flies it there and
+   * holds it. The order is kept with the step it was given at, so {@link #seek(double)} gives it
+   * again at the same moment and the run stays the same.
+   *
+   * @param droneId the drone
+   * @param point where to fly, at least {@link #MIN_ORDER_ALTITUDE} metres up
+   * @return {@code true} if the drone took the order, {@code false} if it is not flying
+   * @throws NullPointerException if the id or the point is {@code null}
+   * @throws IllegalArgumentException if no drone has that id or the point is too low
+   */
+  public boolean flyTo(String droneId, Vector3D point) {
+    Objects.requireNonNull(droneId, "droneId must not be null");
+    Objects.requireNonNull(point, "point must not be null");
+    if (point.z() < MIN_ORDER_ALTITUDE) {
+      throw new IllegalArgumentException("A drone can only be sent at least "
+          + MIN_ORDER_ALTITUDE + " m up, not " + point.z() + " m");
+    }
+    int index = indexOf(droneId);
+    if (!pilots.get(index).drone().isActive()) {
+      return false;
+    }
+    long now = clock.getStepCount();
+    orders.removeIf(later -> later.step() > now); // after a seek back, a new order starts anew
+    FlyTo order = new FlyTo(now, index, point);
+    orders.add(order);
+    give(order);
+    return true;
+  }
+
+  /**
+   * Goes to a moment of the run: builds the scenario again and runs it up to that time, giving
+   * the orders again at the steps they were first given at, so it is the same run. Orders given
+   * after that time are kept and given again if the run gets there, unless a new order is given
+   * first. Pause and speed stay.
+   *
+   * @param time the simulated time to go to, in seconds, not negative and finite; it is rounded
+   *     to a whole step
+   * @throws IllegalArgumentException if the time is negative or not finite
+   */
+  public void seek(double time) {
+    if (!Double.isFinite(time) || time < 0) {
+      throw new IllegalArgumentException("time must be finite and not negative but was " + time);
+    }
+    long target = Math.round(time / dt);
+    build();
+    giveOrdersFor(0);
+    while (clock.getStepCount() < target) {
+      step();
+    }
+  }
+
+  private void give(FlyTo order) {
+    Pilot pilot = pilots.get(order.pilot());
+    pilots.set(order.pilot(), new Pilot(pilot.drone(), new WaypointController(order.point())));
+    recorder.add(new FlightEvent(clock.now(), pilot.drone().getId(), FlightEvent.Kind.ORDERED,
+        String.format(Locale.ROOT, "to (%.0f, %.0f, %.0f)", order.point().x(),
+            order.point().y(), order.point().z())));
+  }
+
+  private void giveOrdersFor(long stepCount) {
+    for (FlyTo order : orders) {
+      if (order.step() == stepCount) {
+        give(order);
+      }
+    }
+  }
+
+  private int indexOf(String droneId) {
+    for (int i = 0; i < pilots.size(); i++) {
+      if (pilots.get(i).drone().getId().equals(droneId)) {
+        return i;
+      }
+    }
+    throw new IllegalArgumentException("No drone has the id " + droneId);
   }
 
   /** Runs one fixed step, even when paused (for stepping through a paused simulation). */
   public void step() {
-    for (Pilot pilot : scenario.pilots()) {
+    for (Pilot pilot : pilots) {
       Drone drone = pilot.drone();
       if (!drone.isActive()) {
         continue;
@@ -91,7 +178,10 @@ public final class SimulationEngine {
     fallWrecks();
     clock.advance();
     findCollisions();
-    recorder.afterStep(clock.now(), scenario.pilots());
+    recorder.afterStep(clock.now(), pilots);
+    if (!orders.isEmpty() && orders.get(orders.size() - 1).step() >= clock.getStepCount()) {
+      giveOrdersFor(clock.getStepCount()); // replaying a run after seek()
+    }
   }
 
   /**
@@ -183,7 +273,7 @@ public final class SimulationEngine {
    * @return an unmodifiable list
    */
   public List<Drone> getDrones() {
-    return scenario.pilots().stream().map(Pilot::drone).toList();
+    return pilots.stream().map(Pilot::drone).toList();
   }
 
   /**
@@ -192,7 +282,6 @@ public final class SimulationEngine {
    * @return the snapshot
    */
   public WorldSnapshot snapshot() {
-    List<Pilot> pilots = scenario.pilots();
     List<DroneSnapshot> drones = new ArrayList<>(pilots.size());
     for (int i = 0; i < pilots.size(); i++) {
       Pilot pilot = pilots.get(i);
@@ -218,7 +307,7 @@ public final class SimulationEngine {
    * @return the report
    */
   public FlightReport report() {
-    return recorder.report(clock.now(), scenario.pilots());
+    return recorder.report(clock.now(), pilots);
   }
 
   /** The point a controller flies to, for drawing, or {@code null} if it has none. */
@@ -307,6 +396,10 @@ public final class SimulationEngine {
     return false;
   }
 
+  /** An order from {@link #flyTo(String, Vector3D)}: the step it was given at, whom, where. */
+  private record FlyTo(long step, int pilot, Vector3D point) {
+  }
+
   private void build() {
     StepClock newClock = new StepClock(dt);
     Scenario newScenario = Objects.requireNonNull(scenarioFactory.apply(newClock),
@@ -323,7 +416,8 @@ public final class SimulationEngine {
     scenario = newScenario;
     physics = newPhysics;
     homes = List.copyOf(newHomes);
-    recorder = new FlightRecorder(newScenario.pilots());
+    pilots = new ArrayList<>(newScenario.pilots());
+    recorder = new FlightRecorder(pilots);
     owed = 0;
   }
 }

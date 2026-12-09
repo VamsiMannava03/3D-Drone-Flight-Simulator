@@ -51,6 +51,7 @@ public final class StatusLines {
       case COLLISION -> "#EA580C";
       case LANDED -> "#16A34A";
       case TARGET_REACHED -> "#2563EB";
+      case ORDERED -> "#7C3AED";
       case TAKE_OFF, LANDING -> "#475569";
     };
   }
