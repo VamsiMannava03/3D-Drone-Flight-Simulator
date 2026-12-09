@@ -14,9 +14,10 @@ import java.util.Optional;
  * Shared behavior of every drone type (Template Method pattern).
  *
  * <p>Holds the throttle, thrust direction and lifecycle state, and applies the landing rule.
- * {@link #ownForces()} is the template: it adds the thrust and the type's {@link #extraForces()},
- * such as a fixed wing's lift. A new drone starts idle and at rest, with the throttle off and
- * pointing up.
+ * {@link #ownForces()} is the template: it adds the thrust and the type's {@link #extraForces()}.
+ * A fixed wing's lift is not one of them: it needs the air, so the engine's
+ * {@link dronesimulation.model.physics.LiftForce} adds it from {@link #getWing()}. A new drone
+ * starts idle and at rest, with the throttle off and pointing up.
  *
  * <p>It reports take-off, landing, crash, low battery, an empty battery and payload drops to its
  * {@link EventPublisher}, once each time they happen.
@@ -76,7 +77,8 @@ public abstract class AbstractDrone implements Drone {
   }
 
   /**
-   * Returns the forces this type adds on top of thrust. Override it to add, for example, lift.
+   * Returns the forces this type adds on top of thrust. Lift is not one of them: it comes from
+   * {@link dronesimulation.model.physics.LiftForce} and {@link #getWing()}.
    *
    * @return the extra force in newtons; {@link Vector3D#ZERO} here
    */

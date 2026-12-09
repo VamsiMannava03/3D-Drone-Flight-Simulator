@@ -8,10 +8,11 @@ import java.util.Optional;
  * The autopilot of a drone: decides each step how hard and in which direction the drone should
  * push (Strategy pattern).
  *
- * <p>Hover, altitude hold, waypoint and return-to-home are separate implementations, so a drone's
- * behaviour can be swapped mid-flight without changing the drone. A controller only reads the
- * drone and returns a {@link ControlCommand}; it never changes the drone itself. Applying the
- * command and moving the drone is the job of the simulation loop and the physics engine.
+ * <p>Hover, altitude hold, waypoint, return-to-home and fixed-wing flight are separate
+ * implementations, so a drone's behaviour can be swapped mid-flight without changing the drone. A
+ * controller only reads the drone and returns a {@link ControlCommand}; it never changes the drone
+ * itself. Applying the command and moving the drone is the job of the simulation loop and the
+ * physics engine.
  *
  * <p>Implementations must be deterministic: the same drone state and history give the same
  * command, with no randomness and no dependence on wall-clock time.
