@@ -11,6 +11,7 @@ import dronesimulation.model.control.ClosedLoop.Sample;
 import dronesimulation.model.physics.NoWind;
 import dronesimulation.model.physics.PhysicsConstants;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -92,6 +93,7 @@ public class WaypointControllerTest {
     WaypointController waypoint = new WaypointController(POINT);
 
     assertEquals(POINT, waypoint.getTarget());
+    assertEquals(Optional.of(POINT), waypoint.target());
     assertSame(ControlGains.DEFAULT, waypoint.getGains());
     assertEquals(0.5, WaypointController.DEFAULT_ARRIVAL_DISTANCE, 0);
     assertEquals(0.5, WaypointController.DEFAULT_ARRIVAL_SPEED, 0);

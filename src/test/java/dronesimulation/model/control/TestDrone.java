@@ -117,7 +117,7 @@ final class TestDrone implements Drone {
     changes++;
   }
 
-  // No @Override: open PR #25 adds this method to Drone, and this class must compile either way
+  @Override
   public void climbComplete() {
     changes++;
   }

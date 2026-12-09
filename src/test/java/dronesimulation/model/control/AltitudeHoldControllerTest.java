@@ -11,6 +11,7 @@ import dronesimulation.model.control.ClosedLoop.Sample;
 import dronesimulation.model.physics.ConstantWind;
 import dronesimulation.model.physics.PhysicsConstants;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -87,6 +88,7 @@ public class AltitudeHoldControllerTest {
 
     assertFalse(hold.hasArrived(new TestDrone(new Vector3D(0, 0, 25.5))));
     assertEquals(25.5, hold.getAltitude(), 0);
+    assertEquals(Optional.empty(), hold.target(), "a height, not a point");
     assertSame(gains, hold.getGains());
     assertSame(ControlGains.DEFAULT, new AltitudeHoldController(1).getGains());
   }
