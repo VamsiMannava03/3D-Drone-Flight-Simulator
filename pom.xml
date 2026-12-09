@@ -57,8 +57,10 @@
         <version>0.8.14</version>
         <configuration>
           <excludes>
-            <exclude>dronesimulation/view/**</exclude>
-            <exclude>dronesimulation/Main*</exclude>
+            <!-- only the classes that need a running JavaFX toolkit -->
+            <exclude>dronesimulation/view/fx/**</exclude>
+            <exclude>dronesimulation/view/scene/World3D*</exclude>
+            <exclude>dronesimulation/view/scene/FxMeshes*</exclude>
           </excludes>
         </configuration>
         <executions>
