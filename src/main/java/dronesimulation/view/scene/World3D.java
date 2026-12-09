@@ -312,11 +312,11 @@ public final class World3D extends StackPane {
       Lines.ring(own, d.home().x(), d.home().y(), 0.08, PAD_RADIUS, 32, width);
       Lines.polyline(own, node.motion.trail(), width);
       double[] centre = DroneMotion.visualCentre(d);
-      if (d.target() != null && DroneMotion.isActive(d)) {
+      if (d.target() != null && d.active()) {
         targetMarker(own, d.target(), width);
       }
       Vector3D thrust = d.thrust();
-      if (thrust.magnitude() > 0.1 && !DroneMotion.isCrashed(d)) {
+      if (thrust.magnitude() > 0.1 && !d.crashed()) {
         Vector3D tip = new Vector3D(centre[0], centre[1], centre[2])
             .add(thrust.scale(THRUST_ARROW_SCALE));
         Lines.segment(byColour.computeIfAbsent(THRUST, c -> new MeshBuilder()), centre,
@@ -476,7 +476,7 @@ public final class World3D extends StackPane {
               at[2] + DroneModels.ROTOR_HEIGHT + 0.004), Mat4.rotationZ(spin + m)));
         }
       }
-      boolean crashed = DroneMotion.isCrashed(d);
+      boolean crashed = d.crashed();
       if (crashed != shownCrashed) {
         shownCrashed = crashed;
         bodyMaterial.setDiffuseColor(crashed ? crashedColour : colour);

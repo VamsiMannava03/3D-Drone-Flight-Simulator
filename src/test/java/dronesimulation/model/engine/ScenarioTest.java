@@ -1,6 +1,7 @@
 package dronesimulation.model.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,9 +68,24 @@ public class ScenarioTest {
     DroneSnapshot snapshot = DroneSnapshot.of(drone, Vector3D.ZERO, new Vector3D(5, 5, 5));
     drone.setPosition(Vector3D.ZERO);
 
-    assertEquals(new DroneSnapshot("q1", "Quadcopter", "IDLE", new Vector3D(1, 2, 3),
+    assertEquals(new DroneSnapshot("q1", "Quadcopter", "IDLE", false, false, new Vector3D(1, 2, 3),
         new Vector3D(0, 1, 0), new Vector3D(0, 0, 12), 0.4, 1.0, 0.3, 1.5, Vector3D.ZERO,
         new Vector3D(5, 5, 5)), snapshot);
+  }
+
+  @Test
+  public void aDroneSnapshotSaysWhetherTheDroneFliesOrHasCrashed() {
+    Quadcopter drone = drone("q1");
+    assertFalse(DroneSnapshot.of(drone, Vector3D.ZERO, null).active());
+    drone.takeOff();
+    drone.climbComplete();
+    DroneSnapshot flying = DroneSnapshot.of(drone, Vector3D.ZERO, null);
+    assertTrue(flying.active());
+    assertFalse(flying.crashed());
+    drone.crash();
+    DroneSnapshot crashed = DroneSnapshot.of(drone, Vector3D.ZERO, null);
+    assertFalse(crashed.active());
+    assertTrue(crashed.crashed());
   }
 
   @Test

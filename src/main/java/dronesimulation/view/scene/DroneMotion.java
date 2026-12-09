@@ -57,7 +57,7 @@ public final class DroneMotion {
     }
     double k = 1 - Math.exp(-dt * 8);
     boolean plane = isPlane(d);
-    boolean crashed = isCrashed(d);
+    boolean crashed = d.crashed();
     Vector3D thrust = d.thrust();
     double[] wantUp = {0, 0, 1};
     if (crashed) {
@@ -148,26 +148,6 @@ public final class DroneMotion {
    */
   public static boolean isHex(DroneSnapshot d) {
     return d.type().equals("Hexacopter");
-  }
-
-  /**
-   * Tells whether the drone has crashed.
-   *
-   * @param d the drone's snapshot
-   * @return true if crashed
-   */
-  public static boolean isCrashed(DroneSnapshot d) {
-    return d.state().equals("Crashed");
-  }
-
-  /**
-   * Tells whether the drone is on its way somewhere, so its target is worth showing.
-   *
-   * @param d the drone's snapshot
-   * @return true while it flies
-   */
-  public static boolean isActive(DroneSnapshot d) {
-    return !List.of("Crashed", "Landed", "Idle", "Charging").contains(d.state());
   }
 
   /**
