@@ -22,18 +22,19 @@ import java.util.Optional;
  *       height all the way, so it only dips as far as gusts push it down: a few centimetres, up
  *       to about 20 cm in strong headwinds.</li>
  *   <li><b>Descend.</b> As soon as it is within {@link #OVER_HOME_DISTANCE} of home sideways and
- *       moving sideways at most {@link #OVER_HOME_SPEED}, even while still climbing, it comes
- *       straight down: at {@link #FAST_DESCENT_SPEED} above {@link #SLOW_DOWN_HEIGHT}, then at
- *       {@link #LANDING_SPEED} to the ground. A drone pushed away from home while descending is
- *       steered back but keeps descending. A drone that starts over home and nearly still
- *       descends at once.</li>
+ *       moving sideways at most {@link #OVER_HOME_SPEED}, even during the climb (but not while it
+ *       is still taking off, see the limits below), it comes straight down: at
+ *       {@link #FAST_DESCENT_SPEED} above {@link #SLOW_DOWN_HEIGHT}, then at {@link #LANDING_SPEED}
+ *       to the ground, or slower if the gains' maximum vertical speed is lower. A drone pushed
+ *       away from home while descending is steered back but keeps descending. A flying drone that
+ *       starts over home and nearly still descends at once.</li>
  * </ol>
  *
  * <p>The controller never lands the drone itself: it only keeps it sinking slowly, and the drone
  * lands when it touches the ground slowly enough (see {@link Drone#onGroundContact(double)}).
  * The drone lands on the ground below home, at height 0; the height of {@code home} is ignored.
- * It has arrived once the drone has landed, wherever that is: a drone that was already landed
- * counts as arrived, while a crashed drone, or one that never took off, does not.
+ * It has arrived once the drone has landed within {@link #ARRIVAL_DISTANCE} of home, sideways: a
+ * drone landed farther away, a crashed drone or one that never took off has not.
  *
  * <p>Limits:
  * <ul>
@@ -44,15 +45,18 @@ import java.util.Optional;
  *       return started.</li>
  *   <li>It does not look at the battery. Deciding when to return, early enough for the battery
  *       to last, is up to the caller.</li>
- *   <li>A drone that is still taking off when it touches the ground does not land (it stays in
- *       its taking-off state), so the return never arrives. Hand it over once it is flying.</li>
+ *   <li>A drone that is still taking off stays in the climb, holding over the spot where the
+ *       return started, until it is flying: it would not land on touching the ground, and the
+ *       controller does not end a take-off itself (a mission's abort or divert does).</li>
+ *   <li>A drone handed over just above the ground and already sinking can touch down before it
+ *       reaches home. If that is more than {@link #ARRIVAL_DISTANCE} away, it never arrives.</li>
  * </ul>
  *
  * <p>It flies like {@link WaypointController}, within the speed and tilt limits of its
- * {@link ControlGains}. It remembers its phase, the spot where the return started and its
- * integral, so use one controller per drone and call {@link #reset()} before using it again. A
- * drone that is not active gets {@link ControlCommand#IDLE} and does not start the return. Not
- * thread safe.
+ * {@link ControlGains}. It remembers its phase, the spot where the return started, its cruise
+ * height and its integral, so use one controller per drone and call {@link #reset()} before using
+ * it again. A drone that is not active gets {@link ControlCommand#IDLE} and does not start the
+ * return. Not thread safe.
  */
 public final class ReturnToHomeController implements FlightController {
 
@@ -86,6 +90,9 @@ public final class ReturnToHomeController implements FlightController {
    * ArduPilot's return-to-launch cone, whose default slope is also 3.
    */
   public static final double CONE_SLOPE = 3;
+
+  /** How close to home, sideways, a landed drone must be to have arrived, in metres. */
+  public static final double ARRIVAL_DISTANCE = 1;
 
   /** The phases of a return, in order. */
   enum Phase {
@@ -179,11 +186,14 @@ public final class ReturnToHomeController implements FlightController {
       cruise = Math.max(Math.min(returnAltitude, cone), position.z());
       phase = Phase.CLIMB;
     }
-    if (phase == Phase.CLIMB && position.z() >= cruise - CLIMB_TOLERANCE) {
-      phase = Phase.RETURN;
-    }
-    if (phase != Phase.DESCEND && isOverHome(position, velocity)) {
-      phase = Phase.DESCEND;
+    // A drone still taking off holds in the climb: it would not land on touching the ground
+    if (!drone.isTakingOff()) {
+      if (phase == Phase.CLIMB && position.z() >= cruise - CLIMB_TOLERANCE) {
+        phase = Phase.RETURN;
+      }
+      if (phase != Phase.DESCEND && isOverHome(position, velocity)) {
+        phase = Phase.DESCEND;
+      }
     }
     return loop.command(drone, aimFor(position), dt);
   }
@@ -212,16 +222,18 @@ public final class ReturnToHomeController implements FlightController {
   }
 
   /**
-   * Returns whether the drone has landed. A crashed drone has not arrived.
+   * Returns whether the drone has landed at home: within {@link #ARRIVAL_DISTANCE} of it,
+   * sideways. A drone landed farther away, or a crashed one, has not arrived.
    *
    * @param drone the drone being controlled, not {@code null}
-   * @return {@code true} once the drone has landed
+   * @return {@code true} once the drone has landed at home
    * @throws NullPointerException if the drone is {@code null}
    */
   @Override
   public boolean hasArrived(Drone drone) {
     Objects.requireNonNull(drone, "drone must not be null");
-    return drone.isLanded();
+    return drone.isLanded()
+        && sidewaysDistanceFromHome(drone.getPosition()) <= ARRIVAL_DISTANCE;
   }
 
   /**
@@ -234,11 +246,15 @@ public final class ReturnToHomeController implements FlightController {
     return Optional.of(new Vector3D(home.x(), home.y(), 0));
   }
 
-  /** Forgets the phase, the start of the return and the integral, so the next one starts over. */
+  /**
+   * Forgets the phase, the start of the return, its cruise height and the integral, so the next
+   * return starts over.
+   */
   @Override
   public void reset() {
     loop.reset();
     phase = null;
     start = null;
+    cruise = 0;
   }
 }

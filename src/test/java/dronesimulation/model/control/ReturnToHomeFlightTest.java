@@ -141,6 +141,29 @@ public class ReturnToHomeFlightTest {
   }
 
   @Test
+  public void aDroneStillTakingOffHoldsInTheAirUntilItIsFlying() {
+    Quadcopter drone = new Quadcopter("q", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+        new Vector3D(0.2, 0, 3));
+    drone.takeOff();
+    ReturnToHomeController rth = new ReturnToHomeController(Vector3D.ZERO);
+
+    Flight flight = fly(rth, drone, NoWind.INSTANCE, new StepClock(DT), p -> {
+      if (p.time() >= 10 && drone.isTakingOff()) {
+        drone.climbComplete();
+      }
+    });
+
+    for (Point p : flight.points()) {
+      if (p.time() < 10) {
+        assertEquals(Phase.CLIMB, p.phase(), "at " + p.time());
+        assertEquals(3, p.position().z(), 0.1, "held its height at " + p.time());
+      }
+    }
+    assertLandedSoftlyAt(Vector3D.ZERO, drone, rth, flight, 0.1);
+    assertTrue(flight.points().getLast().time() < 20, "took " + flight.points().getLast().time());
+  }
+
+  @Test
   public void itComesDownFastThenSlowsForTheLastMetres() {
     Quadcopter drone = flyingQuadcopter(new Vector3D(0, 0, 15));
     ReturnToHomeController rth = new ReturnToHomeController(Vector3D.ZERO);

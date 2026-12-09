@@ -285,8 +285,55 @@ public class ReturnToHomeControllerTest {
     assertFalse(rth.hasArrived(crashed), "a crash is not an arrival");
   }
 
+  @Test
+  public void itHasArrivedOnlyWhenLandedWithinOneMetreOfHome() {
+    ReturnToHomeController rth = new ReturnToHomeController(new Vector3D(5, 6, 10));
+
+    assertFalse(rth.hasArrived(landedAt(new Vector3D(105, 6, 0))), "parked 100 m away");
+    assertTrue(rth.hasArrived(landedAt(new Vector3D(6, 6, 0))), "exactly 1 m away");
+    assertTrue(rth.hasArrived(landedAt(new Vector3D(5.5, 6.5, 0))), "home's height is ignored");
+    assertFalse(rth.hasArrived(landedAt(new Vector3D(6.01, 6, 0))), "just over 1 m away");
+    assertEquals(1, ReturnToHomeController.ARRIVAL_DISTANCE, 0);
+  }
+
+  private static Quadcopter landedAt(Vector3D position) {
+    Quadcopter drone = quadcopter(position);
+    drone.takeOff();
+    drone.climbComplete();
+    drone.onGroundContact(0.5);
+    assertTrue(drone.isLanded());
+    return drone;
+  }
+
+  @Test
+  public void aDroneStillTakingOffStaysInTheClimbUntilItIsFlying() {
+    ReturnToHomeController overHome = new ReturnToHomeController(HOME);
+    Quadcopter low = quadcopter(new Vector3D(0, 0, 2));
+    low.takeOff();
+    ControlCommand command = overHome.decide(low, DT);
+    assertEquals(Phase.CLIMB, overHome.phase(), "not down to the ground while taking off");
+    assertEquals(HOVER_FORCE, upForce(command), 1e-9, "holds where it is");
+    assertEquals(Vector3D.UP, command.direction());
+    low.climbComplete();
+    overHome.decide(low, DT);
+    assertEquals(Phase.DESCEND, overHome.phase());
+
+    ReturnToHomeController far = new ReturnToHomeController(HOME);
+    Quadcopter high = quadcopter(new Vector3D(30, 0, 15));
+    high.takeOff();
+    far.decide(high, DT);
+    assertEquals(Phase.CLIMB, far.phase(), "already at cruise, but still taking off");
+    high.climbComplete();
+    far.decide(high, DT);
+    assertEquals(Phase.RETURN, far.phase());
+  }
+
   private static Quadcopter quadcopter() {
-    return new Quadcopter("q", 1.5, 30, 0.3, new DragArea(0.02, 0.05), Vector3D.ZERO);
+    return quadcopter(Vector3D.ZERO);
+  }
+
+  private static Quadcopter quadcopter(Vector3D position) {
+    return new Quadcopter("q", 1.5, 30, 0.3, new DragArea(0.02, 0.05), position);
   }
 
   @Test
