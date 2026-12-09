@@ -79,6 +79,27 @@ public class DroneEventsTest {
   }
 
   @Test
+  public void reportsLowBatteryAgainWhenTakingOffLow() {
+    drone.takeOff();
+    drone.setThrottle(1);
+    // 1 Wh at 300 W: 10.2 s at full throttle leaves 15%
+    for (int i = 0; i < 1020; i++) {
+      drone.update(0.01);
+    }
+    drone.climbComplete();
+    drone.onGroundContact(1);
+    drone.takeOff();
+    assertEquals(List.of("TOOK_OFF", "LOW_BATTERY 19.9%", "LANDED", "TOOK_OFF",
+        "LOW_BATTERY 15.0%"), delivered());
+  }
+
+  @Test
+  public void aFullBatteryIsNotReportedLowOnTakeOff() {
+    drone.takeOff();
+    assertEquals(List.of("TOOK_OFF"), delivered());
+  }
+
+  @Test
   public void aRefusedTakeOffReportsNothing() {
     drone.attachPayload(new Payload(5));
     assertThrows(IllegalStateException.class, drone::takeOff);
