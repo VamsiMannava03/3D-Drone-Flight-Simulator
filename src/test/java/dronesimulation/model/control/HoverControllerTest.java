@@ -13,6 +13,7 @@ import dronesimulation.model.physics.ConstantWind;
 import dronesimulation.model.physics.NoWind;
 import dronesimulation.model.physics.PhysicsConstants;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -87,6 +88,7 @@ public class HoverControllerTest {
     HoverController hover = new HoverController(POINT, gains);
 
     assertEquals(POINT, hover.getTarget());
+    assertEquals(Optional.of(POINT), hover.target());
     assertSame(gains, hover.getGains());
     assertSame(ControlGains.DEFAULT, new HoverController(POINT).getGains());
   }

@@ -3,6 +3,7 @@ package dronesimulation.model.control;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Flies a drone to a point, reports when it has arrived, and then keeps it there.
@@ -73,6 +74,16 @@ public final class WaypointController implements FlightController {
    */
   public Vector3D getTarget() {
     return target;
+  }
+
+  /**
+   * Returns the point this controller flies to.
+   *
+   * @return the target point, never empty
+   */
+  @Override
+  public Optional<Vector3D> target() {
+    return Optional.of(target);
   }
 
   /**
