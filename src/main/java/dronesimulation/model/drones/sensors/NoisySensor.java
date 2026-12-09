@@ -8,8 +8,10 @@ import java.util.Random;
 /**
  * Adds random noise to another sensor's readings (Decorator pattern).
  *
- * <p>Each reading adds independent Gaussian noise to x, y and z. The noise comes from the given
- * generator, so a seeded generator gives the same readings on every run.
+ * <p>Each reading adds independent Gaussian noise to x, y and z, so two reads in the same step give
+ * different values: read once per step. The noise comes from the given generator, so a seeded
+ * generator gives the same readings on every run. Sensors that share a generator draw from one
+ * stream in turn.
  */
 public final class NoisySensor implements Sensor {
 

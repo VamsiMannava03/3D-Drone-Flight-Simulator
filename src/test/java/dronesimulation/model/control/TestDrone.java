@@ -4,9 +4,7 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneState;
 import dronesimulation.model.drones.NullDroneState;
-import dronesimulation.model.drones.Payload;
 import dronesimulation.model.physics.DragArea;
-import java.util.Optional;
 
 /**
  * A minimal flying drone for controller tests: active unless parked, pushes with
@@ -174,20 +172,5 @@ final class TestDrone implements Drone {
   @Override
   public boolean isActive() {
     return active;
-  }
-
-  @Override
-  public Optional<Payload> getPayload() {
-    return Optional.empty();
-  }
-
-  @Override
-  public void attachPayload(Payload payload) {
-    // not needed by controller tests
-  }
-
-  @Override
-  public void releasePayload() {
-    // not needed by controller tests
   }
 }

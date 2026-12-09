@@ -2,6 +2,8 @@ package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.PhysicsConstants;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -156,11 +158,14 @@ public abstract class AbstractDrone implements Drone {
       throw new IllegalArgumentException(
           "Vertical speed must be finite and not negative but was " + verticalSpeed);
     }
-    if (state != FlyingState.INSTANCE && state != LandingState.INSTANCE) {
+    if (!isActive()) {
       return;
     }
     if (verticalSpeed > SAFE_LANDING_SPEED) {
       crash();
+      return;
+    }
+    if (state == TakingOffState.INSTANCE) {
       return;
     }
     if (state == FlyingState.INSTANCE) {
@@ -172,6 +177,12 @@ public abstract class AbstractDrone implements Drone {
 
   @Override
   public void takeOff() {
+    double weight = getMass() * PhysicsConstants.GRAVITY;
+    if (weight >= maxThrust) {
+      throw new IllegalStateException(String.format(Locale.ROOT,
+          "Drone %s is too heavy to lift: it weighs %.1f N but has only %.1f N of thrust",
+          id, weight, maxThrust));
+    }
     state = state.takeOff();
   }
 
@@ -233,8 +244,18 @@ public abstract class AbstractDrone implements Drone {
   }
 
   @Override
+  public boolean isTakingOff() {
+    return state == TakingOffState.INSTANCE;
+  }
+
+  @Override
   public boolean isLanded() {
     return state == LandedState.INSTANCE;
+  }
+
+  @Override
+  public boolean isCrashed() {
+    return state == CrashedState.INSTANCE;
   }
 
   @Override
