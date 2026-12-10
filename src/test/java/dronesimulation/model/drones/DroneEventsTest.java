@@ -112,6 +112,34 @@ public class DroneEventsTest {
   }
 
   @Test
+  public void aRefusedTakeOffWithALowBatteryReportsNothing() {
+    drone.takeOff();
+    drone.setThrottle(1);
+    drone.update(10.2);
+    drone.climbComplete();
+    assertThrows(IllegalStateException.class, drone::takeOff);
+    drone.onGroundContact(1);
+    drone.attachPayload(new Payload(5));
+    assertThrows(IllegalStateException.class, drone::takeOff);
+    assertEquals(List.of("TOOK_OFF", "LOW_BATTERY 15.0%", "LANDED"), delivered());
+  }
+
+  @Test
+  public void exactlyTheLowLevelIsNotLowUntilItDropsBelow() {
+    drone.takeOff();
+    drone.setThrottle(1);
+    // 1 Wh at 300 W: 9.6 s at full throttle leaves exactly 20%
+    drone.update(9.6);
+    assertEquals(AbstractDrone.LOW_BATTERY_LEVEL, drone.getBatteryLevel(), 0);
+    drone.climbComplete();
+    drone.onGroundContact(1);
+    drone.takeOff();
+    drone.update(0.01);
+    drone.update(0.01);
+    assertEquals(List.of("TOOK_OFF", "LANDED", "TOOK_OFF", "LOW_BATTERY 19.9%"), delivered());
+  }
+
+  @Test
   public void rejectsAnIdWithALineBreak() {
     assertThrows(IllegalArgumentException.class,
         () -> new DroneBuilder(DroneType.QUADCOPTER, "q\n1").build());

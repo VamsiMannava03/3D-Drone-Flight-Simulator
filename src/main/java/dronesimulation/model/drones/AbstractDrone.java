@@ -20,8 +20,8 @@ import java.util.Optional;
  *
  * <p>It reports take-off, landing, crash, low battery, an empty battery and payload drops to its
  * {@link EventPublisher}, once each time they happen. Low battery is reported when the level
- * drops below {@link #LOW_BATTERY_LEVEL}, and again at each take-off while it is below, so a
- * drone that landed low still gets sent home.
+ * drops below {@link #LOW_BATTERY_LEVEL}, and again at each take-off while it is below, so
+ * listeners hear it on every flight that starts low.
  */
 public abstract class AbstractDrone implements Drone {
 
