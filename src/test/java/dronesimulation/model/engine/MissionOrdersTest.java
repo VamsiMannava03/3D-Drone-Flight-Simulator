@@ -160,4 +160,44 @@ public class MissionOrdersTest {
     assertThrows(NullPointerException.class, () -> engine.checkMission("q1", null));
     assertThrows(NullPointerException.class, () -> engine.flyMission("q1", null));
   }
+
+  @Test
+  public void aPointSentDuringAMissionIsADetourAndTheMissionCarriesOn() {
+    MissionPlan route = new MissionPlan(List.of(new TakeOffStep(10),
+        new GoToStep(new Vector3D(20, 0, 10)), new HoverStep(1),
+        new GoToStep(new Vector3D(0, 0, 10)), new LandStep()));
+    Vector3D detour = new Vector3D(-15, 10, 8);
+    SimulationEngine engine = parked();
+    engine.flyMission("q1", route);
+    run(engine, 500); // on its way out
+
+    assertTrue(engine.flyTo("q1", detour));
+
+    assertEquals(detour, engine.snapshot().drones().get(0).target());
+    assertEquals("to (-15, 10, 8), then back to its mission",
+        engine.getEvents().getLast().detail());
+    double nearDetour = Double.MAX_VALUE;
+    double nearWaypoint = Double.MAX_VALUE;
+    boolean waypointAfterDetour = false;
+    for (int i = 0; i < 8000; i++) {
+      engine.step();
+      Vector3D p = engine.snapshot().drones().get(0).position();
+      nearDetour = Math.min(nearDetour, p.subtract(detour).magnitude());
+      double toWaypoint = p.subtract(new Vector3D(20, 0, 10)).magnitude();
+      if (nearDetour < 1 && toWaypoint < 1) {
+        waypointAfterDetour = true;
+      }
+      nearWaypoint = Math.min(nearWaypoint, toWaypoint);
+    }
+    assertTrue(nearDetour < 1, "it went to the point: " + nearDetour);
+    assertTrue(waypointAfterDetour, "then on to the waypoint it was flying to");
+    DroneSnapshot q1 = engine.snapshot().drones().get(0);
+    assertEquals("LANDED", q1.state(), "and finished its mission");
+    assertTrue(q1.position().subtract(Vector3D.ZERO).magnitude() < 1, "home: " + q1.position());
+
+    List<FlightEvent> events = engine.getEvents();
+    engine.seek(0);
+    engine.seek(85);
+    assertEquals(events, engine.getEvents(), "a replay gives the detour at the same moment");
+  }
 }

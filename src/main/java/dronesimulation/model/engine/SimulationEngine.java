@@ -145,8 +145,10 @@ public final class SimulationEngine {
    * was given at, so {@link #seek(double)} gives it again at the same moment and the run stays
    * the same.
    *
-   * <p>A drone flying a mission gives the mission up: it is aborted, so a take-off it was making
-   * is ended and the drone counts as flying. A plane circles no lower than the height it climbs
+   * <p>A drone flying a mission takes the point as a detour: it flies there first, then picks its
+   * mission up again at the step it was on (see {@link MissionRunner#detour}), so the user can
+   * push it off course and watch it find its way back. A take-off it was making is ended and the
+   * drone counts as flying. A drone whose mission has ended just flies to the point and holds it. A plane circles no lower than the height it climbs
    * to after a launch ({@link FixedWingGains#launchHeight()}, 15 m by default), so a lower point
    * is raised to it. A plane that is landing does not take the order: a drone cannot go from
    * landing back to flying.
@@ -263,15 +265,23 @@ public final class SimulationEngine {
 
   private void give(Order order) {
     Pilot pilot = pilots.get(order.pilot());
-    pilot.mission().ifPresent(runner -> runner.abort()); // the user takes over from the mission
     Drone drone = pilot.drone();
+    String where = order.plan() == null ? String.format(Locale.ROOT, "to (%.0f, %.0f, %.0f)",
+        order.point().x(), order.point().y(), order.point().z()) : "";
+    // a point is a detour for a drone on a mission: it flies there, then back to its mission
+    if (order.plan() == null && pilot.mission()
+        .filter(runner -> runner.detour(new GoToStep(order.point()))).isPresent()) {
+      recorder.add(new FlightEvent(clock.now(), drone.getId(), FlightEvent.Kind.ORDERED,
+          where + ", then back to its mission"));
+      return;
+    }
+    pilot.mission().ifPresent(runner -> runner.abort()); // the user takes over from the mission
     String what;
     if (order.plan() == null) {
       GoToStep go = new GoToStep(order.point()); // a waypoint controller, or a plane's circle
       go.start(drone, air());
       pilots.set(order.pilot(), new Pilot(drone, go.controller()));
-      what = String.format(Locale.ROOT, "to (%.0f, %.0f, %.0f)", order.point().x(),
-          order.point().y(), order.point().z());
+      what = where;
     } else {
       Pilot onMission = Pilot.onMission(drone, order.plan(), air());
       onMission.mission().orElseThrow().setEvents(events);

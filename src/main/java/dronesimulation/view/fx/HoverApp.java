@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import javafx.animation.AnimationTimer;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
@@ -364,10 +365,14 @@ public final class HoverApp extends Application implements SimulationView {
     if (sent) {
       WorldSnapshot now = hover.snapshot();
       // the drone's own target: a plane circles no lower than 15 m, so the point may be raised
-      Vector3D to = now.drones().stream().filter(d -> d.id().equals(id)).findFirst()
-          .map(DroneSnapshot::target).orElse(target);
-      toasts.show(String.format(Locale.ROOT, "%s sent to (%.0f, %.0f, %.0f)", id, to.x(), to.y(),
-          to.z()), StatusLines.colourOf(FlightEvent.Kind.ORDERED));
+      Optional<DroneSnapshot> drone = now.drones().stream().filter(d -> d.id().equals(id))
+          .findFirst();
+      Vector3D to = drone.map(DroneSnapshot::target).orElse(target);
+      // a drone on a mission takes the point as a detour and then goes back to its mission
+      String then = drone.filter(d -> !d.missionStep().isEmpty()).isPresent()
+          ? ", then back to its mission" : "";
+      toasts.show(String.format(Locale.ROOT, "%s sent to (%.0f, %.0f, %.0f)%s", id, to.x(),
+          to.y(), to.z(), then), StatusLines.colourOf(FlightEvent.Kind.ORDERED));
       show(now);
     } else {
       toasts.show(id + " cannot be sent: it is not flying, or it is a plane that is landing",

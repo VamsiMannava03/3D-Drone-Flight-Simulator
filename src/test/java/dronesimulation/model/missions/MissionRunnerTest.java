@@ -150,6 +150,52 @@ public class MissionRunnerTest {
   }
 
   @Test
+  public void aDetourRunsFirstThenTheMissionPicksUpAtTheStepItWasOn() {
+    runner.update(DT); // first is half done
+    CountingStep detour = new CountingStep(1);
+
+    assertTrue(runner.detour(detour));
+
+    assertSame(detour, runner.getCurrentStep());
+    assertEquals(1, detour.starts(), "started at once, so its controller is ready");
+    runner.update(DT);
+    assertSame(first, runner.getCurrentStep(), "back to the step it was on");
+    assertEquals(2, first.starts(), "which starts again");
+    runner.update(DT);
+    assertSame(second, runner.getCurrentStep());
+    runner.update(DT);
+    assertTrue(runner.isComplete());
+  }
+
+  @Test
+  public void aDetourLeavesOutTakeOffsBeforeTheNextLanding() {
+    MissionRunner fromTheGround = new MissionRunner(
+        new MissionPlan(List.of(new TakeOffStep(10), second, new LandStep(), new TakeOffStep(5))),
+        NullDrone.INSTANCE);
+
+    assertTrue(fromTheGround.detour(new CountingStep(1)));
+    fromTheGround.update(DT);
+
+    assertSame(second, fromTheGround.getCurrentStep(), "the drone is already flying");
+    fromTheGround.update(DT);
+    assertInstanceOf(LandStep.class, fromTheGround.getCurrentStep());
+  }
+
+  @Test
+  public void aMissionThatHasEndedTakesNoDetour() {
+    runner.abort();
+    assertFalse(runner.detour(new CountingStep(1)));
+    assertTrue(runner.isAborted());
+
+    MissionRunner done =
+        new MissionRunner(new MissionPlan(List.of(new CountingStep(1))), NullDrone.INSTANCE);
+    done.update(DT);
+    assertFalse(done.detour(new CountingStep(1)));
+    assertTrue(done.isComplete());
+    assertThrows(NullPointerException.class, () -> done.detour(null));
+  }
+
+  @Test
   public void rejectsAnInvalidTimeStep() {
     assertThrows(IllegalArgumentException.class, () -> runner.update(0));
     assertThrows(IllegalArgumentException.class, () -> runner.update(Double.NaN));

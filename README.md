@@ -91,7 +91,8 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
   **Report**, **?** for help, a LIVE or PAUSED chip and the clock.
 - **3D view or Top and side views**, switched at the top left. Click a drone to select it,
   double-click it to follow it, and double-click the ground to send the selected drone there
-  at its height. Drag to turn, right-drag to move and scroll to zoom the 3D camera.
+  at its height. A drone on a mission takes it as a detour: it flies to the point, then goes
+  back to its mission at the step it was on. Drag to turn, right-drag to move and scroll to zoom the 3D camera.
 - **Side panel:** the **Demonstration** card (purpose, live steps and expected outcome), the
   **Adjust** card (five wind presets from calm to storm, the seed and a dice button; changing
   them starts the demonstration again), a live card per drone (state, height, speed, distance to
@@ -196,7 +197,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1046 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1054 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Coverage (JaCoCo):** 99.8% of lines and 99.3% of branches in the model. The build fails
   below 80% line coverage; JavaFX classes are left out of the gate since they need a screen.
 - **CI:** GitHub Actions builds and tests every pull request on macOS and Windows.

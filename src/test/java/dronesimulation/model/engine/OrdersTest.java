@@ -126,34 +126,43 @@ public class OrdersTest {
   }
 
   @Test
-  public void aPlaneSentWhileTakingOffCirclesThePointInsteadOfCrashing() {
+  public void aPlaneSentWhileTakingOffFliesThereThenFinishesItsMission() {
     SimulationEngine engine = demo();
     run(engine, 500);
     assertEquals("TAKING_OFF", drone(engine, "p1").state());
 
     assertTrue(engine.flyTo("p1", new Vector3D(-150, -150, 30)));
-    run(engine, 6000);
+    assertEquals(new Vector3D(-150, -150, 30), drone(engine, "p1").target());
+    double closest = closestTo(engine, "p1", -150, -150, 20000);
 
+    assertTrue(closest < 60, "it reached the point: " + closest + " m");
     DroneSnapshot plane = drone(engine, "p1");
-    assertEquals("FLYING", plane.state());
-    assertEquals(new Vector3D(-150, -150, 30), plane.target());
-    double fromCentre = Math.hypot(plane.position().x() + 150, plane.position().y() + 150);
-    assertEquals(50, fromCentre, 5, "on its 50 m circle: " + plane.position());
-    assertEquals(30, plane.position().z(), 2);
+    assertEquals("LANDED", plane.state(), "then it went back to its mission and landed");
+    assertFalse(plane.crashed());
   }
 
   @Test
-  public void aPlaneSentLowCirclesAtItsLaunchHeight() {
+  public void aPlaneSentLowGoesAtItsLaunchHeight() {
     SimulationEngine engine = demo();
     run(engine, 1500); // it flies its mission at 30 m
 
     assertTrue(engine.flyTo("p1", new Vector3D(-200, -100, 4)));
-    run(engine, 6000);
 
-    DroneSnapshot plane = drone(engine, "p1");
-    assertEquals("FLYING", plane.state());
-    assertEquals(new Vector3D(-200, -100, 15), plane.target());
-    assertEquals(15, plane.position().z(), 2);
+    assertEquals(new Vector3D(-200, -100, 15), drone(engine, "p1").target());
+    assertTrue(engine.getEvents().getLast().detail().endsWith("then back to its mission"),
+        engine.getEvents().getLast().detail());
+  }
+
+  /** Runs the engine and returns how close the drone came to (x, y) across the ground. */
+  private static double closestTo(SimulationEngine engine, String id, double x, double y,
+      int steps) {
+    double closest = Double.MAX_VALUE;
+    for (int i = 0; i < steps; i++) {
+      engine.step();
+      Vector3D p = drone(engine, id).position();
+      closest = Math.min(closest, Math.hypot(p.x() - x, p.y() - y));
+    }
+    return closest;
   }
 
   @Test
