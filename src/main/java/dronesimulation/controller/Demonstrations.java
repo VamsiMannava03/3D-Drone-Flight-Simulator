@@ -94,9 +94,10 @@ public final class Demonstrations {
       List.of(
           new Step("d1 takes off carrying the 0.5 kg parcel",
               s -> happened(s, "d1", FlightEvent.Kind.TAKE_OFF)),
-          new Step("It flies to both waypoints, fighting the wind",
-              s -> count(s, "d1", FlightEvent.Kind.MISSION_STEP_DONE) >= 3),
-          new Step("It drops the parcel: 0.5 kg lighter, it needs less thrust to hover",
+          new Step("It flies out over the fields to the far waypoint, fighting the wind",
+              s -> count(s, "d1", FlightEvent.Kind.MISSION_STEP_DONE) >= 2),
+          new Step("It comes back to the edge of town and drops the parcel: 0.5 kg lighter, it"
+              + " needs less thrust to hover",
               s -> happened(s, "d1", FlightEvent.Kind.PAYLOAD_DROPPED)),
           new Step("The battery falls below 20 % and it warns",
               s -> happened(s, "d1", FlightEvent.Kind.LOW_BATTERY)),
@@ -136,14 +137,14 @@ public final class Demonstrations {
 
   /** Collisions: a drone into a tower and two drones head-on. */
   public static final Demonstration COLLISIONS = new Demonstration("Collisions",
-      "Any contact is a crash: one drone flies into Tower A, and two others fly head-on at each"
-          + " other. The wrecks stop where they hit and fall.",
+      "Any contact is a crash: two drones fly head-on at each other, and another flies into"
+          + " Tower A. The wrecks stop where they hit and fall.",
       List.of(
-          new Step("c1 hits Tower A and crashes",
-              s -> happened(s, "c1", FlightEvent.Kind.CRASHED)),
           new Step("c2 and c3 meet head-on and both crash",
               s -> happened(s, "c2", FlightEvent.Kind.CRASHED)
                   && happened(s, "c3", FlightEvent.Kind.CRASHED)),
+          new Step("c1 hits Tower A and crashes",
+              s -> happened(s, "c1", FlightEvent.Kind.CRASHED)),
           new Step("The three wrecks fall to the ground",
               s -> Stream.of("c1", "c2", "c3").allMatch(id -> drone(s, id)
                   .map(d -> d.crashed() && d.position().z() <= 0).orElse(false))),
@@ -161,8 +162,8 @@ public final class Demonstrations {
                   && happened(s, "b2", FlightEvent.Kind.TAKE_OFF)),
           new Step("b1 drops below 20 % and reports a low battery",
               s -> happened(s, "b1", FlightEvent.Kind.LOW_BATTERY)),
-          new Step("b1 runs flat: its motors stop and it falls",
-              s -> happened(s, "b1", FlightEvent.Kind.BATTERY_DEPLETED)),
+          new Step("b1 runs flat: its motors stop, it falls and crashes",
+              s -> happened(s, "b1", FlightEvent.Kind.CRASHED)),
           new Step("b2, with a full-size battery, keeps hovering",
               s -> happened(s, "b1", FlightEvent.Kind.BATTERY_DEPLETED)
                   && drone(s, "b2").map(d -> d.active() && !d.crashed()).orElse(false)),

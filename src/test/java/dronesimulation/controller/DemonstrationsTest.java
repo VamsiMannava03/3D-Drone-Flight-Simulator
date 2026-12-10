@@ -94,6 +94,27 @@ public class DemonstrationsTest {
   }
 
   @Test
+  public void stepsTickOffInOrder() {
+    for (Demonstration demo : Demonstrations.ALL) {
+      SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), demo.wind()));
+      for (int step = 0; step < 12_000 && !demo.finished(engine.snapshot()); step++) {
+        engine.step();
+        if (step % 25 == 0) {
+          List<Boolean> progress = demo.progress(engine.snapshot());
+          boolean open = false;
+          for (Boolean done : progress) {
+            if (Boolean.FALSE.equals(done)) {
+              open = true;
+            } else if (Boolean.TRUE.equals(done)) {
+              assertFalse(open, demo.title() + " ticked a step after an open one: " + progress);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   public void noStepIsDoneAtTheStart() {
     for (Demonstration demo : Demonstrations.ALL) {
       WorldSnapshot start =
