@@ -244,6 +244,49 @@ public class FixedWingLandingControllerTest {
   }
 
   @Test
+  public void itGoesAroundOnceAndThenLandsLong() {
+    FixedWingLandingController controller = landingEastAtOrigin();
+    TestPlane plane = flyingAt(new Vector3D(-150, 0, 10.5), new Vector3D(14, 0, 0));
+    controller.decide(plane, DT);
+    plane.setPosition(new Vector3D(10.01, 3, 1));
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.APPROACH), controller.phase());
+    // back on final, and past the point again: no second go-around
+    plane.setPosition(new Vector3D(-150, 0, 10.5));
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.FINAL), controller.phase());
+    plane.setPosition(new Vector3D(30, 3, 1));
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.FINAL), controller.phase(),
+        "it lands long");
+    controller.reset();
+    controller.decide(flyingAt(new Vector3D(-150, 0, 10.5), new Vector3D(14, 0, 0)), DT);
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.APPROACH), controller.phase(),
+        "reset gives it a go-around again");
+  }
+
+  @Test
+  public void goingAroundWhileStillTakingOffDoesNotUseUpTheGoAround() {
+    FixedWingLandingController controller = landingEastAtOrigin();
+    Vector3D start = new Vector3D(-150, 0, 10.5);
+    TestPlane plane = new TestPlane(start);
+    plane.launch(new Vector3D(14, 0, 0));
+    controller.decide(plane, DT);
+    plane.setPosition(new Vector3D(10.01, 3, 1));
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.APPROACH), controller.phase());
+    // the take-off ends: the real landing still gets its one go-around
+    plane.climbComplete();
+    plane.setPosition(start);
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.FINAL), controller.phase());
+    plane.setPosition(new Vector3D(10.01, 3, 1));
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.APPROACH), controller.phase());
+  }
+
+  @Test
   public void theGoAroundIsMeasuredAlongTheLandingDirection() {
     // landing north: 10 m past the point is along y, and the 3 m to the side do not count
     FixedWingLandingController controller =
