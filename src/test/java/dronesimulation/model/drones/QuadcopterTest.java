@@ -122,6 +122,17 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void isFlyingOnlyBetweenClimbAndLanding() {
+    assertFalse(drone.isFlying());
+    drone.takeOff();
+    assertFalse(drone.isFlying());
+    drone.climbComplete();
+    assertTrue(drone.isFlying());
+    drone.land();
+    assertFalse(drone.isFlying());
+  }
+
+  @Test
   public void rejectsIllegalLifecycleActions() {
     assertThrows(IllegalStateException.class, drone::land);
     drone.crash();

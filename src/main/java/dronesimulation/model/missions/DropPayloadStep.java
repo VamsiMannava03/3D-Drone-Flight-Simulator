@@ -1,12 +1,12 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.control.FlightController;
-import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
 
 /**
- * Releases the drone's payload where it is. It completes as soon as it starts.
+ * Releases the drone's payload where it is. It completes as soon as it starts. The drone then
+ * holds there; a fixed-wing drone circles the spot.
  */
 public final class DropPayloadStep implements MissionStep {
 
@@ -36,7 +36,7 @@ public final class DropPayloadStep implements MissionStep {
   @Override
   public void start(Drone drone) {
     drone.releasePayload();
-    controller = new HoverController(drone.getPosition());
+    controller = Planes.holdAt(drone, drone.getPosition());
     done = true;
   }
 

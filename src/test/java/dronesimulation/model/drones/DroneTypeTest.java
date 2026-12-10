@@ -1,6 +1,7 @@
 package dronesimulation.model.drones;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,11 +16,20 @@ public class DroneTypeTest {
   public void everyTypeHasValidDefaults() {
     for (DroneType type : DroneType.values()) {
       assertTrue(type.mass() > 0);
-      assertTrue(type.maxThrust() > type.mass() * 9.81, type + " must be able to lift itself");
+      // a plane is launched, every other type must lift itself
+      assertTrue(type.wing().hasLift() || type.maxThrust() > type.mass() * 9.81,
+          type + " must be able to lift itself");
       assertTrue(type.radius() > 0);
       assertTrue(type.batteryCapacity() > 0);
       assertTrue(type.fullThrottlePower() > 0);
     }
+  }
+
+  @Test
+  public void onlyTheFixedWingHasAWing() {
+    assertFalse(DroneType.QUADCOPTER.wing().hasLift());
+    assertFalse(DroneType.HEXACOPTER.wing().hasLift());
+    assertTrue(DroneType.FIXED_WING.wing().hasLift());
   }
 
   @Test

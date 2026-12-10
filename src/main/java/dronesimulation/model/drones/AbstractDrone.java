@@ -218,14 +218,25 @@ public abstract class AbstractDrone implements Drone {
 
   @Override
   public void takeOff() {
+    checkCanTakeOff();
+    state = state.takeOff();
+    publish(SimulationEventType.TOOK_OFF, "");
+  }
+
+  /**
+   * Checks that the drone can leave the ground. Here its thrust must beat its weight; a type that
+   * takes off another way overrides this. Missions skip the thrust check for any drone with a
+   * wing, so a winged type that cannot lift itself must override this.
+   *
+   * @throws IllegalStateException if the drone is too heavy to lift
+   */
+  protected void checkCanTakeOff() {
     double weight = getMass() * PhysicsConstants.GRAVITY;
     if (weight >= maxThrust) {
       throw new IllegalStateException(String.format(Locale.ROOT,
           "Drone %s is too heavy to lift: it weighs %.1f N but has only %.1f N of thrust",
           id, weight, maxThrust));
     }
-    state = state.takeOff();
-    publish(SimulationEventType.TOOK_OFF, "");
   }
 
   @Override
@@ -299,6 +310,11 @@ public abstract class AbstractDrone implements Drone {
   @Override
   public boolean isTakingOff() {
     return state == TakingOffState.INSTANCE;
+  }
+
+  @Override
+  public boolean isFlying() {
+    return state == FlyingState.INSTANCE;
   }
 
   @Override
