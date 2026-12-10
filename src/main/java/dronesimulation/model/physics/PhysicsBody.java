@@ -6,8 +6,8 @@ import dronesimulation.model.Vector3D;
  * Something the physics engine can move: a point mass with a position and a velocity.
  *
  * <p>Bodies have no rotation. The engine reads the mass and the body's own forces (such as a
- * drone's thrust), adds the global forces (gravity, drag), and writes back the new velocity and
- * position each step. Drones and other simulated objects implement this interface.
+ * drone's thrust), adds the global forces (gravity, drag, lift), and writes back the new velocity
+ * and position each step. Drones and other simulated objects implement this interface.
  */
 public interface PhysicsBody {
 
@@ -57,8 +57,9 @@ public interface PhysicsBody {
   }
 
   /**
-   * Returns the sum of the forces this body produces itself, such as thrust or lift. Global
-   * forces like gravity and drag are added by the engine and must not be included here.
+   * Returns the sum of the forces this body produces itself, such as thrust. Global forces like
+   * gravity, drag and a wing's lift (see {@link #getWing()}) are added by the engine and must not
+   * be included here.
    *
    * @return the body's own net force in newtons; {@link Vector3D#ZERO} by default
    */
@@ -74,6 +75,28 @@ public interface PhysicsBody {
    */
   default DragArea getDragArea() {
     return DragArea.NONE;
+  }
+
+  /**
+   * Returns the wing that gives this body lift, used by {@link LiftForce}.
+   *
+   * @return the wing; {@link Wing#NONE} by default, so a body that does not say otherwise gets
+   *     no lift
+   */
+  default Wing getWing() {
+    return Wing.NONE;
+  }
+
+  /**
+   * Returns the direction the body's nose points in. {@link LiftForce} measures a wing's angle of
+   * attack from it, so it only matters for a body with a {@link #getWing() wing}; a fixed-wing
+   * drone's nose is the way its propeller pushes.
+   *
+   * @return the nose direction, not the zero vector for a body with a wing; only its direction
+   *     matters, not its length; {@link Vector3D#UP} by default
+   */
+  default Vector3D getNoseDirection() {
+    return Vector3D.UP;
   }
 
   /**

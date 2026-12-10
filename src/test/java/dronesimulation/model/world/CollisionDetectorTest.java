@@ -9,6 +9,7 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
+import dronesimulation.model.drones.NullDrone;
 import dronesimulation.model.events.EventPublisher;
 import dronesimulation.model.events.NullEventPublisher;
 import dronesimulation.model.events.SimulationEventType;
@@ -188,6 +189,38 @@ class CollisionDetectorTest {
   }
 
   @Test
+  void takingOffNextToATouchingParkedDroneCrashesBoth() {
+    // Further apart than either radius but closer than the two added
+    Drone p1 = parked("p1", new Vector3D(20, 0, 0));
+    Drone p2 = parked("p2", new Vector3D(20.9, 0, 0));
+    p1.takeOff();
+
+    assertEquals(List.of("p1", "p2"), detector.check(List.of(p1, p2)));
+    assertTrue(p1.isCrashed());
+    assertTrue(p2.isCrashed());
+  }
+
+  @Test
+  void aNullDroneIsIgnored() {
+    // No obstacles, so only the null drone at the origin is close enough to hit
+    CollisionDetector open = new CollisionDetector(new ObstacleField(), events);
+    Drone q1 = flying("q1", new Vector3D(0.3, 0, 0.2));
+    Drone none = NullDrone.INSTANCE;
+
+    assertTrue(open.check(List.of(none, q1)).isEmpty());
+    assertTrue(open.check(List.of(q1, none, NullDrone.INSTANCE)).isEmpty());
+    assertFalse(q1.isCrashed());
+    assertTrue(events.log.isEmpty());
+  }
+
+  @Test
+  void aRealDroneNamedLikeTheNullDroneIsAccepted() {
+    Drone named = flying(NullDrone.INSTANCE.getId(), new Vector3D(20, 0, 5));
+
+    assertTrue(detector.check(List.of(NullDrone.INSTANCE, named)).isEmpty());
+  }
+
+  @Test
   void aWreckIsIgnored() {
     Drone wreck = flying("w1", new Vector3D(20, 0, 5));
     wreck.crash();
@@ -268,5 +301,16 @@ class CollisionDetectorTest {
     assertThrows(NullPointerException.class, () -> detector.check(null));
     assertThrows(NullPointerException.class, () -> detector.check(withNull));
     assertThrows(IllegalArgumentException.class, () -> detector.check(List.of(q1, q1)));
+  }
+
+  @Test
+  void rejectsTwoDronesWithTheSameId() {
+    Drone first = flying("q1", new Vector3D(20, 0, 5));
+    Drone second = flying("q1", new Vector3D(40, 0, 5));
+
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> detector.check(List.of(first, second)));
+    assertEquals("Drone id listed twice: q1", e.getMessage());
+    assertFalse(first.isCrashed());
   }
 }

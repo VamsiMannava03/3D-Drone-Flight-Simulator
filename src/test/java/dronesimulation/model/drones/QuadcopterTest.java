@@ -77,6 +77,13 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void theNosePointsAlongTheThrust() {
+    assertEquals(Vector3D.UP, drone.getNoseDirection());
+    drone.setThrustDirection(new Vector3D(3, 0, 4));
+    assertEquals(drone.getThrustDirection(), drone.getNoseDirection());
+  }
+
+  @Test
   public void hugeThrustDirectionsStayUnitLength() {
     drone.setThrustDirection(new Vector3D(1e308, 0, 0));
     assertEquals(1, drone.getThrustDirection().x(), EPS);
@@ -115,6 +122,17 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void isFlyingOnlyBetweenClimbAndLanding() {
+    assertFalse(drone.isFlying());
+    drone.takeOff();
+    assertFalse(drone.isFlying());
+    drone.climbComplete();
+    assertTrue(drone.isFlying());
+    drone.land();
+    assertFalse(drone.isFlying());
+  }
+
+  @Test
   public void rejectsIllegalLifecycleActions() {
     assertThrows(IllegalStateException.class, drone::land);
     drone.crash();
@@ -140,6 +158,28 @@ public class QuadcopterTest {
   public void hardContactCrashes() {
     flying().onGroundContact(3.01);
     assertSame(CrashedState.INSTANCE, drone.getState());
+  }
+
+  @Test
+  public void landingOrCrashingTurnsTheThrottleOff() {
+    flying().setThrottle(0.4);
+    drone.onGroundContact(1);
+    assertEquals(0, drone.getThrottle(), "a soft landing");
+    assertEquals(Vector3D.ZERO, drone.ownForces());
+
+    Quadcopter hard = new Quadcopter("q2", 1.5, 30, 0.3, DRAG, START);
+    hard.takeOff();
+    hard.setThrottle(0.4);
+    hard.onGroundContact(5);
+    assertEquals(0, hard.getThrottle(), "a hard landing");
+
+    Quadcopter hit = new Quadcopter("q3", 1.5, 30, 0.3, DRAG, START);
+    hit.takeOff();
+    hit.climbComplete();
+    hit.setThrottle(0.6);
+    hit.crash();
+    assertEquals(0, hit.getThrottle(), "a crash in the air");
+    assertEquals(Vector3D.ZERO, hit.ownForces());
   }
 
   @Test
