@@ -20,6 +20,10 @@ final class Icons {
       + " V2.5 H6 Z M6 11.5 H8 V14.5 H6 Z M-0.5 6 H2.5 V8 H-0.5 Z M11.5 6 H14.5 V8 H11.5 Z";
   static final String HOME = "M7 1 L13 6.5 H11 V13 H8.5 V9 H5.5 V13 H3 V6.5 H1 Z";
   static final String MARK = "M7 0 L8.6 5.4 L14 7 L8.6 8.6 L7 14 L5.4 8.6 L0 7 L5.4 5.4 Z";
+  static final String UP = "M7 2 L13 10 H1 Z";
+  static final String DOWN = "M1 4 H13 L7 12 Z";
+  static final String CROSS = "M2 3.4 L3.4 2 L7 5.6 L10.6 2 L12 3.4 L8.4 7 L12 10.6 L10.6 12"
+      + " L7 8.4 L3.4 12 L2 10.6 L5.6 7 Z";
 
   private Icons() {
     // constants only

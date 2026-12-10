@@ -316,6 +316,23 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void refusesToTakeOffWithAnEmptyBattery() {
+    for (DroneType type : DroneType.values()) {
+      Drone empty = new DroneBuilder(type, "e1").battery(1, 300).build();
+      empty.takeOff();
+      empty.setThrottle(1);
+      empty.update(20); // 1 Wh at 300 W lasts 12 s
+      empty.climbComplete();
+      empty.onGroundContact(0.5);
+      assertTrue(empty.isLanded(), type.name());
+
+      IllegalStateException e = assertThrows(IllegalStateException.class, empty::takeOff);
+      assertEquals("Drone e1 cannot take off: its battery is empty", e.getMessage());
+      assertTrue(empty.isLanded(), type + " stays on the ground");
+    }
+  }
+
+  @Test
   public void rejectsInvalidPayloadActions() {
     assertThrows(NullPointerException.class, () -> drone.attachPayload(null));
     assertThrows(IllegalStateException.class, drone::releasePayload);

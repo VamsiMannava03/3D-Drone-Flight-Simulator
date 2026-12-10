@@ -61,7 +61,8 @@ public final class GoToStep implements MissionStep {
   @Override
   public void start(Drone drone, AirData air) {
     waypoint = Planes.isPlane(drone)
-        ? new FixedWingController(target, Planes.CIRCLE_RADIUS, FixedWingGains.DEFAULT, air)
+        ? new FixedWingController(target, Planes.circleRadius(target, air),
+            FixedWingGains.DEFAULT, air)
         : new WaypointController(target);
     controller = waypoint;
   }

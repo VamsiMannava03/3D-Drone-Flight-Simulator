@@ -1,13 +1,17 @@
 package dronesimulation.model.engine;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.ControlCommand;
 import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.EventBus;
 import dronesimulation.model.events.SimulationListener;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.MissionValidator;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.obstacles.ObstacleField;
+import dronesimulation.model.physics.AtmosphericDrag;
 import dronesimulation.model.physics.Force;
 import dronesimulation.model.physics.GroundContactEngine;
 import dronesimulation.model.physics.OwnPhysicsEngine;
@@ -78,7 +82,7 @@ public final class SimulationEngine {
   private FlightRecorder recorder;
   private CollisionDetector collisions;
   private List<Pilot> pilots;
-  private final List<FlyTo> orders = new ArrayList<>();
+  private final List<Order> orders = new ArrayList<>();
   private boolean paused;
   private double timeScale = 1;
   private double owed;
@@ -103,7 +107,8 @@ public final class SimulationEngine {
 
   /**
    * Throws the world away and builds the scenario again from the start, without the orders given
-   * with {@link #flyTo(String, Vector3D)}. Pause and speed stay.
+   * with {@link #flyTo(String, Vector3D)} and {@link #flyMission(String, MissionPlan)}. Pause and
+   * speed stay.
    *
    * @throws IllegalStateException if the scenario factory gives back a drone from the last run
    */
@@ -146,12 +151,52 @@ public final class SimulationEngine {
     if (!drone.isActive()) {
       return false;
     }
-    long now = clock.getStepCount();
+    order(new Order(clock.getStepCount(), index, point, null));
+    return true;
+  }
+
+  /**
+   * Checks a mission against a drone as it is now, without flying it (FR11).
+   *
+   * @param droneId the drone
+   * @param plan the mission
+   * @return the steps the drone cannot fly, in order; empty if it can fly them all
+   * @throws NullPointerException if the id or the plan is {@code null}
+   * @throws IllegalArgumentException if no drone has that id
+   */
+  public List<MissionValidator.Problem> checkMission(String droneId, MissionPlan plan) {
+    Objects.requireNonNull(droneId, "droneId must not be null");
+    Objects.requireNonNull(plan, "plan must not be null");
+    return MissionValidator.validate(plan, pilots.get(indexOf(droneId)).drone());
+  }
+
+  /**
+   * Gives a drone a mission to fly from now on, as the user asked: a parked drone starts with a
+   * take-off, a flying one carries on from where it is. A mission it was flying is aborted, and
+   * plane steps get the scenario's wind. Like {@link #flyTo(String, Vector3D)}, the order is kept
+   * with the step it was given at, so {@link #seek(double)} gives it again at the same moment.
+   *
+   * @param droneId the drone
+   * @param plan the mission
+   * @throws NullPointerException if the id or the plan is {@code null}
+   * @throws IllegalArgumentException if no drone has that id, or the drone cannot fly the
+   *     mission; the message names the first step it cannot fly
+   */
+  public void flyMission(String droneId, MissionPlan plan) {
+    List<MissionValidator.Problem> problems = checkMission(droneId, plan);
+    if (!problems.isEmpty()) {
+      MissionValidator.Problem first = problems.get(0);
+      throw new IllegalArgumentException(
+          "Step " + (first.index() + 1) + " cannot be flown: " + first.message());
+    }
+    order(new Order(clock.getStepCount(), indexOf(droneId), null, plan));
+  }
+
+  private void order(Order order) {
+    long now = order.step();
     orders.removeIf(later -> later.step() > now); // after a seek back, a new order starts anew
-    FlyTo order = new FlyTo(now, index, point);
     orders.add(order);
     give(order);
-    return true;
   }
 
   /**
@@ -186,17 +231,37 @@ public final class SimulationEngine {
     }
   }
 
-  private void give(FlyTo order) {
+  private void give(Order order) {
     Pilot pilot = pilots.get(order.pilot());
     pilot.mission().ifPresent(runner -> runner.abort()); // the user takes over from the mission
-    pilots.set(order.pilot(), new Pilot(pilot.drone(), new WaypointController(order.point())));
-    recorder.add(new FlightEvent(clock.now(), pilot.drone().getId(), FlightEvent.Kind.ORDERED,
-        String.format(Locale.ROOT, "to (%.0f, %.0f, %.0f)", order.point().x(),
-            order.point().y(), order.point().z())));
+    Drone drone = pilot.drone();
+    String what;
+    if (order.plan() == null) {
+      pilots.set(order.pilot(), new Pilot(drone, new WaypointController(order.point())));
+      what = String.format(Locale.ROOT, "to (%.0f, %.0f, %.0f)", order.point().x(),
+          order.point().y(), order.point().z());
+    } else {
+      Pilot onMission = Pilot.onMission(drone, order.plan(), air());
+      onMission.mission().orElseThrow().setEvents(events);
+      pilots.set(order.pilot(), onMission);
+      int steps = order.plan().steps().size();
+      what = "on a mission of " + steps + (steps == 1 ? " step" : " steps");
+    }
+    recorder.add(new FlightEvent(clock.now(), drone.getId(), FlightEvent.Kind.ORDERED, what));
+  }
+
+  /** The air the scenario's drag blows with, for plane steps; calm air if it has no drag. */
+  private AirData air() {
+    for (Force force : scenario.forces()) {
+      if (force instanceof AtmosphericDrag drag) {
+        return new AirData(drag.getAtmosphere(), drag.getWind());
+      }
+    }
+    return AirData.CALM;
   }
 
   private void giveOrdersFor(long stepCount) {
-    for (FlyTo order : orders) {
+    for (Order order : orders) {
       if (order.step() == stepCount) {
         give(order);
       }
@@ -465,8 +530,11 @@ public final class SimulationEngine {
     return false;
   }
 
-  /** An order from {@link #flyTo(String, Vector3D)}: the step it was given at, whom, where. */
-  private record FlyTo(long step, int pilot, Vector3D point) {
+  /**
+   * An order from {@link #flyTo(String, Vector3D)} or {@link #flyMission(String, MissionPlan)}:
+   * the step it was given at, whom, and either where ({@code plan} is {@code null}) or what.
+   */
+  private record Order(long step, int pilot, Vector3D point, MissionPlan plan) {
   }
 
   private void build() {

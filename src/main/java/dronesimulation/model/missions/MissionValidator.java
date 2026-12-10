@@ -12,9 +12,10 @@ import java.util.Objects;
  *
  * <p>Each step is checked with {@link MissionStep#isValidFor(Drone)}, and the plan is walked in
  * order from the drone's current state: the drone must be in the air before it can fly anywhere,
- * must land before taking off again, and can drop its payload only once. The drone's weight is
- * followed through the plan, so a take-off after a drop is checked without the payload. A crashed
- * drone can fly nothing, and one that is landing must finish first.
+ * must land before taking off again, cannot take off with an empty battery, and can drop its
+ * payload only once. The drone's weight is followed through the plan, so a take-off after a drop
+ * is checked without the payload. A crashed drone can fly nothing, and one that is landing must
+ * finish first.
  */
 public final class MissionValidator {
 
@@ -61,6 +62,8 @@ public final class MissionValidator {
       if (step instanceof TakeOffStep) {
         if (airborne) {
           problems.add(new Problem(i, name + ": the drone is already in the air"));
+        } else if (drone.getBatteryLevel() <= 0) {
+          problems.add(new Problem(i, name + ": the battery is empty"));
         }
         airborne = true;
       } else if (!airborne) {

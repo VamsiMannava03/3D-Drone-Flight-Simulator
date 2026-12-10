@@ -7,12 +7,16 @@ import dronesimulation.model.control.FixedWingGains;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.drones.Drone;
+import dronesimulation.model.physics.GustyWind;
 
 /** How the steps fly a drone with a wing, which cannot stop in the air. */
 final class Planes {
 
-  /** The radius of the circle a plane flies around a point, in metres: room for a 5 m/s wind. */
+  /** The smallest circle a plane flies around a point, in metres: room for a 5 m/s wind. */
   static final double CIRCLE_RADIUS = 50;
+
+  /** The margin on the tightest turn the wind allows, as {@link FixedWingController} advises. */
+  private static final double TURN_MARGIN = 1.15;
 
   private Planes() {
   }
@@ -31,8 +35,24 @@ final class Planes {
       return new HoverController(point);
     }
     double height = Math.max(point.z(), FixedWingGains.DEFAULT.launchHeight());
-    return new FixedWingController(new Vector3D(point.x(), point.y(), height), CIRCLE_RADIUS,
-        FixedWingGains.DEFAULT, air);
+    Vector3D centre = new Vector3D(point.x(), point.y(), height);
+    return new FixedWingController(centre, circleRadius(centre, air), FixedWingGains.DEFAULT, air);
+  }
+
+  /**
+   * The radius to circle a point at: {@link #CIRCLE_RADIUS}, or more in a strong wind, so the
+   * wind cannot blow the plane out of a turn it is too slow to make. Gusts count twice.
+   */
+  static double circleRadius(Vector3D centre, AirData air) {
+    double wind;
+    if (air.wind() instanceof GustyWind gusty) {
+      Vector3D base = gusty.getBase();
+      wind = Math.hypot(base.x(), base.y()) + 2 * gusty.getHorizontalIntensity();
+    } else {
+      Vector3D now = air.wind().airVelocityAt(centre);
+      wind = Math.hypot(now.x(), now.y());
+    }
+    return Math.max(CIRCLE_RADIUS, TURN_MARGIN * FixedWingGains.DEFAULT.minimumRadius(wind));
   }
 
   /**

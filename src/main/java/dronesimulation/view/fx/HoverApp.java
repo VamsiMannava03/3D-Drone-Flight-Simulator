@@ -157,7 +157,8 @@ public final class HoverApp extends Application implements SimulationView {
     plans = twoD;
     viewArea = new StackPane(pane3d);
     ScenarioCard scenario = new ScenarioCard(setup.seed(), setup.wind(), this::newRun);
-    panel = new SidePanel(selection, palette, this::follow, scenario);
+    panel = new SidePanel(selection, palette, this::follow, scenario,
+        new MissionEditorCard.Actions(hover::checkMission, hover::flyMission));
     card = new OutcomeCard(this::replay);
     toasts = new Toasts();
     StackPane.setAlignment(toasts, Pos.TOP_RIGHT);
