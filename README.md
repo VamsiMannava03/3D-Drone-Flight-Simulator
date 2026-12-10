@@ -153,8 +153,8 @@ owns which part is in [`docs/team.md`](docs/team.md).
 | FR7: Battery drain by throttle, no thrust when empty | Complete | Low battery reported below 20%, again at each take-off below it |
 | FR8: Payloads change the mass | Complete in the model | Not yet in the demo |
 | FR9: Hover, altitude hold, waypoint, return home, fixed-wing controllers | Complete | |
-| FR10: Missions as steps, saved and loaded from files | Complete in the model | The mission editor panel is not built yet |
-| FR11: Mission validation, such as no hovering for a plane | Complete | `MissionValidator` |
+| FR10: Missions as steps, saved and loaded from files | Complete | The mission editor in the side panel builds, saves, loads and flies a mission |
+| FR11: Mission validation, such as no hovering for a plane | Complete | `MissionValidator`; the editor marks steps the selected drone cannot fly |
 | FR12: Lifecycle states that block illegal actions | Complete | State pattern |
 | FR13: Collisions are crashes | Complete | Drone-obstacle and drone-drone, wired into the engine |
 | FR14: No-fly zone entry and exit | Complete in the model | Not yet wired into the engine or the demo |
@@ -164,12 +164,12 @@ owns which part is in [`docs/team.md`](docs/team.md).
 | FR18: Start, pause, reset, speed | Complete | Plus one-step and timeline seek |
 | FR19: Same scenario, same result | Complete | Determinism tests on the engine, demo, controllers and sensors |
 
-Not delivered: the mission editor panel, adding or removing drones from the window, and the
-stretch goals (RK4, ode4j adapter, jMonkeyEngine view).
+Not delivered: adding or removing drones from the window, and the stretch goals (RK4, ode4j
+adapter, jMonkeyEngine view).
 
 ## Testing
 
-- **979 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **998 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Coverage (JaCoCo):** 99.8% of lines and 99.2% of branches in the model. The build fails
   below 80% line coverage; JavaFX classes are left out of the gate since they need a screen.
 - **CI:** GitHub Actions builds and tests every pull request on macOS and Windows.
@@ -186,7 +186,7 @@ stretch goals (RK4, ode4j adapter, jMonkeyEngine view).
 
 | Member | Contributions | Merged PRs |
 |--------|---------------|------------|
-| Vamsi Mannava (@VamsiMannava03) | Repo setup, Maven layout and Wrapper, CI on macOS and Windows with the JaCoCo gate; `Vector3D`; drone interfaces, quadcopter, hexacopter and fixed-wing, lifecycle states, battery, payloads, `DroneBuilder`, sensors; drone and mission events; mission steps, validation and mission files | #1, #2, #3, #16, #17, #18, #19, #20, #24, #25, #26, #34, #35, #39, #43, #49, #50 |
+| Vamsi Mannava (@VamsiMannava03) | Repo setup, Maven layout and Wrapper, CI on macOS and Windows with the JaCoCo gate; `Vector3D`; drone interfaces, quadcopter, hexacopter and fixed-wing, lifecycle states, battery, payloads, `DroneBuilder`, sensors; drone and mission events; mission steps, validation and mission files; the mission editor | #1, #2, #3, #16, #17, #18, #19, #20, #24, #25, #26, #34, #35, #39, #43, #49, #50, #55 |
 | Muhammed Bilal (@Attested-paper51) | Obstacles; the event system (`SimulationEvent`, `SimulationListener`, `EventBus` with end-of-step delivery and listener isolation); `CollisionDetector` (FR13); no-fly zones (FR14); `ReturnHomePolicy` (FR16); UML diagrams; README and final slides | #4, #36, #38, #40, #44, #47, #48 |
 | Sophakotra Son (@Ulton321) | Simulation engine (fixed-step loop, pause, speed, reset, seek, snapshots); the JavaFX window: 3D world, top and side views, drone cards, telemetry, event log, timeline, outcome card, block look; `HoverFacade`, demo scenario, console mode | #31, #32, #42, #51 |
 | Taha Oguzhan Ucar (@ozi14) | Physics engine with accuracy tests, atmospheric drag, air density, seeded gusty wind, ground contact, the clock; flight controllers (hover, altitude hold, waypoint, return to home, fixed-wing flight and landing); sensors in the controllers | #5, #21, #22, #23, #28, #29, #30, #33, #37, #45, #46, #53, #54 |
