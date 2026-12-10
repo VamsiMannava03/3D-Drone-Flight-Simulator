@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.drones.AbstractDrone;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
 import java.util.List;
@@ -69,5 +70,22 @@ public class StatusLinesTest {
         Vector3D.ZERO,
         Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.3, 1.5, Vector3D.ZERO, null);
     assertEquals("0.0 m up  \u00B7  0.0 m/s", StatusLines.summary(wreck));
+  }
+
+  @Test
+  public void theBatteryTurnsAmberThenRedAsItRunsDown() {
+    assertEquals("#4ADE80", StatusLines.batteryColour(1));
+    assertEquals("#4ADE80", StatusLines.batteryColour(StatusLines.GOOD_BATTERY_LEVEL));
+    assertEquals("#FBBF24", StatusLines.batteryColour(0.49));
+    assertEquals("#FBBF24", StatusLines.batteryColour(AbstractDrone.LOW_BATTERY_LEVEL));
+    assertEquals("#F87171", StatusLines.batteryColour(0.19));
+    assertEquals("#F87171", StatusLines.batteryColour(0));
+  }
+
+  @Test
+  public void theBatteryIsShownAsAWholePercentage() {
+    assertEquals("100 %", StatusLines.batteryPercent(1));
+    assertEquals("42 %", StatusLines.batteryPercent(0.421));
+    assertEquals("0 %", StatusLines.batteryPercent(-0.1));
   }
 }
