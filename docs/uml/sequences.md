@@ -82,6 +82,7 @@ sequenceDiagram
   participant Bus as EventBus
   participant Policy as ReturnHomePolicy
   participant Runner as MissionRunner
+  participant Ctrl as ReturnToHomeController
   participant Log as Event log
 
   Drone->>Bus: publish(LOW_BATTERY, "q1", "19.9%")
@@ -89,16 +90,17 @@ sequenceDiagram
   Bus->>Policy: onEvent(LOW_BATTERY q1)
   Bus->>Log: onEvent(LOW_BATTERY q1)
   alt q1 is watched, taking off or flying, and not already going home
-    Policy->>Drone: getPosition()
-    Drone-->>Policy: (30, 40, 10)
-    Policy->>Runner: divert(go to (30, 40, 40), go to (0, 0, 40), land)
+    Policy->>Runner: divert(one step that flies home with a ReturnToHomeController)
     Policy->>Bus: publish(RETURN_HOME, "q1", "to (0.0, 0.0)")
     Note over Bus: published during delivery, so it goes out at the end of the next step
   else otherwise
     Note over Policy: does nothing
   end
 
-  Note over Drone,Runner: next steps: the runner climbs, flies over home and lands the drone
+  loop each later step until q1 has landed at home
+    Runner->>Ctrl: decide(q1, dt)
+    Note over Ctrl: climb to the safe height, fly over home, come straight down
+  end
   Drone->>Bus: publish(LANDED, "q1", "")
   Bus->>Policy: onEvent(LANDED q1)
   Note over Policy: q1 can be sent home again on a later flight
