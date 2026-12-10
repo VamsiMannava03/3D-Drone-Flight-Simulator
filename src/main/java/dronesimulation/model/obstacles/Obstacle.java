@@ -16,11 +16,15 @@ public abstract class Obstacle {
    * Creates an obstacle with a unique name
    *
    * @param id the name of the obstacle, such as "tower-1"
-   * @throws IllegalArgumentException if the id is null or blank
+   * @throws IllegalArgumentException if the id is null, blank or has a line break
    */
   protected Obstacle(String id) {
     if (id == null || id.isBlank()) {
       throw new IllegalArgumentException("Obstacle id must not be blank");
+    }
+    // The id goes into collision event details, which must stay on one line
+    if (id.indexOf('\n') >= 0 || id.indexOf('\r') >= 0) {
+      throw new IllegalArgumentException("Obstacle id must not contain line breaks");
     }
     this.id = id;
   }
