@@ -131,8 +131,9 @@ them and report what happened through the event bus.
 - `NoFlyZoneMonitor` keeps track of which zones each drone is inside, and publishes
   `ZONE_ENTERED` and `ZONE_EXITED` when that changes. A zone is an upright cylinder from the
   ground up to its ceiling.
-- `ReturnHomePolicy` listens for `LOW_BATTERY`. It diverts that drone's mission to climb to a
-  safe height, fly over home and land, then publishes `RETURN_HOME`.
+- `ReturnHomePolicy` listens for `LOW_BATTERY`. It diverts that drone's mission to one step
+  that flies it home with `ReturnToHomeController` (climb to a safe height, fly over home and
+  land), then publishes `RETURN_HOME`.
 
 ```mermaid
 classDiagram

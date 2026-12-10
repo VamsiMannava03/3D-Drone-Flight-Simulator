@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.ControlCommand;
+import dronesimulation.model.control.ReturnToHomeController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
@@ -38,8 +39,12 @@ import org.junit.jupiter.api.Test;
 class ReturnHomePolicyTest {
 
   private static final double DT = PhysicsConstants.TIME_STEP;
-  private static final Vector3D HOME = new Vector3D(0, 0, 0);
+  // Not at the origin, so swapping x and y shows up
+  private static final Vector3D HOME = new Vector3D(2, 3, 0);
   private static final double SAFE_HEIGHT = 20;
+  // How far below its start height a returning drone may sag in gusts or while braking
+  private static final double ALLOWED_DIP = 0.5;
+  private static final int THREE_SECONDS = 300;
 
   /** Writes each published event to a log as "droneId TYPE details". */
   private static class RecordingPublisher implements EventPublisher {
@@ -65,6 +70,13 @@ class ReturnHomePolicyTest {
     return new DroneBuilder(DroneType.QUADCOPTER, id).position(position).build();
   }
 
+  private static Drone flying(String id, Vector3D position) {
+    Drone drone = drone(id, position);
+    drone.takeOff();
+    drone.climbComplete();
+    return drone;
+  }
+
   private static MissionRunner longHover(Drone drone) {
     return new MissionRunner(new MissionPlan(List.of(new HoverStep(1000))), drone);
   }
@@ -73,63 +85,14 @@ class ReturnHomePolicyTest {
     return new SimulationEvent(SimulationEventType.LOW_BATTERY, 5, id, "19.9%");
   }
 
-  private static Vector3D targetOf(MissionRunner runner) {
-    MissionStep step = runner.getCurrentStep();
-    return assertInstanceOf(GoToStep.class, step).getTarget();
+  private static ReturnToHomeController returnOf(MissionRunner runner) {
+    return assertInstanceOf(ReturnToHomeController.class, runner.getController());
   }
 
-  @Test
-  void sendsAFlyingDroneUpThenHome() {
-    Drone q1 = drone("q1", new Vector3D(30, 40, 10));
-    q1.takeOff();
-    MissionRunner runner = longHover(q1);
-    policy.watch(q1, runner, HOME);
-
-    policy.onEvent(lowBattery("q1"));
-
-    // First step climbs straight up to the safe height
-    assertEquals(new Vector3D(30, 40, SAFE_HEIGHT), targetOf(runner));
-    assertTrue(policy.isGoingHome("q1"));
-    assertEquals(List.of("q1 RETURN_HOME to (0.0, 0.0)"), events.log);
-  }
-
-  @Test
-  void aDroneAboveTheSafeHeightKeepsItsHeight() {
-    Drone q1 = drone("q1", new Vector3D(30, 40, 55));
-    q1.takeOff();
-    MissionRunner runner = longHover(q1);
-    policy.watch(q1, runner, HOME);
-
-    policy.onEvent(lowBattery("q1"));
-
-    assertEquals(new Vector3D(30, 40, 55), targetOf(runner));
-  }
-
-  @Test
-  void flysAllTheWayHomeAndLands() {
-    Drone q1 = drone("q1", new Vector3D(2, 3, 0));
-    MissionRunner runner = new MissionRunner(new MissionPlan(List.of(
-        new TakeOffStep(10), new GoToStep(new Vector3D(15, 0, 10)), new HoverStep(1000))), q1);
-    policy.watch(q1, runner, new Vector3D(2, 3, 0));
+  private static PhysicsEngine physicsFor(Drone drone) {
     PhysicsEngine physics = new GroundContactEngine(new OwnPhysicsEngine(List.of(new Gravity())));
-    physics.addBody(q1);
-
-    // Fly out until hovering at the far waypoint
-    double highest = 0;
-    for (int i = 0; i < 6000 && !(runner.getCurrentStep() instanceof HoverStep); i++) {
-      tick(runner, q1, physics);
-    }
-    policy.onEvent(lowBattery("q1"));
-    for (int i = 0; i < 12000 && !runner.isComplete(); i++) {
-      tick(runner, q1, physics);
-      highest = Math.max(highest, q1.getPosition().z());
-    }
-
-    assertTrue(runner.isComplete());
-    assertTrue(q1.isLanded());
-    assertEquals(2, q1.getPosition().x(), 0.5);
-    assertEquals(3, q1.getPosition().y(), 0.5);
-    assertTrue(highest >= SAFE_HEIGHT - 0.5, "climbed to " + highest);
+    physics.addBody(drone);
+    return physics;
   }
 
   private static void tick(MissionRunner runner, Drone drone, PhysicsEngine physics) {
@@ -141,13 +104,94 @@ class ReturnHomePolicyTest {
     physics.step(DT);
   }
 
+  private static double sidewaysToHome(Drone drone) {
+    Vector3D position = drone.getPosition();
+    return Math.hypot(position.x() - HOME.x(), position.y() - HOME.y());
+  }
+
+  @Test
+  void sendsAFlyingDroneHomeWithTheReturnController() {
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
+    MissionRunner runner = longHover(q1);
+    policy.watch(q1, runner, HOME);
+
+    policy.onEvent(lowBattery("q1"));
+
+    // ReturnToHomeController flies it home at the safe height
+    assertEquals(HOME, returnOf(runner).getHome());
+    assertEquals(SAFE_HEIGHT, returnOf(runner).getReturnAltitude());
+    assertTrue(runner.getCurrentStep().isValidFor(q1));
+    assertTrue(policy.isGoingHome("q1"));
+    assertEquals(List.of("q1 RETURN_HOME to (2.0, 3.0)"), events.log);
+  }
+
+  @Test
+  void aDroneAboveTheSafeHeightDoesNotDive() {
+    Drone q1 = flying("q1", new Vector3D(30, 40, 55));
+    MissionRunner runner = longHover(q1);
+    policy.watch(q1, runner, HOME);
+    PhysicsEngine physics = physicsFor(q1);
+    double startDistance = sidewaysToHome(q1);
+
+    policy.onEvent(lowBattery("q1"));
+    double lowest = q1.getPosition().z();
+    for (int i = 0; i < THREE_SECONDS; i++) {
+      tick(runner, q1, physics);
+      lowest = Math.min(lowest, q1.getPosition().z());
+    }
+
+    assertTrue(lowest >= 55 - ALLOWED_DIP, "went down to " + lowest);
+    assertTrue(sidewaysToHome(q1) < startDistance, "it is heading home");
+  }
+
+  @Test
+  void flysAllTheWayHomeAndLands() {
+    Drone q1 = drone("q1", HOME);
+    MissionRunner runner = new MissionRunner(new MissionPlan(List.of(
+        new TakeOffStep(10), new GoToStep(new Vector3D(15, 0, 10)), new HoverStep(1000))), q1);
+    policy.watch(q1, runner, HOME);
+    PhysicsEngine physics = physicsFor(q1);
+
+    // Fly out until hovering at the far waypoint
+    for (int i = 0; i < 6000 && !(runner.getCurrentStep() instanceof HoverStep); i++) {
+      tick(runner, q1, physics);
+    }
+    policy.onEvent(lowBattery("q1"));
+    double highest = 0;
+    for (int i = 0; i < 12000 && !runner.isComplete(); i++) {
+      tick(runner, q1, physics);
+      highest = Math.max(highest, q1.getPosition().z());
+    }
+
+    assertTrue(runner.isComplete());
+    assertTrue(q1.isLanded());
+    assertEquals(HOME.x(), q1.getPosition().x(), ReturnToHomeController.ARRIVAL_DISTANCE);
+    assertEquals(HOME.y(), q1.getPosition().y(), ReturnToHomeController.ARRIVAL_DISTANCE);
+    assertTrue(highest >= SAFE_HEIGHT - ALLOWED_DIP, "climbed to " + highest);
+  }
+
+  @Test
+  void landingAwayFromHomeDoesNotFinishTheTrip() {
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
+    MissionRunner runner = longHover(q1);
+    policy.watch(q1, runner, HOME);
+    policy.onEvent(lowBattery("q1"));
+    MissionStep tripHome = runner.getCurrentStep();
+
+    // Comes down softly far from home
+    q1.setPosition(new Vector3D(30, 40, 0));
+    q1.onGroundContact(0.5);
+
+    assertTrue(q1.isLanded());
+    assertFalse(tripHome.isComplete(q1));
+  }
+
   @Test
   void worksThroughTheEventBus() {
     EventBus bus = new EventBus();
     ReturnHomePolicy onBus = new ReturnHomePolicy(bus);
     bus.subscribe(onBus);
-    Drone q1 = drone("q1", new Vector3D(30, 40, 10));
-    q1.takeOff();
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
     MissionRunner runner = longHover(q1);
     onBus.watch(q1, runner, HOME);
 
@@ -156,15 +200,14 @@ class ReturnHomePolicyTest {
     bus.deliver();
 
     // Uses the default safe height, and RETURN_HOME waits for the next delivery
-    assertEquals(new Vector3D(30, 40, ReturnHomePolicy.DEFAULT_SAFE_HEIGHT), targetOf(runner));
+    assertEquals(ReturnHomePolicy.DEFAULT_SAFE_HEIGHT, returnOf(runner).getReturnAltitude());
     assertEquals(1, bus.getPendingCount());
     assertEquals(0, bus.getFailedDeliveries());
   }
 
   @Test
   void sendsADroneHomeOnlyOncePerFlight() {
-    Drone q1 = drone("q1", new Vector3D(30, 40, 10));
-    q1.takeOff();
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
     MissionRunner runner = longHover(q1);
     policy.watch(q1, runner, HOME);
 
@@ -178,8 +221,7 @@ class ReturnHomePolicyTest {
 
   @Test
   void landingOrCrashingEndsTheTripHome() {
-    Drone q1 = drone("q1", new Vector3D(30, 40, 10));
-    q1.takeOff();
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
     policy.watch(q1, longHover(q1), HOME);
     policy.onEvent(lowBattery("q1"));
 
@@ -196,7 +238,7 @@ class ReturnHomePolicyTest {
   void sendsADroneHomeDuringTakeOff() {
     Drone q1 = drone("q1", new Vector3D(30, 40, 2));
     q1.takeOff();
-    assertEquals(ReturnHomePolicy.TAKING_OFF, q1.getState().name());
+    assertTrue(q1.isTakingOff());
     policy.watch(q1, longHover(q1), HOME);
 
     policy.onEvent(lowBattery("q1"));
@@ -206,18 +248,41 @@ class ReturnHomePolicyTest {
 
   @Test
   void theFlyingStateNameMatchesTheDrones() {
-    Drone q1 = drone("q1", new Vector3D(30, 40, 10));
-    q1.takeOff();
-    q1.climbComplete();
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
 
     assertEquals(ReturnHomePolicy.FLYING, q1.getState().name());
   }
 
   @Test
+  void watchingAgainSteersTheNewRunnerNotTheOldOne() {
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
+    MissionRunner oldRunner = longHover(q1);
+    policy.watch(q1, oldRunner, HOME);
+    MissionStep oldStep = oldRunner.getCurrentStep();
+
+    // A new mission gets a new runner
+    MissionRunner newRunner = longHover(q1);
+    policy.watch(q1, newRunner, HOME);
+    policy.onEvent(lowBattery("q1"));
+
+    assertSame(oldStep, oldRunner.getCurrentStep());
+    assertEquals(HOME, returnOf(newRunner).getHome());
+  }
+
+  @Test
+  void watchingAgainEndsTheOldTripHome() {
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
+    policy.watch(q1, longHover(q1), HOME);
+    policy.onEvent(lowBattery("q1"));
+
+    policy.watch(q1, longHover(q1), HOME);
+
+    assertFalse(policy.isGoingHome("q1"));
+  }
+
+  @Test
   void ignoresADroneThatIsLanding() {
-    Drone q1 = drone("q1", new Vector3D(30, 40, 10));
-    q1.takeOff();
-    q1.climbComplete();
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
     q1.land();
     MissionRunner runner = longHover(q1);
     policy.watch(q1, runner, HOME);
@@ -248,8 +313,7 @@ class ReturnHomePolicyTest {
 
   @Test
   void ignoresOtherEvents() {
-    Drone q1 = drone("q1", new Vector3D(30, 40, 10));
-    q1.takeOff();
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
     policy.watch(q1, longHover(q1), HOME);
 
     policy.onEvent(new SimulationEvent(SimulationEventType.ZONE_ENTERED, 1, "q1", "hospital"));
@@ -259,8 +323,7 @@ class ReturnHomePolicyTest {
 
   @Test
   void unwatchStopsIt() {
-    Drone q1 = drone("q1", new Vector3D(30, 40, 10));
-    q1.takeOff();
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
     policy.watch(q1, longHover(q1), HOME);
     policy.onEvent(lowBattery("q1"));
 
@@ -282,17 +345,34 @@ class ReturnHomePolicyTest {
 
   @Test
   void rejectsBadWatches() {
-    Drone q1 = drone("q1", new Vector3D(0, 0, 0));
+    Drone q1 = drone("q1", HOME);
     MissionRunner runner = longHover(q1);
+    Vector3D underground = new Vector3D(2, 3, -1);
+    Vector3D rooftop = new Vector3D(2, 3, 5);
 
     assertThrows(NullPointerException.class, () -> policy.watch(null, runner, HOME));
     assertThrows(NullPointerException.class, () -> policy.watch(q1, null, HOME));
     assertThrows(NullPointerException.class, () -> policy.watch(q1, runner, null));
-    Vector3D underground = new Vector3D(0, 0, -1);
     assertThrows(IllegalArgumentException.class, () -> policy.watch(q1, runner, underground));
+    assertThrows(IllegalArgumentException.class, () -> policy.watch(q1, runner, rooftop));
+  }
 
-    policy.watch(q1, runner, HOME);
-    assertThrows(IllegalArgumentException.class, () -> policy.watch(q1, runner, HOME));
+  @Test
+  void rejectsAHomeThatTwoDronesWouldShare() {
+    Drone q1 = drone("q1", HOME);
+    Drone q2 = drone("q2", new Vector3D(10, 0, 0));
+    policy.watch(q1, longHover(q1), HOME);
+    // Closer than the two radii added
+    double tooClose = q1.getRadius() + q2.getRadius() - 0.01;
+    Vector3D besideHome = new Vector3D(HOME.x() + tooClose, HOME.y(), 0);
+
+    assertThrows(IllegalArgumentException.class, () -> policy.watch(q2, longHover(q2), HOME));
+    assertThrows(IllegalArgumentException.class,
+        () -> policy.watch(q2, longHover(q2), besideHome));
+
+    // Far enough apart, and the same drone may keep its own home
+    policy.watch(q2, longHover(q2), new Vector3D(HOME.x() + tooClose + 0.02, HOME.y(), 0));
+    policy.watch(q1, longHover(q1), HOME);
   }
 
   @Test

@@ -1,17 +1,17 @@
 package dronesimulation.model.world;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.ControlGains;
+import dronesimulation.model.control.FlightController;
+import dronesimulation.model.control.ReturnToHomeController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.EventPublisher;
 import dronesimulation.model.events.SimulationEvent;
 import dronesimulation.model.events.SimulationEventType;
 import dronesimulation.model.events.SimulationListener;
-import dronesimulation.model.missions.GoToStep;
-import dronesimulation.model.missions.LandStep;
 import dronesimulation.model.missions.MissionPlan;
 import dronesimulation.model.missions.MissionRunner;
 import dronesimulation.model.missions.MissionStep;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -26,29 +26,36 @@ import java.util.Set;
  * <p>It is an ordinary {@link SimulationListener}: subscribe it to the event bus, and register
  * each drone with {@link #watch(Drone, MissionRunner, Vector3D)}. When a watched drone that is
  * taking off or flying reports {@link SimulationEventType#LOW_BATTERY}, the policy abandons the
- * rest of its mission and gives its runner a new plan:
- *
- * <ol>
- *   <li>climb straight up to the safe height, to clear buildings (a drone already higher stays at
- *       its height);
- *   <li>fly to above home at that height;
- *   <li>land.
- * </ol>
+ * rest of its mission and gives its runner a new plan that flies it home with
+ * {@link ReturnToHomeController}: climb to the safe height (a drone already higher keeps its
+ * height, and one close to home climbs less), fly to above home, and land there.
  *
  * <p>It then publishes {@link SimulationEventType#RETURN_HOME}. Each drone is sent home once per
  * flight: after it lands or crashes, a later low battery sends it home again.
  *
  * <p>Nothing happens for a drone that is not watched, or that is landing, landed, idle or crashed.
  * A drone that is already landing keeps landing where it is.
+ *
+ * <p>Limits:
+ *
+ * <ul>
+ *   <li>It relies on the drone reporting {@code LOW_BATTERY} again when it takes off with a low
+ *       battery. Without that, a drone that starts a new flight below the low level is never sent
+ *       home, and neither is one that crossed the level while landing.
+ *   <li>It does not check whether the battery can last the trip home.
+ *   <li>{@link ReturnToHomeController} flies multirotors, so only watch quadcopters and
+ *       hexacopters.
+ *   <li>Each drone needs its own pad: two homes closer than the two drones' radii added are
+ *       rejected, since the drones would collide over them.
+ * </ul>
  */
 public class ReturnHomePolicy implements SimulationListener {
 
   /** Default height in metres to climb to before flying home, above the tallest demo building. */
   public static final double DEFAULT_SAFE_HEIGHT = 40.0;
 
-  // State names from the drones package, pinned by ReturnHomePolicyTest
+  // State name from the drones package, pinned by ReturnHomePolicyTest
   static final String FLYING = "FLYING";
-  static final String TAKING_OFF = "TAKING_OFF";
 
   /** What the policy knows about one watched drone. */
   private record Watched(Drone drone, MissionRunner runner, Vector3D home) {
@@ -89,26 +96,45 @@ public class ReturnHomePolicy implements SimulationListener {
   /**
    * Starts watching a drone, so it is sent home when its battery runs low.
    *
+   * <p>Call it again whenever the drone gets a new {@link MissionRunner}, such as for a new
+   * mission or after the simulation is reset. Watching a drone id again replaces its drone, runner
+   * and home, and ends any trip home the old runner was on, so the policy never steers a runner
+   * that no longer flies the drone.
+   *
+   * <p>Example: {@code watch(q1, runner, new Vector3D(2, 3, 0))}. When q1 later reports low
+   * battery while flying, the runner flies it home to (2, 3) and the policy publishes
+   * {@code RETURN_HOME q1 "to (2.0, 3.0)"}.
+   *
    * @param drone the drone, not {@code null}
-   * @param runner the runner flying the drone's missions, not {@code null}
+   * @param runner the runner flying the drone's current mission, not {@code null}
    * @param home where the drone lands when sent home, usually its start pad; not {@code null} and
-   *     not below the ground
+   *     on the ground (height 0)
    * @throws NullPointerException if any argument is {@code null}
-   * @throws IllegalArgumentException if home is below the ground, or a drone with the same id is
-   *     already watched
+   * @throws IllegalArgumentException if home is not on the ground, or is so close to another
+   *     watched drone's home that the two drones would touch there
    */
   public void watch(Drone drone, MissionRunner runner, Vector3D home) {
     Objects.requireNonNull(drone, "drone must not be null");
     Objects.requireNonNull(runner, "runner must not be null");
     Objects.requireNonNull(home, "home must not be null");
-    // Vector3D is always finite, so only the height needs checking
-    if (home.z() < 0) {
-      throw new IllegalArgumentException("Home must not be below the ground: " + home);
+    // The drone always lands at height 0, so a rooftop home would take it down through the roof
+    if (home.z() != 0) {
+      throw new IllegalArgumentException(
+          "Home must be on the ground (height 0), where the drone lands: " + home);
     }
-    if (watched.containsKey(drone.getId())) {
-      throw new IllegalArgumentException("Drone already watched: " + drone.getId());
+    String id = drone.getId();
+    for (Watched other : watched.values()) {
+      if (other.drone().getId().equals(id)) {
+        continue;
+      }
+      double apart = home.subtract(other.home()).magnitude();
+      if (apart <= drone.getRadius() + other.drone().getRadius()) {
+        throw new IllegalArgumentException("Home " + home + " of " + id
+            + " is too close to the home of " + other.drone().getId() + ": " + other.home());
+      }
     }
-    watched.put(drone.getId(), new Watched(drone, runner, home));
+    watched.put(id, new Watched(drone, runner, home));
+    goingHome.remove(id);
   }
 
   /**
@@ -161,15 +187,8 @@ public class ReturnHomePolicy implements SimulationListener {
   }
 
   private void sendHome(Watched target) {
-    Vector3D now = target.drone().getPosition();
     Vector3D home = target.home();
-    double height = Math.max(now.z(), safeHeight);
-
-    List<MissionStep> steps = new ArrayList<>();
-    steps.add(new GoToStep(new Vector3D(now.x(), now.y(), height)));
-    steps.add(new GoToStep(new Vector3D(home.x(), home.y(), height)));
-    steps.add(new LandStep());
-    target.runner().divert(new MissionPlan(steps));
+    target.runner().divert(new MissionPlan(List.of(new FlyHomeStep(home, safeHeight))));
 
     String id = target.drone().getId();
     goingHome.add(id);
@@ -179,7 +198,45 @@ public class ReturnHomePolicy implements SimulationListener {
 
   // Only a drone on its way up or in normal flight can turn back
   private static boolean canTurnBack(Drone drone) {
-    String state = drone.getState().name();
-    return state.equals(FLYING) || state.equals(TAKING_OFF);
+    return drone.isTakingOff() || drone.getState().name().equals(FLYING);
+  }
+
+  /** Flies the drone home with {@link ReturnToHomeController} and ends once it has landed there. */
+  private static final class FlyHomeStep implements MissionStep {
+
+    private final Vector3D home;
+    private final double altitude;
+    private final ReturnToHomeController controller;
+
+    FlyHomeStep(Vector3D home, double altitude) {
+      this.home = home;
+      this.altitude = altitude;
+      this.controller = new ReturnToHomeController(home, altitude, ControlGains.DEFAULT);
+    }
+
+    @Override
+    public boolean isValidFor(Drone drone) {
+      return true;
+    }
+
+    @Override
+    public void execute(Drone drone, double dt) {
+      // The controller does the flying, and ground contact finishes the landing
+    }
+
+    @Override
+    public boolean isComplete(Drone drone) {
+      return controller.hasArrived(drone);
+    }
+
+    @Override
+    public MissionStep copy() {
+      return new FlyHomeStep(home, altitude);
+    }
+
+    @Override
+    public FlightController controller() {
+      return controller;
+    }
   }
 }
