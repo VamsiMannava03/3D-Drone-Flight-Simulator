@@ -53,6 +53,13 @@ class NoFlyZoneTest {
   }
 
   @Test
+  void isACircleNotASquare() {
+    // 40 m along each axis is inside a 50 m square but 56.6 m from the centre
+    assertFalse(hospital.contains(new Vector3D(40, 40, 10)));
+    assertFalse(hospital.contains(new Vector3D(-40, -40, 10)));
+  }
+
+  @Test
   void worksWithAnOffCentreZone() {
     NoFlyZone zone = new NoFlyZone("park", 100, 100, 10, 20);
 

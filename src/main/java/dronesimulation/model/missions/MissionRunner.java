@@ -1,7 +1,7 @@
 package dronesimulation.model.missions;
 
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.FlightController;
-import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.EventPublisher;
@@ -36,6 +36,7 @@ public final class MissionRunner {
   private FlightController hold = NullFlightController.INSTANCE;
   private String failure;
   private EventPublisher events = NullEventPublisher.INSTANCE;
+  private final AirData air;
 
   /**
    * Creates a runner that starts at the first step.
@@ -45,7 +46,22 @@ public final class MissionRunner {
    * @throws NullPointerException if either argument is {@code null}
    */
   public MissionRunner(MissionPlan plan, Drone drone) {
+    this(plan, drone, AirData.CALM);
+  }
+
+  /**
+   * Creates a runner that starts at the first step and tells the steps the air the drone flies
+   * in, so a plane's controllers know the wind. Pass the same atmosphere and wind the physics
+   * uses.
+   *
+   * @param plan the mission to run, not {@code null}
+   * @param drone the drone that flies it, not {@code null}
+   * @param air the atmosphere and wind, not {@code null}
+   * @throws NullPointerException if any argument is {@code null}
+   */
+  public MissionRunner(MissionPlan plan, Drone drone, AirData air) {
     this.drone = Objects.requireNonNull(drone, "drone must not be null");
+    this.air = Objects.requireNonNull(air, "air must not be null");
     load(plan);
   }
 
@@ -53,7 +69,8 @@ public final class MissionRunner {
    * Runs the current step for one simulation step. Call it before {@link #getController()} each
    * step, even while the drone is inactive, since starting a take-off is done here. When a step
    * completes, the next one is started at once, so its controller is ready. The mission is
-   * aborted if the drone has crashed, or if a step cannot start; see {@link #getFailure()}. Does
+   * aborted if the drone has crashed, if a plane's launch has failed, or if a step cannot start;
+   * see {@link #getFailure()}. Does
    * nothing once the mission has ended.
    *
    * @param dt the time step in seconds, positive and finite
@@ -65,6 +82,9 @@ public final class MissionRunner {
     }
     if (isRunning() && drone.isCrashed()) {
       fail("The drone crashed");
+    }
+    if (isRunning() && Planes.launchFailed(drone)) {
+      fail("The launch failed: the plane is back on the ground");
     }
     if (!isRunning() || (!started && !startCurrent())) {
       return;
@@ -103,7 +123,7 @@ public final class MissionRunner {
   public void abort() {
     if (isRunning()) {
       aborted = true;
-      hold = new HoverController(drone.getPosition());
+      hold = Planes.holdAt(drone, drone.getPosition(), air);
       endTakeOff();
     }
   }
@@ -187,7 +207,7 @@ public final class MissionRunner {
 
   private boolean startCurrent() {
     try {
-      steps.get(current).start(drone);
+      steps.get(current).start(drone, air);
     } catch (RuntimeException e) {
       fail(nameOf(steps.get(current)) + " could not start: " + e.getMessage());
       return false;

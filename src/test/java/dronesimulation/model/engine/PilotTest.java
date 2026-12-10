@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
@@ -42,6 +43,13 @@ public class PilotTest {
   }
 
   @Test
+  public void aPilotOnAMissionWithAirDataFliesItToo() {
+    Pilot pilot = Pilot.onMission(drone(), new MissionPlan(List.of(new GoToStep(Vector3D.UP))),
+        AirData.CALM);
+    assertSame(pilot.mission().orElseThrow().getController(), pilot.flightController());
+  }
+
+  @Test
   public void rejectsMissingParts() {
     FlightController none = NullFlightController.INSTANCE;
     assertThrows(NullPointerException.class, () -> new Pilot(null, none));
@@ -50,5 +58,7 @@ public class PilotTest {
     assertThrows(NullPointerException.class, () -> Pilot.onMission(drone(), null));
     assertThrows(NullPointerException.class, () -> Pilot.onMission(null,
         new MissionPlan(List.of(new GoToStep(Vector3D.UP)))));
+    assertThrows(NullPointerException.class, () -> Pilot.onMission(drone(),
+        new MissionPlan(List.of(new GoToStep(Vector3D.UP))), null));
   }
 }

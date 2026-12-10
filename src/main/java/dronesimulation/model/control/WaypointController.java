@@ -16,6 +16,11 @@ import java.util.Optional;
  * integral between steps: use one controller per drone and call {@link #reset()} when it is
  * assigned again. Not thread safe.
  *
+ * <p>It reads the drone's position and velocity through its {@link NavigationSensors}, once each
+ * per call, both to fly and to decide whether it has arrived; by default they are exact. So it
+ * arrives where its sensors say the point is: with a position bias the drone stops the bias away
+ * from the real point.
+ *
  * <p>A drone that is not active (idle, landed or crashed) gets {@link ControlCommand#IDLE}, and
  * the time it spends parked does not build up the integral.
  */
@@ -54,10 +59,27 @@ public final class WaypointController implements FlightController {
    */
   public WaypointController(Vector3D target, double arrivalDistance, double arrivalSpeed,
       ControlGains gains) {
+    this(target, arrivalDistance, arrivalSpeed, gains, NavigationSensors.EXACT);
+  }
+
+  /**
+   * Creates a waypoint controller that reads the drone through the given sensors, both to fly and
+   * to decide whether it has arrived.
+   *
+   * @param target the point to fly to, not {@code null}
+   * @param arrivalDistance how close counts as arrived, in metres, positive and finite
+   * @param arrivalSpeed how slow counts as arrived, in m/s, positive and finite
+   * @param gains the tuning, not {@code null}
+   * @param sensors the sensors to read the drone through, not {@code null}
+   * @throws NullPointerException if the point, the gains or the sensors are {@code null}
+   * @throws IllegalArgumentException if an arrival limit is not positive and finite
+   */
+  public WaypointController(Vector3D target, double arrivalDistance, double arrivalSpeed,
+      ControlGains gains, NavigationSensors sensors) {
     this.target = Objects.requireNonNull(target, "target must not be null");
     this.arrivalDistance = requirePositive("arrivalDistance", arrivalDistance);
     this.arrivalSpeed = requirePositive("arrivalSpeed", arrivalSpeed);
-    this.loop = PositionLoop.threeAxis(gains);
+    this.loop = PositionLoop.threeAxis(gains, sensors);
   }
 
   private static double requirePositive(String name, double value) {
@@ -113,24 +135,40 @@ public final class WaypointController implements FlightController {
     return loop.getGains();
   }
 
+  /**
+   * Returns the sensors it reads the drone through.
+   *
+   * @return the sensors; {@link NavigationSensors#EXACT} unless others were given
+   */
+  public NavigationSensors getSensors() {
+    return loop.getSensors();
+  }
+
   @Override
   public ControlCommand decide(Drone drone, double dt) {
     return loop.command(drone, target, dt);
   }
 
   /**
-   * Returns whether the drone is at the point: at most the arrival distance away and moving at
-   * most the arrival speed.
+   * Returns whether the drone is at the point, as its sensors measure it: at most the arrival
+   * distance away and moving at most the arrival speed. Each call reads each sensor once, even for
+   * a drone that is not active, so with a noisy sensor it sees a different error than
+   * {@link #decide(Drone, double)} in the same step, and the answer can change from one call to
+   * the next while the drone hovers at the edge. One lucky reading is enough: a mission step that
+   * ends at the first {@code true} can end while the drone is really a little farther away or
+   * faster than the limits. Keep the noise well below the arrival limits; see
+   * {@link NavigationSensors} for what a reading costs.
    *
    * @param drone the drone being controlled, not {@code null}
    * @return {@code true} when the drone is both close and slow enough
-   * @throws NullPointerException if the drone is {@code null}
+   * @throws NullPointerException if the drone is {@code null}, or a sensor returns {@code null}
    */
   @Override
   public boolean hasArrived(Drone drone) {
     Objects.requireNonNull(drone, "drone must not be null");
-    boolean close = target.subtract(drone.getPosition()).magnitude() <= arrivalDistance;
-    boolean slow = drone.getVelocity().magnitude() <= arrivalSpeed;
+    NavigationSensors sensors = loop.getSensors();
+    boolean close = target.subtract(sensors.readPosition(drone)).magnitude() <= arrivalDistance;
+    boolean slow = sensors.readVelocity(drone).magnitude() <= arrivalSpeed;
     return close && slow;
   }
 

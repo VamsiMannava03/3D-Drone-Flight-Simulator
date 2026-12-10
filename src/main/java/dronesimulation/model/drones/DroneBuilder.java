@@ -122,6 +122,8 @@ public final class DroneBuilder {
     return switch (type) {
       case QUADCOPTER -> new Quadcopter(id, mass, maxThrust, radius, dragArea, battery, position);
       case HEXACOPTER -> new Hexacopter(id, mass, maxThrust, radius, dragArea, battery, position);
+      case FIXED_WING ->
+          new FixedWing(id, mass, maxThrust, radius, dragArea, type.wing(), battery, position);
     };
   }
 }

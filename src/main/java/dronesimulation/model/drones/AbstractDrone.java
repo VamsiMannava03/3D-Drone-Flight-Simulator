@@ -14,12 +14,17 @@ import java.util.Optional;
  * Shared behavior of every drone type (Template Method pattern).
  *
  * <p>Holds the throttle, thrust direction and lifecycle state, and applies the landing rule.
- * {@link #ownForces()} is the template: it adds the thrust and the type's {@link #extraForces()},
- * such as a fixed wing's lift. A new drone starts idle and at rest, with the throttle off and
+ * {@link #ownForces()} is the template: it adds the thrust and the type's {@link #extraForces()}.
+ * A fixed wing's lift is not one of them: it needs the air, so the engine's
+ * {@link dronesimulation.model.physics.LiftForce} adds it from {@link #getWing()}. The nose
+ * follows the thrust direction ({@link #getNoseDirection()}), so a fixed-wing type only needs to
+ * override {@link #getWing()}. A new drone starts idle and at rest, with the throttle off and
  * pointing up.
  *
  * <p>It reports take-off, landing, crash, low battery, an empty battery and payload drops to its
- * {@link EventPublisher}, once each time they happen.
+ * {@link EventPublisher}, once each time they happen. Low battery is reported when the level
+ * drops below {@link #LOW_BATTERY_LEVEL}, and again at each take-off while it is below, so
+ * listeners hear it on every flight that starts low.
  */
 public abstract class AbstractDrone implements Drone {
 
@@ -76,7 +81,8 @@ public abstract class AbstractDrone implements Drone {
   }
 
   /**
-   * Returns the forces this type adds on top of thrust. Override it to add, for example, lift.
+   * Returns the forces this type adds on top of thrust. Lift is not one of them: it comes from
+   * {@link dronesimulation.model.physics.LiftForce} and {@link #getWing()}.
    *
    * @return the extra force in newtons; {@link Vector3D#ZERO} here
    */
@@ -132,6 +138,17 @@ public abstract class AbstractDrone implements Drone {
     this.throttle = throttle;
   }
 
+  /**
+   * Returns the direction the nose points in: the thrust direction, since a fixed-wing drone's
+   * propeller pushes along its nose. It only matters for a drone with a wing.
+   *
+   * @return the thrust direction
+   */
+  @Override
+  public Vector3D getNoseDirection() {
+    return getThrustDirection();
+  }
+
   @Override
   public Vector3D getThrustDirection() {
     return thrustDirection;
@@ -161,8 +178,7 @@ public abstract class AbstractDrone implements Drone {
       double before = battery.getLevel();
       battery.drain(throttle, dt);
       if (before >= LOW_BATTERY_LEVEL && battery.getLevel() < LOW_BATTERY_LEVEL) {
-        publish(SimulationEventType.LOW_BATTERY,
-            String.format(Locale.ROOT, "%.1f%%", battery.getLevel() * 100));
+        reportLowBattery();
       }
       if (before > 0 && battery.isEmpty()) {
         publish(SimulationEventType.BATTERY_DEPLETED, "");
@@ -173,8 +189,8 @@ public abstract class AbstractDrone implements Drone {
   /**
    * {@inheritDoc}
    *
-   * <p>On a soft touchdown the drone stops; a drone that was still flying goes through landing
-   * first.
+   * <p>On a soft touchdown the drone stops and its throttle is turned off; a drone that was still
+   * flying goes through landing first.
    */
   @Override
   public void onGroundContact(double verticalSpeed) {
@@ -197,19 +213,34 @@ public abstract class AbstractDrone implements Drone {
     }
     state = state.touchDown();
     velocity = Vector3D.ZERO;
+    throttle = 0;
     publish(SimulationEventType.LANDED, "");
   }
 
   @Override
   public void takeOff() {
+    checkCanTakeOff();
+    state = state.takeOff();
+    publish(SimulationEventType.TOOK_OFF, "");
+    if (battery.getLevel() < LOW_BATTERY_LEVEL) {
+      reportLowBattery();
+    }
+  }
+
+  /**
+   * Checks that the drone can leave the ground. Here its thrust must beat its weight; a type that
+   * takes off another way overrides this. Missions skip the thrust check for any drone with a
+   * wing, so a winged type that cannot lift itself must override this.
+   *
+   * @throws IllegalStateException if the drone is too heavy to lift
+   */
+  protected void checkCanTakeOff() {
     double weight = getMass() * PhysicsConstants.GRAVITY;
     if (weight >= maxThrust) {
       throw new IllegalStateException(String.format(Locale.ROOT,
           "Drone %s is too heavy to lift: it weighs %.1f N but has only %.1f N of thrust",
           id, weight, maxThrust));
     }
-    state = state.takeOff();
-    publish(SimulationEventType.TOOK_OFF, "");
   }
 
   @Override
@@ -222,6 +253,11 @@ public abstract class AbstractDrone implements Drone {
     state = state.land();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>It also turns the throttle off.
+   */
   @Override
   public void crash() {
     crash("");
@@ -229,6 +265,7 @@ public abstract class AbstractDrone implements Drone {
 
   private void crash(String details) {
     state = state.crash();
+    throttle = 0;
     publish(SimulationEventType.CRASHED, details);
   }
 
@@ -280,6 +317,11 @@ public abstract class AbstractDrone implements Drone {
   }
 
   @Override
+  public boolean isFlying() {
+    return state == FlyingState.INSTANCE;
+  }
+
+  @Override
   public boolean isLanded() {
     return state == LandedState.INSTANCE;
   }
@@ -328,6 +370,11 @@ public abstract class AbstractDrone implements Drone {
   @Override
   public DragArea getDragArea() {
     return dragArea;
+  }
+
+  private void reportLowBattery() {
+    publish(SimulationEventType.LOW_BATTERY,
+        String.format(Locale.ROOT, "%.1f%%", battery.getLevel() * 100));
   }
 
   private void publish(SimulationEventType type, String details) {

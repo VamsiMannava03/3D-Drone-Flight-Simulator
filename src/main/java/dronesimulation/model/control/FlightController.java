@@ -8,13 +8,16 @@ import java.util.Optional;
  * The autopilot of a drone: decides each step how hard and in which direction the drone should
  * push (Strategy pattern).
  *
- * <p>Hover, altitude hold, waypoint and return-to-home are separate implementations, so a drone's
- * behaviour can be swapped mid-flight without changing the drone. A controller only reads the
- * drone and returns a {@link ControlCommand}; it never changes the drone itself. Applying the
- * command and moving the drone is the job of the simulation loop and the physics engine.
+ * <p>Hover, altitude hold, waypoint, return-to-home and fixed-wing flight are separate
+ * implementations, so a drone's behaviour can be swapped mid-flight without changing the drone. A
+ * controller only reads the drone and returns a {@link ControlCommand}; it never changes the drone
+ * itself. Applying the command and moving the drone is the job of the simulation loop and the
+ * physics engine.
  *
  * <p>Implementations must be deterministic: the same drone state and history give the same
- * command, with no randomness and no dependence on wall-clock time.
+ * command, with no randomness of their own and no dependence on wall-clock time. Measurement
+ * noise may only come in through seeded sensors (see {@link NavigationSensors}); then the same
+ * seed and the same sequence of calls give the same commands.
  *
  * <p>Not to be confused with the MVC controller in {@code dronesimulation.controller}, which turns
  * user input into commands on the model.

@@ -33,17 +33,21 @@ import java.util.Objects;
  * {@link #reset()} when such a drone is released. The vertical-only loop ignores the horizontal
  * position and speed, so it always pushes straight up.
  *
- * <p>The loop only reads the drone. It remembers its integral between steps, so every drone needs
- * its own loop. Not thread safe.
+ * <p>It reads the drone's position and velocity through its {@link NavigationSensors}, each sensor
+ * once per command, and only for an active drone; with {@link NavigationSensors#EXACT} it sees the
+ * true values. The loop only reads the drone. It remembers its integral between steps, so every
+ * drone needs its own loop. Not thread safe.
  */
 final class PositionLoop {
 
   private final ControlGains gains;
+  private final NavigationSensors sensors;
   private final boolean holdsHorizontal;
   private Vector3D integral = Vector3D.ZERO;
 
-  private PositionLoop(ControlGains gains, boolean holdsHorizontal) {
+  private PositionLoop(ControlGains gains, NavigationSensors sensors, boolean holdsHorizontal) {
     this.gains = Objects.requireNonNull(gains, "gains must not be null");
+    this.sensors = Objects.requireNonNull(sensors, "sensors must not be null");
     this.holdsHorizontal = holdsHorizontal;
   }
 
@@ -54,7 +58,19 @@ final class PositionLoop {
    * @return a new loop with an empty integral
    */
   static PositionLoop threeAxis(ControlGains gains) {
-    return new PositionLoop(gains, true);
+    return threeAxis(gains, NavigationSensors.EXACT);
+  }
+
+  /**
+   * Creates a loop that controls the position on all three axes, reading the drone through the
+   * given sensors.
+   *
+   * @param gains the tuning, not {@code null}
+   * @param sensors the sensors to read the drone through, not {@code null}
+   * @return a new loop with an empty integral
+   */
+  static PositionLoop threeAxis(ControlGains gains, NavigationSensors sensors) {
+    return new PositionLoop(gains, sensors, true);
   }
 
   /**
@@ -64,7 +80,19 @@ final class PositionLoop {
    * @return a new loop with an empty integral
    */
   static PositionLoop verticalOnly(ControlGains gains) {
-    return new PositionLoop(gains, false);
+    return verticalOnly(gains, NavigationSensors.EXACT);
+  }
+
+  /**
+   * Creates a loop that controls only the height and always pushes straight up, reading the drone
+   * through the given sensors.
+   *
+   * @param gains the tuning, not {@code null}
+   * @param sensors the sensors to read the drone through, not {@code null}
+   * @return a new loop with an empty integral
+   */
+  static PositionLoop verticalOnly(ControlGains gains, NavigationSensors sensors) {
+    return new PositionLoop(gains, sensors, false);
   }
 
   /**
@@ -77,14 +105,25 @@ final class PositionLoop {
   }
 
   /**
+   * Returns the sensors the loop reads the drone through.
+   *
+   * @return the sensors
+   */
+  NavigationSensors getSensors() {
+    return sensors;
+  }
+
+  /**
    * Works out the command that moves the drone toward the target, and updates the integral. A
-   * drone that is not active gets {@link ControlCommand#IDLE} and the integral does not change.
+   * drone that is not active gets {@link ControlCommand#IDLE}, its sensors are not read and the
+   * integral does not change.
    *
    * @param drone the drone, only read
    * @param target where the drone should be
    * @param dt the time step in seconds, positive and finite
    * @return the command for this step
-   * @throws NullPointerException if the drone or the target is {@code null}
+   * @throws NullPointerException if the drone or the target is {@code null}, or a sensor returns
+   *     {@code null}
    * @throws IllegalArgumentException if {@code dt} is not positive and finite
    */
   ControlCommand command(Drone drone, Vector3D target, double dt) {
@@ -96,8 +135,8 @@ final class PositionLoop {
     if (!drone.isActive()) {
       return ControlCommand.IDLE;
     }
-    Vector3D error = target.subtract(drone.getPosition());
-    Vector3D velocity = drone.getVelocity();
+    Vector3D error = target.subtract(sensors.readPosition(drone));
+    Vector3D velocity = sensors.readVelocity(drone);
     if (!holdsHorizontal) {
       error = new Vector3D(0, 0, error.z());
       velocity = new Vector3D(0, 0, velocity.z());

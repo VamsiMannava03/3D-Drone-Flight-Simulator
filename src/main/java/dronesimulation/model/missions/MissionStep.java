@@ -1,5 +1,6 @@
 package dronesimulation.model.missions;
 
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.drones.Drone;
 
@@ -29,6 +30,19 @@ public interface MissionStep {
    */
   default void start(Drone drone) {
     // nothing to set up
+  }
+
+  /**
+   * Starts this step knowing the air the drone flies in, so a plane's controllers get the real
+   * wind. Called by {@link MissionRunner} instead of {@link #start(Drone)}; by default it ignores
+   * the air and calls that.
+   *
+   * @param drone the drone to act on, not {@code null}
+   * @param air the atmosphere and wind the drone flies in, not {@code null}
+   * @throws IllegalStateException if the drone cannot do this step in its current state
+   */
+  default void start(Drone drone, AirData air) {
+    start(drone);
   }
 
   /**
