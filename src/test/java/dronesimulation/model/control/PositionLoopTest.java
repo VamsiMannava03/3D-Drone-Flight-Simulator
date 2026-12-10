@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.drones.sensors.BiasedSensor;
+import dronesimulation.model.drones.sensors.Sensor;
+import dronesimulation.model.drones.sensors.Sensors;
 import dronesimulation.model.physics.PhysicsConstants;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -315,5 +318,131 @@ public class PositionLoopTest {
         () -> loop.command(sinking, HOME, Double.POSITIVE_INFINITY));
 
     assertNoMemory(loop);
+  }
+
+  @Test
+  public void byDefaultItReadsTheDroneThroughExactSensors() {
+    assertSame(NavigationSensors.EXACT, PositionLoop.threeAxis(ControlGains.DEFAULT).getSensors());
+    assertSame(NavigationSensors.EXACT,
+        PositionLoop.verticalOnly(ControlGains.DEFAULT).getSensors());
+    NavigationSensors sensors = new NavigationSensors(Sensors.POSITION, Sensors.VELOCITY);
+    assertSame(sensors, PositionLoop.threeAxis(ControlGains.DEFAULT, sensors).getSensors());
+    assertSame(sensors, PositionLoop.verticalOnly(ControlGains.DEFAULT, sensors).getSensors());
+  }
+
+  @Test
+  public void aBiasedPositionReadingMakesItFlyFromWhereItThinksItIs() {
+    // a GPS that reads 1 m east: the same two commands as for a drone really 1 m east
+    PositionLoop biased = PositionLoop.threeAxis(ControlGains.DEFAULT, new NavigationSensors(
+        new BiasedSensor(Sensors.POSITION, new Vector3D(1, 0, 0)), Sensors.VELOCITY));
+    PositionLoop exact = PositionLoop.threeAxis(ControlGains.DEFAULT);
+    Vector3D velocity = new Vector3D(0.3, 0, 0.1);
+    TestDrone here = new TestDrone(new Vector3D(0, 0, 10), velocity);
+    TestDrone east = new TestDrone(new Vector3D(1, 0, 10), velocity);
+    for (int step = 0; step < 2; step++) {
+      assertEquals(exact.command(east, HOME, DT), biased.command(here, HOME, DT), "step " + step);
+    }
+  }
+
+  @Test
+  public void aBiasedVelocityReadingIsUsedOnAllThreeAxes() {
+    // a still drone whose speed sensor reads b gets the commands for a drone really moving at b
+    Vector3D bias = new Vector3D(0.5, -0.3, -0.2);
+    PositionLoop biased = PositionLoop.threeAxis(ControlGains.DEFAULT, new NavigationSensors(
+        Sensors.POSITION, new BiasedSensor(Sensors.VELOCITY, bias)));
+    PositionLoop exact = PositionLoop.threeAxis(ControlGains.DEFAULT);
+    TestDrone still = new TestDrone(new Vector3D(1, 1, 9));
+    TestDrone moving = new TestDrone(new Vector3D(1, 1, 9), bias);
+    for (int step = 0; step < 2; step++) {
+      assertEquals(exact.command(moving, HOME, DT), biased.command(still, HOME, DT),
+          "step " + step);
+    }
+  }
+
+  @Test
+  public void itReadsEachSensorOncePerCommandAndNotWhenParked() {
+    CountingSensor position = new CountingSensor(Sensors.POSITION);
+    CountingSensor velocity = new CountingSensor(Sensors.VELOCITY);
+    PositionLoop counted =
+        PositionLoop.threeAxis(ControlGains.DEFAULT, new NavigationSensors(position, velocity));
+    TestDrone drone = new TestDrone(new Vector3D(2, 0, 8));
+
+    counted.command(drone, HOME, DT);
+    assertEquals(1, position.reads());
+    assertEquals(1, velocity.reads());
+
+    drone.setActive(false);
+    counted.command(drone, HOME, DT);
+    assertEquals(1, position.reads(), "a parked drone is not measured");
+    assertEquals(1, velocity.reads());
+  }
+
+  @Test
+  public void theVerticalOnlyLoopUsesOnlyTheHeightFromItsSensors() {
+    TestDrone drone = new TestDrone(new Vector3D(0, 0, 9), new Vector3D(0, 0, 0.2));
+    ControlCommand exact = PositionLoop.verticalOnly(ControlGains.DEFAULT).command(drone, HOME, DT);
+
+    // sideways errors in both readings change nothing
+    PositionLoop sideways = PositionLoop.verticalOnly(ControlGains.DEFAULT, new NavigationSensors(
+        new BiasedSensor(Sensors.POSITION, new Vector3D(5, -3, 0)),
+        new BiasedSensor(Sensors.VELOCITY, new Vector3D(2, 2, 0))));
+    assertEquals(exact, sideways.command(drone, HOME, DT));
+
+    // a height error does: it flies as if 0.5 m higher
+    PositionLoop higher = PositionLoop.verticalOnly(ControlGains.DEFAULT, new NavigationSensors(
+        new BiasedSensor(Sensors.POSITION, new Vector3D(0, 0, 0.5)), Sensors.VELOCITY));
+    TestDrone raised = new TestDrone(new Vector3D(0, 0, 9.5), new Vector3D(0, 0, 0.2));
+    assertEquals(PositionLoop.verticalOnly(ControlGains.DEFAULT).command(raised, HOME, DT),
+        higher.command(drone, HOME, DT));
+  }
+
+  @Test
+  public void theVerticalOnlyLoopUsesTheVerticalSpeedFromItsSensor() {
+    PositionLoop biased = PositionLoop.verticalOnly(ControlGains.DEFAULT, new NavigationSensors(
+        Sensors.POSITION, new BiasedSensor(Sensors.VELOCITY, new Vector3D(0, 0, 0.3))));
+    TestDrone drone = new TestDrone(new Vector3D(0, 0, 9), new Vector3D(0, 0, 0.2));
+    TestDrone faster = new TestDrone(new Vector3D(0, 0, 9), new Vector3D(0, 0, 0.5));
+    assertEquals(PositionLoop.verticalOnly(ControlGains.DEFAULT).command(faster, HOME, DT),
+        biased.command(drone, HOME, DT));
+  }
+
+  @Test
+  public void theVerticalOnlyLoopAlsoReadsEachSensorOncePerCommand() {
+    CountingSensor position = new CountingSensor(Sensors.POSITION);
+    CountingSensor velocity = new CountingSensor(Sensors.VELOCITY);
+    PositionLoop counted =
+        PositionLoop.verticalOnly(ControlGains.DEFAULT, new NavigationSensors(position, velocity));
+    TestDrone drone = new TestDrone(new Vector3D(2, 0, 8));
+
+    counted.command(drone, HOME, DT);
+    assertEquals(1, position.reads());
+    assertEquals(1, velocity.reads());
+
+    drone.setActive(false);
+    counted.command(drone, HOME, DT);
+    assertEquals(1, position.reads(), "a parked drone is not measured");
+    assertEquals(1, velocity.reads());
+  }
+
+  @Test
+  public void aSensorThatReturnsNullIsReportedByName() {
+    Sensor broken = d -> null;
+    TestDrone drone = new TestDrone(HOME);
+    assertEquals("position sensor returned null", assertThrows(NullPointerException.class,
+        () -> PositionLoop.threeAxis(ControlGains.DEFAULT,
+            new NavigationSensors(broken, Sensors.VELOCITY)).command(drone, HOME, DT))
+        .getMessage());
+    assertEquals("velocity sensor returned null", assertThrows(NullPointerException.class,
+        () -> PositionLoop.verticalOnly(ControlGains.DEFAULT,
+            new NavigationSensors(Sensors.POSITION, broken)).command(drone, HOME, DT))
+        .getMessage());
+  }
+
+  @Test
+  public void rejectsMissingSensors() {
+    assertEquals("sensors must not be null", assertThrows(NullPointerException.class,
+        () -> PositionLoop.threeAxis(ControlGains.DEFAULT, null)).getMessage());
+    assertEquals("sensors must not be null", assertThrows(NullPointerException.class,
+        () -> PositionLoop.verticalOnly(ControlGains.DEFAULT, null)).getMessage());
   }
 }
