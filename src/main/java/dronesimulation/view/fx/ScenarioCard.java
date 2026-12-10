@@ -93,6 +93,8 @@ final class ScenarioCard extends VBox {
     Button dice = new Button(null, Icons.of(Icons.DICE));
     dice.getStyleClass().addAll("icon-button", "ghost");
     dice.setTooltip(new Tooltip("Try a random seed"));
+    // Not part of the simulation: this only picks a seed, which is then shown and used for the
+    // run, so the run itself still comes from a seeded generator and can be repeated.
     Random random = new Random();
     dice.setOnAction(e -> {
       this.seed = random.nextInt(1000);

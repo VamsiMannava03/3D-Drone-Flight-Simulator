@@ -178,6 +178,49 @@ public class CollisionTest {
     assertTrue(engine.snapshot().drones().get(0).position().x() > 1, "and the wind moves it");
   }
 
+  @Test
+  public void aWreckBlownAgainstAWallStillFallsToTheGround() {
+    Force windy = new AtmosphericDrag(new StandardAtmosphere(),
+        new ConstantWind(new Vector3D(10, 0, 0)));
+    Building wall = Building.block("Wall", 10, 0, 2, 20, 20);
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(
+        List.of(new Gravity(), windy),
+        List.of(pilot("q1", new Vector3D(0, 0, 5), new WaypointController(new Vector3D(20, 0, 5)))),
+        List.of(wall)));
+
+    run(engine, 1500);
+
+    DroneSnapshot wreck = engine.snapshot().drones().get(0);
+    assertEquals("CRASHED", wreck.state());
+    assertEquals(0, wreck.position().z(), "the wind holds it to the wall, but it still falls");
+  }
+
+  @Test
+  public void collisionsAreCheckedAfterTheDronesMove() {
+    // 0.31 m from the wall at 9 m, with a 0.3 m radius: clear now, touching after one step
+    Pilot q1 = pilot("q1", new Vector3D(8.69, 0, 5), NullFlightController.INSTANCE);
+    q1.drone().setVelocity(new Vector3D(3, 0, 0));
+    SimulationEngine engine = engine(List.of(Building.block("Wall", 10, 0, 2, 20, 20)), q1);
+
+    engine.step();
+
+    assertTrue(engine.snapshot().drones().get(0).crashed(), "it crashed in the step it hit");
+  }
+
+  @Test
+  public void aDroneThatCrashesWhileClimbingDoesNotKeepRising() {
+    Pilot a = pilot("a", new Vector3D(0, 0, 10), NullFlightController.INSTANCE);
+    a.drone().setVelocity(new Vector3D(0, 0, 3));
+    SimulationEngine engine = engine(List.of(), a,
+        pilot("b", new Vector3D(0.5, 0, 10), NullFlightController.INSTANCE));
+
+    engine.step();
+
+    DroneSnapshot wreck = engine.snapshot().drones().get(0);
+    assertTrue(wreck.crashed());
+    assertTrue(wreck.velocity().z() <= 0, "it only falls: " + wreck.velocity());
+  }
+
   /** Runs until the first drone's wreck lies on the ground, and gives the time. */
   private static double timeToLand(SimulationEngine engine) {
     for (int step = 0; step < 1000; step++) {

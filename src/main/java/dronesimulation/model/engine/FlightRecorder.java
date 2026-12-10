@@ -19,7 +19,7 @@ import java.util.Map;
  * it knows, the user's orders and targets reached, with {@link #add(FlightEvent)}.
  *
  * <p>The report (how far, how high and how long each drone flew) is measured after every step
- * with {@link #afterStep(double, List)}, since those are not events.
+ * with {@link #afterStep(double, double, List)}, since those are not events.
  */
 final class FlightRecorder implements SimulationListener {
 

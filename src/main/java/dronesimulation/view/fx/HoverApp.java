@@ -322,7 +322,14 @@ public final class HoverApp extends Application implements SimulationView {
     }
     Vector3D target = new Vector3D(point.x(), point.y(),
         Math.max(SimulationEngine.MIN_ORDER_ALTITUDE, point.z()));
-    if (hover.flyTo(id, target)) {
+    boolean sent;
+    try {
+      sent = hover.flyTo(id, target);
+    } catch (IllegalArgumentException refused) { // for example a point inside a building
+      toasts.show(refused.getMessage(), WARNING);
+      return;
+    }
+    if (sent) {
       toasts.show(String.format(Locale.ROOT, "%s sent to (%.0f, %.0f, %.0f)", id, target.x(),
           target.y(), target.z()), StatusLines.colourOf(FlightEvent.Kind.ORDERED));
       show(hover.snapshot());

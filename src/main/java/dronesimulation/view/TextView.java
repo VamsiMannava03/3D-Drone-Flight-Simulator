@@ -42,8 +42,8 @@ public class TextView implements SimulationView {
 
   @Override
   public synchronized void render(WorldSnapshot snapshot) {
-    if (snapshot.time() < lastPrinted) {
-      lastPrinted = Double.NEGATIVE_INFINITY; // the clock went back: a reset
+    if (snapshot.time() < lastPrinted || snapshot.events().size() < eventsPrinted) {
+      lastPrinted = Double.NEGATIVE_INFINITY; // the clock went back: a reset or a seek
       eventsPrinted = 0;
     }
     List<FlightEvent> events = snapshot.events();

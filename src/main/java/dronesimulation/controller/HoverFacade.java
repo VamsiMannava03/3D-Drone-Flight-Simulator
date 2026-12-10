@@ -7,6 +7,8 @@ import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.events.SimulationListener;
 import dronesimulation.model.physics.SimulationClock;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -19,6 +21,7 @@ import java.util.function.Function;
 public final class HoverFacade {
 
   private SimulationEngine engine;
+  private final List<SimulationListener> listeners = new ArrayList<>();
 
   /**
    * Wraps an engine.
@@ -90,13 +93,14 @@ public final class HoverFacade {
   /**
    * Adds a listener for the simulation's events, such as take-off, landing and low battery, for
    * the event log, the status panel and the policies. Events arrive at the end of each step, and
-   * the listener stays subscribed across {@link #reset()}.
+   * the listener stays subscribed across {@link #reset()} and {@link #load(Function)}.
    *
    * @param listener the listener, not {@code null}
    * @throws NullPointerException if the listener is {@code null}
    */
   public void subscribe(SimulationListener listener) {
     engine.subscribe(listener);
+    listeners.add(listener);
   }
 
   /**
@@ -123,7 +127,8 @@ public final class HoverFacade {
    * @param droneId the drone
    * @param point where to fly
    * @return {@code true} if the drone took the order, {@code false} if it is not flying
-   * @throws IllegalArgumentException if no drone has that id or the point is too low
+   * @throws IllegalArgumentException if no drone has that id, or the point is too low or inside
+   *     or touching a building
    */
   public boolean flyTo(String droneId, Vector3D point) {
     return engine.flyTo(droneId, point);
@@ -134,7 +139,8 @@ public final class HoverFacade {
    *
    * @param time the simulated time to go to, in seconds
    * @return the snapshot at that moment
-   * @throws IllegalArgumentException if the time is negative or not finite
+   * @throws IllegalArgumentException if the time is negative, not finite or more than
+   *     {@link SimulationEngine#MAX_SEEK_AHEAD} past the furthest time reached
    */
   public WorldSnapshot seek(double time) {
     engine.seek(time);
@@ -142,7 +148,7 @@ public final class HoverFacade {
   }
 
   /**
-   * Starts a new run of another scenario, keeping the pause and the speed.
+   * Starts a new run of another scenario, keeping the pause, the speed and the listeners.
    *
    * @param scenarioFactory builds the new scenario
    * @return the first snapshot of the new run
@@ -154,6 +160,7 @@ public final class HoverFacade {
     if (engine.isPaused()) {
       next.pause();
     }
+    listeners.forEach(next::subscribe); // the log and the policies keep listening
     engine = next;
     return engine.snapshot();
   }
