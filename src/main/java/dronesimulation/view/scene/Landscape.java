@@ -209,8 +209,9 @@ public final class Landscape {
   }
 
   /**
-   * Builds the meshes for all {@link #trees()}. A conifer is two stacked cones, a broadleaf
-   * tree a wide double cone, each on a short trunk. Low-poly, so thousands draw cheaply.
+   * Builds the meshes for all {@link #trees()}, as blocks for the pixel look: a square trunk
+   * standing on the ground block under it, a conifer as three stacked cubes that get smaller
+   * towards the top, and a broadleaf tree as a big cube crown with a smaller one on top.
    *
    * @return the trunks and crowns
    */
@@ -220,15 +221,19 @@ public final class Landscape {
     MeshBuilder conifers = new MeshBuilder();
     for (Tree t : trees()) {
       double h = t.height();
-      // Sink the trunk a little so it never floats on a slope.
-      float[] at = Mat4.translation(t.x(), t.y(), t.z() - 0.5);
-      trunks.cylinder(at, h * 0.035, 0, h * 0.35, 5, false);
+      double base = VoxelTerrain.blockTop(t.x(), t.y());
+      // snap to a 1 m grid, so the trees line up with the blocks around them
+      double x = Math.floor(t.x()) + 0.5;
+      double y = Math.floor(t.y()) + 0.5;
+      double trunk = Math.max(0.6, h * 0.09);
+      trunks.box(Mat4.translation(x, y, base + h * 0.2), trunk, trunk, h * 0.4);
       if (t.conifer()) {
-        conifers.cone(at, h * 0.26, h * 0.22, h * 0.78, 7);
-        conifers.cone(at, h * 0.19, h * 0.5, h + 0.5, 7);
+        conifers.box(Mat4.translation(x, y, base + h * 0.42), h * 0.5, h * 0.5, h * 0.28);
+        conifers.box(Mat4.translation(x, y, base + h * 0.66), h * 0.34, h * 0.34, h * 0.22);
+        conifers.box(Mat4.translation(x, y, base + h * 0.87), h * 0.18, h * 0.18, h * 0.2);
       } else {
-        broadleaf.cone(at, h * 0.32, h * 0.55, h + 0.5, 7);
-        broadleaf.cone(at, h * 0.32, h * 0.55, h * 0.28, 7);
+        broadleaf.box(Mat4.translation(x, y, base + h * 0.6), h * 0.56, h * 0.56, h * 0.42);
+        broadleaf.box(Mat4.translation(x, y, base + h * 0.9), h * 0.32, h * 0.32, h * 0.2);
       }
     }
     return new Forest(trunks, broadleaf, conifers);
