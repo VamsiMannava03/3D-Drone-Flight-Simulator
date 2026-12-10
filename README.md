@@ -39,8 +39,10 @@ PowerShell). On macOS or Linux, if the shell says permission denied, run `chmod 
 ```bash
 ./mvnw verify          # compile, run all JUnit tests and check coverage
 ./mvnw javafx:run      # open the Hover window (3D view, top and side views)
-./mvnw javafx:run -Djavafx.args=text                 # the same demo in the console
-./mvnw javafx:run -Djavafx.args=--seed=7             # another gust pattern
+./mvnw javafx:run -Djavafx.args=--demo=2             # start on demonstration 2 (Delivery)
+./mvnw javafx:run -Djavafx.args=text                 # the town demo in the console
+./mvnw javafx:run "-Djavafx.args=text --demo=2"      # a demonstration in the console
+./mvnw javafx:run -Djavafx.args=--seed=7             # the town with another gust pattern
 ./mvnw javafx:run "-Djavafx.args=--report-at=40"       # show the outcome card after 40 s
 ./mvnw javafx:run "-Djavafx.args=--screenshot=shots/hover.png --screenshot-at=6"
 ```
@@ -48,7 +50,25 @@ PowerShell). On macOS or Linux, if the shell says permission denied, run `chmod 
 On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes around
 `"-Djavafx.args=..."`. `--wind=S` sets the steady wind in m/s (0 to 12).
 
-The demo flies four quadcopters with the team's hover and waypoint controllers over a small
+### Demonstrations
+
+The window opens on a preset **demonstration**. Each one shows its purpose, a list of steps
+that tick off live as the simulation reaches them, and the expected outcome; "try this" steps
+suggest what to change next. Pick another from the drop-down at the top of the side panel, then
+adjust the wind and seed (the same demonstration starts again with them), add or remove drones,
+or give any drone a mission.
+
+| # | Demonstration | What it shows |
+|---|---|---|
+| 1 | Take-off and landing | Two drones fly a full mission and land back on their pads |
+| 2 | Delivery and return home | The SRS use case: a 0.5 kg parcel through a 5 m/s wind, the drop (the drone gets lighter), a low battery, and the automatic return home (FR8, FR16) |
+| 3 | Wind and repeatability | Four drones fly patrol loops in seeded gusts; the same seed gives the same flight |
+| 4 | Collisions | A drone into a tower and two head-on: every contact is a crash (FR13) |
+| 5 | Battery | A tiny battery warns at 20 %, runs flat and falls; a normal one hovers on (FR7) |
+| 6 | No-fly zone | One drone flies round the hospital zone, one over its ceiling; neither enters (FR14) |
+| 7 | Free flight | The town below, to try anything |
+
+The town demo flies four quadcopters with the team's hover and waypoint controllers over a small
 town in seeded gusty wind, and a fixed-wing plane that is launched from a field south-west of
 the town, flies a mission west of it and lands; the same seed and wind always give the same
 flight. All five reach their targets; to see a crash, select a drone and double-click the
@@ -72,10 +92,15 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
 - **3D view or Top and side views**, switched at the top left. Click a drone to select it,
   double-click it to follow it, and double-click the ground to send the selected drone there
   at its height. Drag to turn, right-drag to move and scroll to zoom the 3D camera.
-- **Side panel:** the **Scenario** card (five wind presets from calm to storm, the seed and a
-  dice button; changing them starts a new run), a live card per drone (state, height, speed,
-  distance to go, throttle; click to select, double-click to follow), a telemetry chart of the
-  last 30 s and the time-stamped event log (click an event to select its drone).
+- **Side panel:** the **Demonstration** card (purpose, live steps and expected outcome), the
+  **Adjust** card (five wind presets from calm to storm, the seed and a dice button; changing
+  them starts the demonstration again), a live card per drone (state, height, speed, distance to
+  go, mass, current mission step, throttle and battery; click to select, double-click to follow),
+  the **Fleet** controls (add a quadcopter or hexacopter where you say, with an optional payload,
+  or remove the selected drone; the run starts again with the new drones), the **Mission**
+  editor (it says whether the selected drone is in the air or on the ground, flags the steps it
+  cannot fly, and saves, loads and flies a mission), a telemetry chart of the last 30 s and the
+  time-stamped event log (click an event to select its drone).
 - **Timeline** along the bottom: a mark for every event; click or drag to jump to any moment.
   Jumping back replays the run with the orders you gave, so it is the same flight.
 - **Toasts** pop up for crashes, landings and targets reached. Hitting a building or another
@@ -153,26 +178,26 @@ owns which part is in [`docs/team.md`](docs/team.md).
 | FR5: Wind with seeded gusts | Complete | Five wind presets and a seed in the window |
 | FR6: Land at 3 m/s or less, crash above | Complete | `GroundContactEngine` reports the touchdown speed |
 | FR7: Battery drain by throttle, no thrust when empty | Complete | Low battery reported below 20%, again at each take-off below it |
-| FR8: Payloads change the mass | Complete in the model | Not yet in the demo |
+| FR8: Payloads change the mass | Complete | Delivery demonstration; any added drone can carry a payload, and its card shows the mass |
 | FR9: Hover, altitude hold, waypoint, return home, fixed-wing controllers | Complete | |
 | FR10: Missions as steps, saved and loaded from files | Complete | The mission editor in the side panel builds, saves, loads and flies a mission |
 | FR11: Mission validation, such as no hovering for a plane | Complete | `MissionValidator`; the editor marks steps the selected drone cannot fly |
 | FR12: Lifecycle states that block illegal actions | Complete | State pattern |
 | FR13: Collisions are crashes | Complete | Drone-obstacle and drone-drone, wired into the engine |
-| FR14: No-fly zone entry and exit | Complete in the model | Not yet wired into the engine or the demo |
+| FR14: No-fly zone entry and exit | Complete | `NoFlyZoneMonitor` runs each step; the hospital zone in every demonstration |
 | FR15: Events to every listener, once, in a fixed order | Complete | `EventBus`, delivered at the end of each step |
-| FR16: Automatic return home on low battery | Complete in the model | Not yet wired into the engine or the demo |
+| FR16: Automatic return home on low battery | Complete | A scenario switches on `ReturnHomePolicy` with its safe height; the engine watches every drone on a mission, the user's too |
 | FR17: 2D and 3D views, drone status, event log | Complete | 3D, top and side views, drone cards, telemetry, event log, timeline |
 | FR18: Start, pause, reset, speed | Complete | Plus one-step and timeline seek |
 | FR19: Same scenario, same result | Complete | Determinism tests on the engine, demo, controllers and sensors |
 
-Not delivered: adding or removing drones from the window, and the stretch goals (RK4, ode4j
-adapter, jMonkeyEngine view).
+Not delivered: the stretch goals (RK4, ode4j adapter, jMonkeyEngine view). Drones are added
+and removed between runs: the run starts again with the new set, so it stays repeatable.
 
 ## Testing
 
-- **998 JUnit 5 tests**, all passing, run with `./mvnw verify`.
-- **Coverage (JaCoCo):** 99.8% of lines and 99.2% of branches in the model. The build fails
+- **1046 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **Coverage (JaCoCo):** 99.8% of lines and 99.3% of branches in the model. The build fails
   below 80% line coverage; JavaFX classes are left out of the gate since they need a screen.
 - **CI:** GitHub Actions builds and tests every pull request on macOS and Windows.
 - **Accuracy tests** check the physics against known formulas (free fall, hover drift, terminal
@@ -190,7 +215,7 @@ adapter, jMonkeyEngine view).
 |--------|---------------|------------|
 | Vamsi Mannava (@VamsiMannava03) | Repo setup, Maven layout and Wrapper, CI on macOS and Windows with the JaCoCo gate; `Vector3D`; drone interfaces, quadcopter, hexacopter and fixed-wing, lifecycle states, battery, payloads, `DroneBuilder`, sensors; drone and mission events; mission steps, validation and mission files; the mission editor | #1, #2, #3, #16, #17, #18, #19, #20, #24, #25, #26, #34, #35, #39, #43, #49, #50, #55 |
 | Muhammed Bilal (@Attested-paper51) | Obstacles; the event system (`SimulationEvent`, `SimulationListener`, `EventBus` with end-of-step delivery and listener isolation); `CollisionDetector` (FR13); no-fly zones (FR14); `ReturnHomePolicy` (FR16); UML diagrams; README and final slides | #4, #36, #38, #40, #44, #47, #48 |
-| Sophakotra Son (@Ulton321) | Simulation engine (fixed-step loop, pause, speed, reset, seek, snapshots); the JavaFX window: 3D world, top and side views, drone cards, telemetry, event log, timeline, outcome card, block look; `HoverFacade`, demo scenario, console mode | #31, #32, #42, #51 |
+| Sophakotra Son (@Ulton321) | Simulation engine (fixed-step loop, pause, speed, reset, seek, snapshots, return home and no-fly zones wired in); the JavaFX window: 3D world, top and side views, drone cards, telemetry, event log, timeline, outcome card, block look; demonstrations with live steps, fleet controls; `HoverFacade`, demo scenario, console mode | #31, #32, #42, #51, #57, #60 |
 | Taha Oguzhan Ucar (@ozi14) | Physics engine with accuracy tests, atmospheric drag, air density, seeded gusty wind, ground contact, the clock; flight controllers (hover, altitude hold, waypoint, return to home, fixed-wing flight and landing); sensors in the controllers | #5, #21, #22, #23, #28, #29, #30, #33, #37, #45, #46, #53, #54 |
 
 
