@@ -160,5 +160,7 @@ public class MissionRunnerTest {
     MissionPlan plan = new MissionPlan(List.of(first));
     assertThrows(NullPointerException.class, () -> new MissionRunner(null, NullDrone.INSTANCE));
     assertThrows(NullPointerException.class, () -> new MissionRunner(plan, null));
+    assertThrows(NullPointerException.class,
+        () -> new MissionRunner(plan, NullDrone.INSTANCE, null));
   }
 }

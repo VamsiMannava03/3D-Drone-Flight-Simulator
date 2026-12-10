@@ -1,5 +1,6 @@
 package dronesimulation.model.engine;
 
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
@@ -52,6 +53,21 @@ public record Pilot(Drone drone, FlightController controller, Optional<MissionRu
   public static Pilot onMission(Drone drone, MissionPlan plan) {
     return new Pilot(drone, NullFlightController.INSTANCE,
         Optional.of(new MissionRunner(plan, drone)));
+  }
+
+  /**
+   * Creates a pilot that flies the drone through a mission, telling the mission's steps the air
+   * the drone flies in, so a plane knows the wind. Pass the scenario's atmosphere and wind.
+   *
+   * @param drone the drone, not {@code null}
+   * @param plan the mission, not {@code null}
+   * @param air the atmosphere and wind, not {@code null}
+   * @return the pilot
+   * @throws NullPointerException if any argument is {@code null}
+   */
+  public static Pilot onMission(Drone drone, MissionPlan plan, AirData air) {
+    return new Pilot(drone, NullFlightController.INSTANCE,
+        Optional.of(new MissionRunner(plan, drone, air)));
   }
 
   /**

@@ -1,7 +1,9 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.FixedWingController;
+import dronesimulation.model.control.FixedWingGains;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
@@ -12,7 +14,8 @@ import dronesimulation.model.physics.PhysicsConstants;
  * Takes off and climbs straight up to a target altitude, then switches the drone to flying.
  *
  * <p>A fixed-wing drone is launched by catapult instead, climbs ahead, and counts as flying once it
- * reaches the altitude; it then circles above its launch point.
+ * reaches the altitude; it then circles above its launch point. Started with the air it flies in
+ * ({@link #start(Drone, AirData)}), the catapult is first turned into the wind.
  */
 public final class TakeOffStep implements MissionStep {
 
@@ -69,12 +72,28 @@ public final class TakeOffStep implements MissionStep {
    */
   @Override
   public void start(Drone drone) {
+    start(drone, AirData.CALM);
+  }
+
+  /**
+   * Starts this step knowing the air: a plane's controller gets it, so it knows the wind.
+   *
+   * @param drone the drone to act on, not {@code null}
+   * @param air the atmosphere and wind the drone flies in, not {@code null}
+   * @throws IllegalStateException if the drone cannot take off in its current state or is too
+   *     heavy to lift
+   */
+  @Override
+  public void start(Drone drone, AirData air) {
+    if (Planes.isPlane(drone)) {
+      Planes.faceIntoTheWind(drone, air);
+    }
     drone.takeOff();
     done = false;
     Vector3D p = drone.getPosition();
     Vector3D above = new Vector3D(p.x(), p.y(), altitude);
     controller = Planes.isPlane(drone)
-        ? new FixedWingController(above, Planes.CIRCLE_RADIUS)
+        ? new FixedWingController(above, Planes.CIRCLE_RADIUS, FixedWingGains.DEFAULT, air)
         : new HoverController(above);
   }
 
