@@ -44,6 +44,32 @@ public class DemonstrationsTest {
   }
 
   @Test
+  public void theWindDronesFlyTheirLoopsAndLandEvenInAStorm() {
+    for (long seed : new long[] {42, 7}) {
+      Demonstration demo = Demonstrations.WIND;
+      SimulationEngine engine = new SimulationEngine(demo.factory(seed, DemoScenario.MAX_WIND));
+      for (int step = 0; step < 12_000 && !demo.finished(engine.snapshot()); step++) {
+        engine.step();
+      }
+      WorldSnapshot end = engine.snapshot();
+      assertTrue(demo.finished(end), "seed " + seed + ": " + demo.progress(end));
+      assertTrue(end.drones().stream().noneMatch(DroneSnapshot::crashed), "seed " + seed);
+    }
+  }
+
+  @Test
+  public void inTheWindDemoAnotherSeedGivesAnotherFlight() {
+    SimulationEngine one = new SimulationEngine(Demonstrations.WIND.factory(42, 7));
+    SimulationEngine two = new SimulationEngine(Demonstrations.WIND.factory(7, 7));
+    for (int step = 0; step < 2_000; step++) {
+      one.step();
+      two.step();
+    }
+    assertFalse(one.snapshot().drones().get(0).position()
+        .equals(two.snapshot().drones().get(0).position()));
+  }
+
+  @Test
   public void noStepIsDoneAtTheStart() {
     for (Demonstration demo : Demonstrations.ALL) {
       WorldSnapshot start =

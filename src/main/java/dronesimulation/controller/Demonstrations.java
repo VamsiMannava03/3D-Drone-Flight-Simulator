@@ -27,6 +27,9 @@ import java.util.List;
  */
 public final class Demonstrations {
 
+  /** The drones in the wind demonstration. */
+  private static final List<String> PATROL = List.of("q1", "q2", "q3", "q4");
+
   /** Flying a mission: take off, fly, hover and land. */
   public static final Demonstration MISSION = new Demonstration("Take-off and landing",
       "Two drones fly a full mission under gravity, thrust and drag: they take off from their"
@@ -49,22 +52,27 @@ public final class Demonstrations {
           + " and how high it flew.",
       0, DemoScenario.DEFAULT_SEED, Demonstrations::mission);
 
-  /** Wind and repeatability: the demo town in gusty wind. */
+  /** Wind and repeatability: four drones fly patrol loops round the town in gusty wind. */
   public static final Demonstration WIND = new Demonstration("Wind and repeatability",
-      "Gusty wind from a seeded generator pushes four drones off their points, and their"
-          + " controllers push back. The same seed always gives exactly the same flight.",
+      "Four drones fly patrol loops round the town in gusty wind from a seeded generator. The"
+          + " gusts push them off their lines and their controllers steer back. The same seed"
+          + " always gives exactly the same flight.",
       List.of(
-          new Step("The four drones climb to their points",
-              s -> s.drones().stream().allMatch(d -> happened(s, d.id(),
-                  FlightEvent.Kind.TARGET_REACHED))),
-          new Step("The gusts keep pushing; each drone corrects and holds its point for 20 s",
-              s -> s.time() >= 20 && s.drones().stream().noneMatch(DroneSnapshot::crashed)),
+          new Step("The four drones take off from their pads",
+              s -> PATROL.stream().allMatch(id -> happened(s, id, FlightEvent.Kind.TAKE_OFF))),
+          new Step("Each flies out to the first corner of its loop",
+              s -> PATROL.stream().allMatch(
+                  id -> count(s, id, FlightEvent.Kind.MISSION_STEP_DONE) >= 2)),
+          new Step("The gusts push them sideways; they steer back and fly the rest of the loop",
+              s -> PATROL.stream().allMatch(
+                  id -> count(s, id, FlightEvent.Kind.MISSION_STEP_DONE) >= 5)),
+          new Step("All four come home and land on their pads",
+              s -> PATROL.stream().allMatch(id -> happened(s, id, FlightEvent.Kind.LANDED))),
           Step.tryThis("Press restart: the flight repeats exactly, gust for gust"),
-          Step.tryThis("Pick another seed, or Storm, and compare the telemetry chart")),
-      "Every drone reaches its point and holds it. A new seed gives different gusts; the same seed"
-          + " gives the same flight every time.",
-      DemoScenario.DEFAULT_WIND, DemoScenario.DEFAULT_SEED,
-      (seed, wind, clock) -> DemoScenario.create(seed, wind, clock));
+          Step.tryThis("Pick another seed, or Storm, and compare the paths and the telemetry")),
+      "Every drone flies its whole loop and lands home. A new seed gives different gusts and"
+          + " different wobbles; the same seed gives the same flight every time.",
+      DemoScenario.DEFAULT_WIND, DemoScenario.DEFAULT_SEED, Demonstrations::patrol);
 
   /** Collisions: a drone into a tower and two drones head-on. */
   public static final Demonstration COLLISIONS = new Demonstration("Collisions",
@@ -151,6 +159,33 @@ public final class Demonstrations {
             new GoToStep(new Vector3D(4, 0, 20)), new LandStep()));
     return new Scenario(DemoScenario.forces(seed, wind, clock), pilots, DemoScenario.town(),
         DemoScenario.zones());
+  }
+
+  private static Scenario patrol(long seed, double wind, SimulationClock clock) {
+    List<Pilot> pilots = List.of(
+        // south-west, over open ground
+        loop("q1", new Vector3D(0, 0, 0), 15, new Vector3D(-30, -10, 0),
+            new Vector3D(-30, -50, 0), new Vector3D(0, -50, 0)),
+        // south-east, over Elm Street
+        loop("q2", new Vector3D(4, 0, 0), 20, new Vector3D(10, -28, 0),
+            new Vector3D(70, -28, 0), new Vector3D(70, -50, 0)),
+        // north-west, over Oak Court
+        loop("q3", new Vector3D(0, 4, 0), 14, new Vector3D(-26, 15, 0),
+            new Vector3D(-26, 42, 0), new Vector3D(0, 42, 0)),
+        // west, the widest loop
+        loop("q4", new Vector3D(4, 4, 0), 18, new Vector3D(-50, 5, 0),
+            new Vector3D(-55, -30, 0), new Vector3D(-15, -25, 0)));
+    return new Scenario(DemoScenario.forces(seed, wind, clock), pilots, DemoScenario.town(),
+        DemoScenario.zones());
+  }
+
+  /** A drone that takes off, flies round three corners at one height, comes home and lands. */
+  private static Pilot loop(String id, Vector3D pad, double height, Vector3D a, Vector3D b,
+      Vector3D c) {
+    Vector3D up = new Vector3D(0, 0, height);
+    return onMission(quad(id, pad), new TakeOffStep(height), new GoToStep(a.add(up)),
+        new GoToStep(b.add(up)), new GoToStep(c.add(up)), new GoToStep(pad.add(up)),
+        new LandStep());
   }
 
   private static Scenario collisions(long seed, double wind, SimulationClock clock) {
