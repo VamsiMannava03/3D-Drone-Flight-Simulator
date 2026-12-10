@@ -107,4 +107,34 @@ public class MainTest {
     assertTrue(text.contains("=== Flight report at 1.0"), text);
     assertTrue(text.contains("of 5 drones reached their target"), text);
   }
+
+  @Test
+  public void startsOnADemonstrationWithItsOwnSeedAndWind() {
+    Main.Options options = parse("--demo=2");
+    assertEquals(2, options.demo());
+    assertEquals(dronesimulation.controller.Demonstrations.ALL.get(1),
+        options.demonstration());
+    assertEquals(options.demonstration().wind(), options.wind());
+    assertEquals(options.demonstration().seed(), options.seed());
+    assertEquals(0, parse().demo());
+  }
+
+  @Test
+  public void aSeedOrWindGivenWithADemonstrationIsKept() {
+    Main.Options options = parse("--demo=2", "--wind=12", "--seed=7");
+    assertEquals(12, options.wind());
+    assertEquals(7, options.seed());
+  }
+
+  @Test
+  public void rejectsADemonstrationThatDoesNotExist() {
+    int count = dronesimulation.controller.Demonstrations.ALL.size();
+    for (String bad : new String[] {"0", String.valueOf(count + 1), "1.5", "two"}) {
+      IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(
+          IllegalArgumentException.class, () -> parse("--demo=" + bad));
+      assertTrue(e.getMessage().contains("--demo"), e.getMessage());
+    }
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        () -> parse().demonstration());
+  }
 }

@@ -72,6 +72,28 @@ public class DemonstrationsTest {
   }
 
   @Test
+  public void theDeliveryDropsItsParcelAndComesHomeOnLowBatteryInAnyWind() {
+    for (double wind : new double[] {0, Demonstrations.DELIVERY.wind(), DemoScenario.MAX_WIND}) {
+      Demonstration demo = Demonstrations.DELIVERY;
+      SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), wind));
+      double before = engine.snapshot().drones().get(0).mass();
+      for (int step = 0; step < 12_000 && !demo.finished(engine.snapshot()); step++) {
+        engine.step();
+      }
+      WorldSnapshot end = engine.snapshot();
+      DroneSnapshot d1 = end.drones().get(0);
+      assertTrue(demo.finished(end), "wind " + wind + ": " + demo.progress(end));
+      assertEquals(before - Demonstrations.PARCEL, d1.mass(), 1e-9);
+      assertEquals("LANDED", d1.state(), "wind " + wind);
+      assertTrue(d1.position().subtract(d1.home()).magnitude() < 1.5, "landed at " + d1.position());
+      List<FlightEvent.Kind> kinds = end.events().stream().map(FlightEvent::kind).toList();
+      int low = kinds.indexOf(FlightEvent.Kind.LOW_BATTERY);
+      assertTrue(kinds.indexOf(FlightEvent.Kind.PAYLOAD_DROPPED) < low, kinds.toString());
+      assertEquals(FlightEvent.Kind.RETURN_HOME, kinds.get(low + 1), kinds.toString());
+    }
+  }
+
+  @Test
   public void noStepIsDoneAtTheStart() {
     for (Demonstration demo : Demonstrations.ALL) {
       WorldSnapshot start =

@@ -1,6 +1,8 @@
 package dronesimulation;
 
 import dronesimulation.controller.DemoScenario;
+import dronesimulation.controller.Demonstration;
+import dronesimulation.controller.Demonstrations;
 import dronesimulation.controller.HoverFacade;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
@@ -16,8 +18,9 @@ import java.nio.file.Path;
  * <p>Opens the JavaFX window by default. {@code text} runs the same demo in the console instead.
  * Options: {@code --seed=N} for the wind, {@code --screenshot=file.png} to save pictures of the
  * views and close, {@code --screenshot-at=S} for when to take them, and {@code --report-at=S}
- * for when to stop and show the outcome (60 s unless every drone comes down first), and
- * {@code --wind=S} for the steady wind speed in m/s (0 to 12).
+ * for when to stop and show the outcome (60 s unless every drone comes down first),
+ * {@code --wind=S} for the steady wind speed in m/s (0 to 12), and {@code --demo=N} to start on
+ * demonstration N (1 for the first) instead of the town.
  */
 public final class Main {
 
@@ -42,11 +45,12 @@ public final class Main {
    */
   public static void main(String[] args) throws InterruptedException {
     Options options = Options.parse(args, GraphicsEnvironment.isHeadless());
-    HoverFacade hover = new HoverFacade(new SimulationEngine(
-        DemoScenario.factory(options.seed(), options.wind())));
+    HoverFacade hover = new HoverFacade(new SimulationEngine(options.demo() == 0
+        ? DemoScenario.factory(options.seed(), options.wind())
+        : options.demonstration().factory(options.seed(), options.wind())));
     if (!options.text()) {
       HoverApp.open(new HoverApp.Setup(hover, options.screenshot(), options.screenshotAt(),
-          options.reportAt(), options.seed(), options.wind()));
+          options.reportAt(), options.seed(), options.wind(), options.demo()));
       return;
     }
     TextView view = new TextView();
@@ -69,12 +73,26 @@ public final class Main {
    * @param screenshotAt how many simulated seconds to wait before the pictures
    * @param reportAt when to stop and show the outcome, in simulated seconds
    * @param wind the steady wind speed, in m/s
+   * @param demo the demonstration to start on, from 1, or 0 for the town
    */
   record Options(boolean text, long seed, Path screenshot, double screenshotAt, double reportAt,
-      double wind) {
+      double wind, int demo) {
 
     private static final String USAGE = " (use text, gui, --seed=N, --screenshot=file.png, "
-        + "--screenshot-at=S, --report-at=S, --wind=S)";
+        + "--screenshot-at=S, --report-at=S, --wind=S, --demo=N)";
+
+    /**
+     * Returns the demonstration to start on.
+     *
+     * @return the demonstration
+     * @throws IllegalStateException if the options name none
+     */
+    Demonstration demonstration() {
+      if (demo == 0) {
+        throw new IllegalStateException("No demonstration was asked for");
+      }
+      return Demonstrations.ALL.get(demo - 1);
+    }
 
     /**
      * Reads the arguments.
@@ -91,6 +109,9 @@ public final class Main {
       double screenshotAt = 8;
       double reportAt = DEFAULT_REPORT_AT;
       double wind = DemoScenario.DEFAULT_WIND;
+      int demo = 0;
+      boolean windGiven = false;
+      boolean seedGiven = false;
       for (String arg : args) {
         String value = arg.substring(arg.indexOf('=') + 1);
         if (arg.equals("text")) {
@@ -100,6 +121,7 @@ public final class Main {
         } else if (arg.startsWith("--seed=")) {
           try {
             seed = Long.parseLong(value);
+            seedGiven = true;
           } catch (NumberFormatException e) {
             throw new IllegalArgumentException("--seed must be a whole number, got \"" + value
                 + "\"", e);
@@ -121,11 +143,24 @@ public final class Main {
         } else if (arg.startsWith("--wind=")) {
           wind = number("--wind", value, 0, DemoScenario.MAX_WIND,
               "from 0 to " + (int) DemoScenario.MAX_WIND);
+          windGiven = true;
+        } else if (arg.startsWith("--demo=")) {
+          int count = Demonstrations.ALL.size();
+          demo = (int) number("--demo", value, 1, count, "from 1 to " + count);
+          if (demo != Double.parseDouble(value)) {
+            throw new IllegalArgumentException(
+                "--demo must be a whole number from 1 to " + count + ", got \"" + value + "\"");
+          }
         } else {
           throw new IllegalArgumentException("Unknown argument: " + arg + USAGE);
         }
       }
-      return new Options(text, seed, screenshot, screenshotAt, reportAt, wind);
+      if (demo > 0) { // the demonstration's own seed and wind, unless others were given
+        Demonstration chosen = Demonstrations.ALL.get(demo - 1);
+        seed = seedGiven ? seed : chosen.seed();
+        wind = windGiven ? wind : chosen.wind();
+      }
+      return new Options(text, seed, screenshot, screenshotAt, reportAt, wind, demo);
     }
 
     /** Reads a finite number from min to max, or throws naming the option. */
