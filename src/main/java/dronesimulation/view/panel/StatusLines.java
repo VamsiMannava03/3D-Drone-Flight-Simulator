@@ -40,7 +40,30 @@ public final class StatusLines {
         List.of("Speed", String.format(Locale.ROOT, "%.1f m/s", drone.velocity().magnitude())),
         List.of("Throttle", String.format(Locale.ROOT, "%.0f %%", drone.throttle() * 100)),
         List.of("Battery", String.format(Locale.ROOT, "%.0f %%", drone.batteryLevel() * 100)),
-        List.of("Target", target));
+        List.of("Target", target),
+        List.of("Mission step", missionStep(drone)));
+  }
+
+  /**
+   * Returns the mission step a drone is flying, for people.
+   *
+   * @param drone the drone, not {@code null}
+   * @return the step, such as {@code "goto 10.0 5.0 15.0"}, or {@code "no mission"}
+   */
+  public static String missionStep(DroneSnapshot drone) {
+    return drone.missionStep().isEmpty() ? "no mission" : drone.missionStep();
+  }
+
+  /**
+   * Returns the line under a drone's numbers on its card: its mass, which drops with a payload,
+   * and the mission step it is flying.
+   *
+   * @param drone the drone, not {@code null}
+   * @return a line such as {@code "2.00 kg, step: goto 10.0 5.0 15.0"}
+   */
+  public static String massAndStep(DroneSnapshot drone) {
+    String step = drone.missionStep().isEmpty() ? "no mission" : "step: " + drone.missionStep();
+    return String.format(Locale.ROOT, "%.2f kg  ·  %s", drone.mass(), step);
   }
 
   /**

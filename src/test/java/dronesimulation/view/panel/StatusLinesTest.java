@@ -29,7 +29,8 @@ public class StatusLinesTest {
         List.of("Speed", "5.0 m/s"),
         List.of("Throttle", "49 %"),
         List.of("Battery", "80 %"),
-        List.of("Target", "3.0 m away")), StatusLines.of(drone));
+        List.of("Target", "3.0 m away"),
+        List.of("Mission step", "no mission")), StatusLines.of(drone));
   }
 
   @Test
@@ -106,5 +107,19 @@ public class StatusLinesTest {
   private static DroneSnapshot drone(Vector3D position, boolean crashed) {
     return new DroneSnapshot("q1", "Quadcopter", crashed ? "CRASHED" : "FLYING", !crashed,
         crashed, position, Vector3D.ZERO, Vector3D.ZERO, 0.5, 1, 0.3, 1.5, Vector3D.ZERO, null);
+  }
+
+  @Test
+  public void showsTheMassAndTheMissionStep() {
+    DroneSnapshot onMission = new DroneSnapshot("q1", "Quadcopter", "FLYING", true, false,
+        Vector3D.ZERO, Vector3D.ZERO, Vector3D.ZERO, 0.5, 1, 0.3, 2, Vector3D.ZERO, null,
+        "goto 10.0 5.0 15.0");
+    assertEquals("2.00 kg  ·  step: goto 10.0 5.0 15.0",
+        StatusLines.massAndStep(onMission));
+    assertEquals("goto 10.0 5.0 15.0", StatusLines.missionStep(onMission));
+    DroneSnapshot free = new DroneSnapshot("q1", "Quadcopter", "FLYING", true, false,
+        Vector3D.ZERO, Vector3D.ZERO, Vector3D.ZERO, 0.5, 1, 0.3, 1.5, Vector3D.ZERO, null);
+    assertEquals("1.50 kg  ·  no mission", StatusLines.massAndStep(free));
+    assertEquals("no mission", StatusLines.missionStep(free));
   }
 }

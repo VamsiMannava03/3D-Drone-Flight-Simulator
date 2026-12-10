@@ -22,8 +22,8 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 
 /**
- * One live card per drone: its colour, id, state badge, height, speed and distance to go, and a
- * throttle bar and a battery bar that turns amber, then red, as it runs down. Clicking a card
+ * One live card per drone: its colour, id, state badge, height, speed and distance to go, its
+ * mass and current mission step, and a throttle bar and a battery bar that turns amber, then red, as it runs down. Clicking a card
  * selects the drone; double-clicking also follows it. The selected card is lit up. It only reads
  * snapshots.
  */
@@ -78,6 +78,7 @@ final class DroneCards extends VBox {
     private final Label state = new Label();
     private final Label zone = new Label();
     private final Label numbers = new Label();
+    private final Label load = new Label();
     private final ProgressBar throttle = new ProgressBar(0);
     private final ProgressBar battery = new ProgressBar(1);
     private final Label batteryText = new Label();
@@ -101,6 +102,7 @@ final class DroneCards extends VBox {
       HBox head = new HBox(8, dot, name, gap, zone, state);
       head.setAlignment(Pos.CENTER_LEFT);
       numbers.getStyleClass().addAll("mono", "muted", "drone-numbers");
+      load.getStyleClass().addAll("mono", "tiny", "drone-numbers");
       throttle.setMaxWidth(Double.MAX_VALUE);
       throttle.getStyleClass().add("throttle");
       throttle.setStyle(String.format("-fx-accent: #%06X;", rgb));
@@ -120,7 +122,7 @@ final class DroneCards extends VBox {
       // the names share one width, so the two bars line up
       throttleName.setMinWidth(54);
       batteryName.setMinWidth(54);
-      getChildren().addAll(head, numbers, bar, power);
+      getChildren().addAll(head, numbers, load, bar, power);
       Tooltip.install(this, details);
       setOnMouseClicked(e -> {
         if (e.getButton() != MouseButton.PRIMARY) {
@@ -149,6 +151,7 @@ final class DroneCards extends VBox {
             d.crashed());
       }
       numbers.setText(StatusLines.summary(d));
+      load.setText(StatusLines.massAndStep(d));
       throttle.setProgress(d.crashed() ? 0 : d.throttle());
       battery.setProgress(d.batteryLevel());
       batteryText.setText(StatusLines.batteryPercent(d.batteryLevel()));

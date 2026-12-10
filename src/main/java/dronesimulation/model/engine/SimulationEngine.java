@@ -6,11 +6,20 @@ import dronesimulation.model.control.ControlCommand;
 import dronesimulation.model.control.FixedWingGains;
 import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
+import dronesimulation.model.drones.FixedWing;
 import dronesimulation.model.events.EventBus;
 import dronesimulation.model.events.SimulationListener;
+import dronesimulation.model.missions.DropPayloadStep;
 import dronesimulation.model.missions.GoToStep;
+import dronesimulation.model.missions.HoverStep;
+import dronesimulation.model.missions.LandStep;
+import dronesimulation.model.missions.MissionFile;
 import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.MissionRunner;
+import dronesimulation.model.missions.MissionStep;
 import dronesimulation.model.missions.MissionValidator;
+import dronesimulation.model.missions.NullMissionStep;
+import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.obstacles.ObstacleField;
 import dronesimulation.model.physics.AtmosphericDrag;
@@ -23,10 +32,12 @@ import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StepClock;
 import dronesimulation.model.world.CollisionDetector;
 import dronesimulation.model.world.NoFlyZoneMonitor;
+import dronesimulation.model.world.ReturnHomePolicy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -87,6 +98,8 @@ public final class SimulationEngine {
   private FlightRecorder recorder;
   private CollisionDetector collisions;
   private NoFlyZoneMonitor zones;
+  /** Sends drones home on low battery, if the scenario asks for it; otherwise {@code null}. */
+  private ReturnHomePolicy returnHome;
   private List<Pilot> pilots;
   private final List<Order> orders = new ArrayList<>();
   private boolean paused;
@@ -263,6 +276,7 @@ public final class SimulationEngine {
       Pilot onMission = Pilot.onMission(drone, order.plan(), air());
       onMission.mission().orElseThrow().setEvents(events);
       pilots.set(order.pilot(), onMission);
+      watch(onMission, homes.get(order.pilot()));
       int steps = order.plan().steps().size();
       what = "on a mission of " + steps + (steps == 1 ? " step" : " steps");
     }
@@ -471,8 +485,9 @@ public final class SimulationEngine {
     for (int i = 0; i < pilots.size(); i++) {
       Pilot pilot = pilots.get(i);
       // a mission's current step picks the controller, so its target is the one to draw
+      String step = pilot.mission().map(runner -> describe(runner.getCurrentStep())).orElse("");
       drones.add(DroneSnapshot.of(pilot.drone(), homes.get(i),
-          pilot.flightController().target().orElse(null)));
+          pilot.flightController().target().orElse(null), step));
     }
     return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
         scenario.obstacles(), recorder.events(), scenario.zones());
@@ -596,6 +611,48 @@ public final class SimulationEngine {
     }
     recorder = new FlightRecorder(pilots);
     events.subscribe(recorder);
+    if (returnHome != null) {
+      events.unsubscribe(returnHome);
+      returnHome = null;
+    }
+    if (newScenario.returnHomeHeight() > 0) {
+      returnHome = new ReturnHomePolicy(events, newScenario.returnHomeHeight());
+      events.subscribe(returnHome);
+      for (int i = 0; i < pilots.size(); i++) {
+        watch(pilots.get(i), homes.get(i));
+      }
+    }
     owed = 0;
+  }
+
+  /**
+   * Describes a mission step for people: as a mission file writes it, such as
+   * {@code "goto 10.0 5.0 15.0"}, or from its class name for a step a file cannot hold, such as
+   * {@code "fly home"} for the return-home policy's step.
+   */
+  static String describe(MissionStep step) {
+    if (step instanceof NullMissionStep) {
+      return ""; // the mission has ended
+    }
+    if (step instanceof TakeOffStep || step instanceof GoToStep || step instanceof HoverStep
+        || step instanceof DropPayloadStep || step instanceof LandStep) {
+      return MissionFile.format(new MissionPlan(List.of(step))).strip();
+    }
+    String name = step.getClass().getSimpleName().replaceFirst("Step$", "");
+    return name.replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Has the return-home policy watch a drone on a mission, if the scenario asks for it. Drones
+   * that started in the air have no pad to go back to, and planes cannot fly the trip home.
+   */
+  private void watch(Pilot pilot, Vector3D home) {
+    if (returnHome == null || pilot.drone() instanceof FixedWing || home.z() != 0) {
+      return;
+    }
+    Optional<MissionRunner> runner = pilot.mission();
+    if (runner.isPresent()) {
+      returnHome.watch(pilot.drone(), runner.get(), home);
+    }
   }
 }
