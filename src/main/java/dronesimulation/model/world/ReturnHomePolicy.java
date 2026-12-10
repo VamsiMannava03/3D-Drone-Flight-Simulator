@@ -5,6 +5,7 @@ import dronesimulation.model.control.ControlGains;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.ReturnToHomeController;
 import dronesimulation.model.drones.Drone;
+import dronesimulation.model.drones.FixedWing;
 import dronesimulation.model.events.EventPublisher;
 import dronesimulation.model.events.SimulationEvent;
 import dronesimulation.model.events.SimulationEventType;
@@ -43,8 +44,8 @@ import java.util.Set;
  *       battery. Without that, a drone that starts a new flight below the low level is never sent
  *       home, and neither is one that crossed the level while landing.
  *   <li>It does not check whether the battery can last the trip home.
- *   <li>{@link ReturnToHomeController} flies multirotors, so only watch quadcopters and
- *       hexacopters.
+ *   <li>{@link ReturnToHomeController} only flies multirotors, so a {@link FixedWing} plane is
+ *       refused: it cannot hover or come straight down, and would stall.
  *   <li>Each drone needs its own pad: two homes closer than the two drones' radii added are
  *       rejected, since the drones would collide over them.
  * </ul>
@@ -53,9 +54,6 @@ public class ReturnHomePolicy implements SimulationListener {
 
   /** Default height in metres to climb to before flying home, above the tallest demo building. */
   public static final double DEFAULT_SAFE_HEIGHT = 40.0;
-
-  // State name from the drones package, pinned by ReturnHomePolicyTest
-  static final String FLYING = "FLYING";
 
   /** What the policy knows about one watched drone. */
   private record Watched(Drone drone, MissionRunner runner, Vector3D home) {
@@ -105,18 +103,23 @@ public class ReturnHomePolicy implements SimulationListener {
    * battery while flying, the runner flies it home to (2, 3) and the policy publishes
    * {@code RETURN_HOME q1 "to (2.0, 3.0)"}.
    *
-   * @param drone the drone, not {@code null}
+   * @param drone the drone, a multirotor, not {@code null}
    * @param runner the runner flying the drone's current mission, not {@code null}
    * @param home where the drone lands when sent home, usually its start pad; not {@code null} and
    *     on the ground (height 0)
    * @throws NullPointerException if any argument is {@code null}
-   * @throws IllegalArgumentException if home is not on the ground, or is so close to another
-   *     watched drone's home that the two drones would touch there
+   * @throws IllegalArgumentException if the drone is a {@link FixedWing} plane, home is not on the
+   *     ground, or home is so close to another watched drone's home that the two drones would
+   *     touch there
    */
   public void watch(Drone drone, MissionRunner runner, Vector3D home) {
     Objects.requireNonNull(drone, "drone must not be null");
     Objects.requireNonNull(runner, "runner must not be null");
     Objects.requireNonNull(home, "home must not be null");
+    if (drone instanceof FixedWing) {
+      throw new IllegalArgumentException("Return home only flies multirotors, so plane "
+          + drone.getId() + " cannot be watched");
+    }
     // The drone always lands at height 0, so a rooftop home would take it down through the roof
     if (home.z() != 0) {
       throw new IllegalArgumentException(
@@ -198,7 +201,7 @@ public class ReturnHomePolicy implements SimulationListener {
 
   // Only a drone on its way up or in normal flight can turn back
   private static boolean canTurnBack(Drone drone) {
-    return drone.isTakingOff() || drone.getState().name().equals(FLYING);
+    return drone.isTakingOff() || drone.isFlying();
   }
 
   /** Flies the drone home with {@link ReturnToHomeController} and ends once it has landed there. */

@@ -247,10 +247,13 @@ class ReturnHomePolicyTest {
   }
 
   @Test
-  void theFlyingStateNameMatchesTheDrones() {
-    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
+  void refusesAPlane() {
+    Drone plane = new DroneBuilder(DroneType.FIXED_WING, "p1").build();
 
-    assertEquals(ReturnHomePolicy.FLYING, q1.getState().name());
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> policy.watch(plane, longHover(plane), HOME));
+    assertEquals("Return home only flies multirotors, so plane p1 cannot be watched",
+        e.getMessage());
   }
 
   @Test
