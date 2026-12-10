@@ -19,7 +19,8 @@ import javafx.scene.layout.VBox;
 /**
  * The scenario controls: how strong the wind is and the seed of its gusts. Changing either
  * starts a new run of the chosen demonstration with them, so the same seed and wind always give
- * the same flight.
+ * the same flight. The seed only picks the pattern of the gusts, and calm air has none, so the
+ * seed is greyed out in calm air, with a note saying why.
  */
 final class ScenarioCard extends VBox {
 
@@ -40,6 +41,8 @@ final class ScenarioCard extends VBox {
   private final ToggleGroup winds = new ToggleGroup();
   private final BiConsumer<Long, Double> onApply;
   private final Label summary = new Label();
+  private final Button dice = new Button(null, Icons.of(Icons.DICE));
+  private final Label seedNote = new Label();
   private long seed;
   private double wind;
   private boolean quiet;
@@ -94,7 +97,6 @@ final class ScenarioCard extends VBox {
         readSeed();
       }
     });
-    Button dice = new Button(null, Icons.of(Icons.DICE));
     dice.getStyleClass().addAll("icon-button", "ghost");
     dice.setTooltip(new Tooltip("Try a random seed"));
     // Not part of the simulation: this only picks a seed, which is then shown and used for the
@@ -114,7 +116,11 @@ final class ScenarioCard extends VBox {
     seedRow.setAlignment(Pos.CENTER_LEFT);
     Label windName = new Label("Wind");
     windName.getStyleClass().add("muted");
-    getChildren().addAll(windName, windRow, seedRow);
+    seedNote.getStyleClass().add("tiny");
+    seedNote.setWrapText(true);
+    seedNote.setMaxWidth(Double.MAX_VALUE);
+    seedNote.setMinHeight(Region.USE_PREF_SIZE); // wrap onto more lines instead of cutting off
+    getChildren().addAll(windName, windRow, seedRow, seedNote);
     showSummary();
   }
 
@@ -160,5 +166,24 @@ final class ScenarioCard extends VBox {
 
   private void showSummary() {
     summary.setText(String.format(Locale.ROOT, "%.1f m/s", wind));
+    boolean calm = wind == 0;
+    seedField.setDisable(calm);
+    dice.setDisable(calm);
+    seedNote.setText(seedNote(wind));
+  }
+
+  /**
+   * Says what the seed does at a wind speed.
+   *
+   * @param wind the steady wind speed, in m/s
+   * @return the note under the seed
+   */
+  static String seedNote(double wind) {
+    if (wind == 0) {
+      return "The seed sets the pattern of the gusts, and calm air has none: pick a wind to use"
+          + " it.";
+    }
+    return "The seed sets the pattern of the gusts: a new seed gives a different flight, the same"
+        + " seed the same flight.";
   }
 }
