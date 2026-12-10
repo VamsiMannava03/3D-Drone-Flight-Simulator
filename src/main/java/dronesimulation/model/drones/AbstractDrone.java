@@ -22,7 +22,9 @@ import java.util.Optional;
  * pointing up.
  *
  * <p>It reports take-off, landing, crash, low battery, an empty battery and payload drops to its
- * {@link EventPublisher}, once each time they happen.
+ * {@link EventPublisher}, once each time they happen. Low battery is reported when the level
+ * drops below {@link #LOW_BATTERY_LEVEL}, and again at each take-off while it is below, so
+ * listeners hear it on every flight that starts low.
  */
 public abstract class AbstractDrone implements Drone {
 
@@ -176,8 +178,7 @@ public abstract class AbstractDrone implements Drone {
       double before = battery.getLevel();
       battery.drain(throttle, dt);
       if (before >= LOW_BATTERY_LEVEL && battery.getLevel() < LOW_BATTERY_LEVEL) {
-        publish(SimulationEventType.LOW_BATTERY,
-            String.format(Locale.ROOT, "%.1f%%", battery.getLevel() * 100));
+        reportLowBattery();
       }
       if (before > 0 && battery.isEmpty()) {
         publish(SimulationEventType.BATTERY_DEPLETED, "");
@@ -221,6 +222,9 @@ public abstract class AbstractDrone implements Drone {
     checkCanTakeOff();
     state = state.takeOff();
     publish(SimulationEventType.TOOK_OFF, "");
+    if (battery.getLevel() < LOW_BATTERY_LEVEL) {
+      reportLowBattery();
+    }
   }
 
   /**
@@ -366,6 +370,11 @@ public abstract class AbstractDrone implements Drone {
   @Override
   public DragArea getDragArea() {
     return dragArea;
+  }
+
+  private void reportLowBattery() {
+    publish(SimulationEventType.LOW_BATTERY,
+        String.format(Locale.ROOT, "%.1f%%", battery.getLevel() * 100));
   }
 
   private void publish(SimulationEventType type, String details) {
