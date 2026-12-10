@@ -25,6 +25,7 @@ import javafx.scene.SubScene;
 import javafx.scene.control.Label;
 import javafx.scene.Cursor;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Pane;
@@ -48,10 +49,11 @@ import javafx.scene.transform.Affine;
  * <p>The view only reads snapshots; the model is z-up, so the whole world hangs under one
  * group that turns it into JavaFX's y-down coordinates.
  *
- * <p>For its pixel-game look the world is built from blocks, and by default it is drawn at a
- * third of the view's resolution and shown enlarged without smoothing, so every pixel is a
- * crisp {@value #PIXEL} by {@value #PIXEL} square. {@link #setPixelated(boolean)} turns that
- * off. Drone labels stay sharp on top.
+ * <p>The world is built from blocks, like a cartoon block game. By default it is drawn at full
+ * resolution with smoothed edges, so every detail is clear. {@link #setPixelated(boolean)}
+ * switches to a retro look: drawn at half the resolution and shown enlarged without
+ * smoothing, so every pixel is a crisp {@value #PIXEL} by {@value #PIXEL} square, under a
+ * dithered sky. Drone labels stay sharp on top in both.
  */
 public final class World3D extends StackPane {
 
@@ -61,14 +63,13 @@ public final class World3D extends StackPane {
   private static final double[] OVERVIEW_TARGET = {20, 0, 10};
   private static final double OVERVIEW_DISTANCE = 125;
   /** The size of one big pixel, in screen pixels, while pixelated. */
-  static final int PIXEL = 3;
+  static final int PIXEL = 2;
 
   private static final double[] SUN = {0.55, -0.42, 0.72};
   private static final int DARK = 0x24272C;
   private static final int ROTOR = 0x15171A;
   private static final int THRUST = 0xFFDB40;
   private static final int PAD_COLOUR = 0x333C57;
-  private static final Color SKY = Color.rgb(0x8F, 0xD3, 0xFF);
   private static final Color SHADOW = Color.rgb(0x1A, 0x1C, 0x2C);
   private static final int RING_SEGMENTS = 8;
 
@@ -77,7 +78,12 @@ public final class World3D extends StackPane {
   private static final double MIN_LINE_WIDTH = 0.18;
   private static final double PAD_RADIUS = 1.8;
   private static final double SELECTION_RING_RADIUS = 2.2;
-  private static final double TARGET_CROSS_HALF = 1.2;
+  /** The trail's width at the drone, as a multiple of the line width. */
+  private static final double TRAIL_PER_WIDTH = 1.8;
+  /** How opaque the lines (pad rings, thrust, selection) are. */
+  private static final double LINE_OPACITY = 0.9;
+  /** How opaque the trails and target beacons are, so they never hide a drone. */
+  private static final double MARK_OPACITY = 0.45;
   /** Metres of thrust arrow per newton of thrust. */
   private static final double THRUST_ARROW_SCALE = 0.12;
   private static final double LABEL_LIFT = 1.6;
@@ -117,11 +123,16 @@ public final class World3D extends StackPane {
   private final Map<String, DroneNode> nodes = new HashMap<>();
   private final Map<String, Label> labelsById = new HashMap<>();
   private final Map<Integer, TriangleMesh> lineMeshes = new HashMap<>();
+  private final Map<Integer, TriangleMesh> markMeshes = new HashMap<>();
   private final SubScene subScene;
   private final ImageView screen = new ImageView();
   private final SnapshotParameters snapshotParameters = new SnapshotParameters();
   private WritableImage frameImage;
-  private boolean pixelated = true;
+  private final ImageView sky = new ImageView();
+  private WritableImage skyImage;
+  private int skyHorizon = Integer.MIN_VALUE;
+  private boolean pixelated;
+  private boolean skyPixelated;
   private final AnimationTimer timer;
   private List<Obstacle> builtFor;
   private WorldSnapshot latest;
@@ -148,18 +159,26 @@ public final class World3D extends StackPane {
     camera.setNearClip(0.3);
     camera.setFarClip(9000);
     camera.getTransforms().add(cameraPlace);
-    // no smoothing of edges: hard pixels are the look
-    subScene = new SubScene(world, 800, 600, true, SceneAntialiasing.DISABLED);
-    // A solid colour: a gradient fill here breaks the 3D depth test in JavaFX.
-    subScene.setFill(SKY);
+    // smoothed edges for the clear look; the big pixels hide them anyway
+    subScene = new SubScene(world, 800, 600, true, SceneAntialiasing.BALANCED);
+    // see-through, so the pixel sky behind it shows; a gradient fill here would break the 3D
+    // depth test in JavaFX, which is why the sky is a separate image
+    subScene.setFill(Color.TRANSPARENT);
     subScene.setCamera(camera);
-    snapshotParameters.setFill(SKY);
+    snapshotParameters.setFill(Color.TRANSPARENT);
+    sky.setManaged(false);
     screen.setSmooth(false);
     screen.setManaged(false);
     // the small scene must stay in the window to be drawn; the big pixels cover it
     subScene.setManaged(false);
     labels.setMouseTransparent(true);
-    getChildren().addAll(subScene, screen, labels);
+    // the small scene first, so the sky covers it; the big pixels go on top of the sky
+    getChildren().addAll(subScene, sky, screen, labels);
+    // the clear look first: the sky behind the full-size scene, no big pixels
+    screen.setVisible(false);
+    sky.toBack();
+    subScene.widthProperty().bind(widthProperty());
+    subScene.heightProperty().bind(heightProperty());
     setMinSize(200, 150);
     Rectangle clip = new Rectangle();
     clip.widthProperty().bind(widthProperty());
@@ -234,9 +253,11 @@ public final class World3D extends StackPane {
     if (on) {
       subScene.widthProperty().unbind();
       subScene.heightProperty().unbind();
+      subScene.toBack();
       screen.setVisible(true);
     } else {
       screen.setVisible(false);
+      sky.toBack();
       subScene.relocate(0, 0);
       subScene.widthProperty().bind(widthProperty());
       subScene.heightProperty().bind(heightProperty());
@@ -272,6 +293,48 @@ public final class World3D extends StackPane {
     screen.relocate(0, 0);
     screen.setFitWidth(w * PIXEL);
     screen.setFitHeight(h * PIXEL);
+  }
+
+  /**
+   * Paints the sky behind the scene with its horizon where the camera sees it: dithered in big
+   * pixels for the retro look, or as one smooth column stretched across the view. It is painted
+   * again only when the look, the view's size or the horizon's row changes.
+   */
+  private void drawSky() {
+    int scale = pixelated ? PIXEL : 1;
+    int w = pixelated ? Math.max(1, (int) Math.ceil(getWidth() / PIXEL)) : 1;
+    int h = Math.max(1, (int) Math.ceil(getHeight() / scale));
+    int horizon = (int) Math.round(horizonRow(h));
+    boolean resized = skyImage == null || skyImage.getWidth() != w
+        || skyImage.getHeight() != h;
+    if (resized || horizon != skyHorizon || pixelated != skyPixelated) {
+      if (resized) {
+        skyImage = new WritableImage(w, h);
+        sky.setImage(skyImage);
+      }
+      int[] pixels = pixelated ? PixelSky.paint(w, h, horizon) : PixelSky.smooth(h, horizon);
+      skyImage.getPixelWriter().setPixels(0, 0, w, h, PixelFormat.getIntArgbInstance(),
+          pixels, 0, w);
+      skyHorizon = horizon;
+      skyPixelated = pixelated;
+    }
+    sky.setSmooth(!pixelated);
+    sky.relocate(0, 0);
+    sky.setFitWidth(pixelated ? w * PIXEL : getWidth());
+    sky.setFitHeight(h * scale);
+  }
+
+  /** The row of the horizon in an image this high: where a far level point appears. */
+  private double horizonRow(int h) {
+    double[] eye = orbit.eye();
+    double[] target = orbit.target();
+    double dx = target[0] - eye[0];
+    double dy = target[1] - eye[1];
+    double len = Math.max(1e-9, Math.hypot(dx, dy));
+    double far = 1e5;
+    double[] point = {eye[0] + dx / len * far, eye[1] + dy / len * far, eye[2]};
+    double[] p = new CameraFrame(eye, target).project(point, FIELD_OF_VIEW, h, h);
+    return p == null ? -h : p[1];
   }
 
   /** The width the scene is drawn at on screen, in pixels: whole big pixels when pixelated. */
@@ -451,6 +514,7 @@ public final class World3D extends StackPane {
     placeCamera();
     drawLines(s);
     drawLabels(s);
+    drawSky();
     if (pixelated) {
       renderPixelated();
     }
@@ -474,15 +538,18 @@ public final class World3D extends StackPane {
 
   private void drawLines(WorldSnapshot s) {
     Map<Integer, MeshBuilder> byColour = new HashMap<>();
+    Map<Integer, MeshBuilder> marksByColour = new HashMap<>();
     double width = Math.max(MIN_LINE_WIDTH, orbit.getDistance() * LINE_WIDTH_PER_METRE);
     for (DroneSnapshot d : s.drones()) {
       DroneNode node = nodes.get(d.id());
       MeshBuilder own = byColour.computeIfAbsent(node.motion.colour(), c -> new MeshBuilder());
       Lines.ring(own, d.home().x(), d.home().y(), 0.12, PAD_RADIUS * 1.25, RING_SEGMENTS, width);
-      Lines.polyline(own, node.motion.trail(), width);
+      MeshBuilder marks = marksByColour.computeIfAbsent(node.motion.colour(),
+          c -> new MeshBuilder());
+      VoxelMarks.trail(marks, node.motion.trail(), width * TRAIL_PER_WIDTH);
       double[] centre = DroneMotion.visualCentre(d);
       if (d.target() != null && d.active()) {
-        targetMarker(own, d.target(), width);
+        VoxelMarks.beacon(marks, d.target().x(), d.target().y(), d.target().z(), width);
       }
       Vector3D thrust = d.thrust();
       if (thrust.magnitude() > 0.1 && !d.crashed()) {
@@ -496,37 +563,32 @@ public final class World3D extends StackPane {
             width);
       }
     }
-    for (Map.Entry<Integer, MeshBuilder> e : byColour.entrySet()) {
-      TriangleMesh mesh = lineMeshes.get(e.getKey());
+    show(byColour, lineMeshes, LINE_OPACITY);
+    show(marksByColour, markMeshes, MARK_OPACITY);
+  }
+
+  /**
+   * Puts freshly built meshes into the reused mesh of their colour, making one the first time a
+   * colour is seen, and empties the meshes of colours no longer drawn.
+   */
+  private void show(Map<Integer, MeshBuilder> built, Map<Integer, TriangleMesh> meshes,
+      double opacity) {
+    for (Map.Entry<Integer, MeshBuilder> e : built.entrySet()) {
+      TriangleMesh mesh = meshes.get(e.getKey());
       if (mesh == null) {
         mesh = new TriangleMesh(VertexFormat.POINT_NORMAL_TEXCOORD);
         MeshView view = new MeshView(mesh);
-        view.setMaterial(FxMeshes.glow(FxMeshes.rgb(e.getKey(), 0.9)));
+        view.setMaterial(FxMeshes.glow(FxMeshes.rgb(e.getKey(), opacity)));
         view.setCullFace(CullFace.NONE);
-        lineMeshes.put(e.getKey(), mesh);
+        meshes.put(e.getKey(), mesh);
         lines.getChildren().add(view);
       }
       FxMeshes.update(mesh, e.getValue().toArray());
     }
-    for (Map.Entry<Integer, TriangleMesh> e : lineMeshes.entrySet()) {
-      if (!byColour.containsKey(e.getKey())) {
+    for (Map.Entry<Integer, TriangleMesh> e : meshes.entrySet()) {
+      if (!built.containsKey(e.getKey())) {
         FxMeshes.update(e.getValue(), new float[0]);
       }
-    }
-  }
-
-  /** A cross at the target point, with a dashed line down to the ground under it. */
-  private static void targetMarker(MeshBuilder lines, Vector3D target, double width) {
-    double x = target.x();
-    double y = target.y();
-    double z = target.z();
-    double r = TARGET_CROSS_HALF;
-    Lines.segment(lines, new double[] {x - r, y, z}, new double[] {x + r, y, z}, width);
-    Lines.segment(lines, new double[] {x, y - r, z}, new double[] {x, y + r, z}, width);
-    Lines.segment(lines, new double[] {x, y, z - r}, new double[] {x, y, z + r}, width);
-    for (double dash = 0; dash < z; dash += 2) {
-      Lines.segment(lines, new double[] {x, y, dash},
-          new double[] {x, y, Math.min(dash + 1, z)}, width * 0.6);
     }
   }
 

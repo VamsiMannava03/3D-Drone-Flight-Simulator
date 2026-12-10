@@ -78,7 +78,12 @@ public class VoxelTerrainTest {
     }
     assertTrue(meshes.containsKey(TownBuilder.FIELD), "the fields around town");
     assertTrue(meshes.containsKey(TownBuilder.DIRT), "earth on the sides of the steps");
-    assertTrue(meshes.containsKey(TownBuilder.ROCK), "the mountains");
+    // the mountains are far off, so their rock is seen through the haze
+    boolean rock = false;
+    for (int step = 0; step < Haze.steps(); step++) {
+      rock |= meshes.containsKey(Haze.apply(TownBuilder.ROCK, step));
+    }
+    assertTrue(rock, "the mountains");
     double[] x = Meshes.range(meshes.get(TownBuilder.FIELD), 0);
     assertTrue(x[0] >= -TownBuilder.TERRAIN_HALF_SIZE && x[1] <= TownBuilder.TERRAIN_HALF_SIZE);
   }

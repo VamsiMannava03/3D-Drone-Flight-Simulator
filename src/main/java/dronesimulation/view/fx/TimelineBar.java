@@ -110,23 +110,25 @@ final class TimelineBar extends Pane {
     double xNow = scale.xOf(now);
     double trackRight = LEFT + scale.width();
     g.setFill(TRACK);
-    g.fillRoundRect(x0, TRACK_Y - 3, trackRight - x0, 6, 6, 6);
+    g.fillRect(x0, TRACK_Y - 3, trackRight - x0, 6);
     g.setFill(Color.web("#26344F"));
-    g.fillRoundRect(x0, TRACK_Y - 3, xEnd - x0, 6, 6, 6);
+    g.fillRect(x0, TRACK_Y - 3, xEnd - x0, 6);
     g.setFill(PLAYED);
-    g.fillRoundRect(x0, TRACK_Y - 3, xNow - x0, 6, 6, 6);
+    g.fillRect(x0, TRACK_Y - 3, xNow - x0, 6);
     for (FlightEvent event : events) {
       boolean big = event.kind() == FlightEvent.Kind.CRASHED;
       double x = scale.xOf(event.time());
       g.setFill(Color.web(StatusLines.colourOf(event.kind())));
       double half = big ? 11 : 7;
-      g.fillRoundRect(x - 1.5, TRACK_Y - half, 3, half * 2, 3, 3);
+      g.fillRect(Math.round(x) - 2, TRACK_Y - half, 4, half * 2);
     }
+    double knob = Math.round(xNow);
+    g.setFill(Color.web("#1A1C2C"));
+    g.fillRect(knob - 6, TRACK_Y - 6, 15, 15);
+    g.setFill(PLAYED);
+    g.fillRect(knob - 8, TRACK_Y - 8, 16, 16);
     g.setFill(Color.WHITE);
-    g.fillOval(xNow - 7, TRACK_Y - 7, 14, 14);
-    g.setStroke(PLAYED);
-    g.setLineWidth(2);
-    g.strokeOval(xNow - 7, TRACK_Y - 7, 14, 14);
+    g.fillRect(knob - 5, TRACK_Y - 5, 10, 10);
 
     g.setFont(PixelFonts.body(15));
     g.setFill(TEXT);
@@ -148,7 +150,7 @@ final class TimelineBar extends Pane {
       double textW = text.length() * 6.2 + 14;
       double bx = Math.max(4, Math.min(w - textW - 4, hoverX - textW / 2));
       g.setFill(Color.web("#0B1220", 0.95));
-      g.fillRoundRect(bx, 2, textW, 18, 8, 8);
+      g.fillRect(bx, 2, textW, 18);
       g.setFill(near != null ? Color.web(StatusLines.colourOf(near.kind())) : Color.WHITE);
       g.fillText(text, bx + 7, 15);
     }

@@ -67,10 +67,8 @@ public final class TownBuilder {
   public static ColourBatch landscape() {
     ColourBatch batch = VoxelTerrain.ground();
     float[] identity = Mat4.identity();
-    Landscape.Forest forest = Landscape.forest();
-    batch.add(TRUNK, forest.trunks().toArray(), identity);
-    batch.add(LEAF, forest.broadleaf().toArray(), identity);
-    batch.add(CONIFER, forest.conifers().toArray(), identity);
+    Landscape.hazedForest(TRUNK, LEAF, CONIFER).meshes()
+        .forEach((rgb, mesh) -> batch.add(rgb, mesh.toArray(), identity));
     batch.add(CLOUD, clouds().toArray(), identity);
     return batch;
   }

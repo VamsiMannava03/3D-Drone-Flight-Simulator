@@ -122,7 +122,8 @@ final class VoxelTerrain {
 
   /**
    * Builds the blocks: for every block its top, coloured by place and height, and the sides it
-   * shows above its lower neighbours, coloured as the soil under that top.
+   * shows above its lower neighbours, coloured as the soil under that top. Far blocks fade into
+   * the {@link Haze}.
    *
    * @return the ground meshes by colour
    */
@@ -180,7 +181,8 @@ final class VoxelTerrain {
     double top = blockTop(cx, cy);
     int surface = TownBuilder.groundColour(cx, cy, top);
     int shade = shadeIndex(x0, y0);
-    batch.builder(shaded(surface, shade)).face(new double[][] {
+    int haze = Haze.step(cx, cy);
+    batch.builder(Haze.apply(shaded(surface, shade), haze)).face(new double[][] {
         {x0, y0, top}, {x0 + w, y0, top}, {x0 + w, y0 + d, top}, {x0, y0 + d, top}}, UP);
     int soil = soilUnder(surface);
     for (double[] n : SIDES) {
@@ -199,7 +201,8 @@ final class VoxelTerrain {
       if (bottom >= top) {
         continue;
       }
-      batch.builder(shaded(soil, shade)).face(side(x0, y0, w, d, n, top, bottom), n);
+      batch.builder(Haze.apply(shaded(soil, shade), haze))
+          .face(side(x0, y0, w, d, n, top, bottom), n);
     }
   }
 

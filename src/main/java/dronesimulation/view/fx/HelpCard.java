@@ -26,7 +26,7 @@ final class HelpCard extends VBox {
       List.of("F", "follow the selected drone"),
       List.of("O", "overview of the town"),
       List.of("V", "switch 3D and 2D views"),
-      List.of("P", "big pixels on or off in the 3D view"),
+      List.of("P", "retro big pixels on or off in the 3D view"),
       List.of("H", "show or hide this help"),
       List.of("Esc", "close a card, or clear the selection"));
 

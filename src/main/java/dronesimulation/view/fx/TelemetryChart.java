@@ -98,7 +98,7 @@ final class TelemetryChart extends Pane {
     g.fillText(String.format(Locale.ROOT, "%.0f s", start), LEFT, h - 3);
     g.fillText(String.format(Locale.ROOT, "%.0f s", start + span), LEFT + plotW - 26, h - 3);
 
-    g.setLineCap(StrokeLineCap.ROUND);
+    g.setLineCap(StrokeLineCap.SQUARE);
     for (String drone : shown) {
       List<TelemetryHistory.Sample> line = history.of(drone);
       Color colour = colour(drone);

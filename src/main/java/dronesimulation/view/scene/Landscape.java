@@ -220,23 +220,46 @@ public final class Landscape {
     MeshBuilder broadleaf = new MeshBuilder();
     MeshBuilder conifers = new MeshBuilder();
     for (Tree t : trees()) {
-      double h = t.height();
-      double base = VoxelTerrain.blockTop(t.x(), t.y());
-      // snap to a 1 m grid, so the trees line up with the blocks around them
-      double x = Math.floor(t.x()) + 0.5;
-      double y = Math.floor(t.y()) + 0.5;
-      double trunk = Math.max(0.6, h * 0.09);
-      trunks.box(Mat4.translation(x, y, base + h * 0.2), trunk, trunk, h * 0.4);
-      if (t.conifer()) {
-        conifers.box(Mat4.translation(x, y, base + h * 0.42), h * 0.5, h * 0.5, h * 0.28);
-        conifers.box(Mat4.translation(x, y, base + h * 0.66), h * 0.34, h * 0.34, h * 0.22);
-        conifers.box(Mat4.translation(x, y, base + h * 0.87), h * 0.18, h * 0.18, h * 0.2);
-      } else {
-        broadleaf.box(Mat4.translation(x, y, base + h * 0.6), h * 0.56, h * 0.56, h * 0.42);
-        broadleaf.box(Mat4.translation(x, y, base + h * 0.9), h * 0.32, h * 0.32, h * 0.2);
-      }
+      treeBlocks(t, trunks, t.conifer() ? conifers : broadleaf);
     }
     return new Forest(trunks, broadleaf, conifers);
+  }
+
+  /**
+   * Builds the same trees as {@link #forest()}, with far trees faded into the {@link Haze}.
+   *
+   * @param trunk the trunks' colour as 0xRRGGBB
+   * @param leaf the broadleaf crowns' colour
+   * @param conifer the conifer crowns' colour
+   * @return the trees by colour
+   */
+  static ColourBatch hazedForest(int trunk, int leaf, int conifer) {
+    ColourBatch batch = new ColourBatch();
+    for (Tree t : trees()) {
+      int step = Haze.step(t.x(), t.y());
+      treeBlocks(t, batch.builder(Haze.apply(trunk, step)),
+          batch.builder(Haze.apply(t.conifer() ? conifer : leaf, step)));
+    }
+    return batch;
+  }
+
+  /** Adds one tree's blocks: its trunk to one mesh and its crown to the other. */
+  private static void treeBlocks(Tree t, MeshBuilder trunks, MeshBuilder crowns) {
+    double h = t.height();
+    double base = VoxelTerrain.blockTop(t.x(), t.y());
+    // snap to a 1 m grid, so the trees line up with the blocks around them
+    double x = Math.floor(t.x()) + 0.5;
+    double y = Math.floor(t.y()) + 0.5;
+    double trunk = Math.max(0.6, h * 0.09);
+    trunks.box(Mat4.translation(x, y, base + h * 0.2), trunk, trunk, h * 0.4);
+    if (t.conifer()) {
+      crowns.box(Mat4.translation(x, y, base + h * 0.42), h * 0.5, h * 0.5, h * 0.28);
+      crowns.box(Mat4.translation(x, y, base + h * 0.66), h * 0.34, h * 0.34, h * 0.22);
+      crowns.box(Mat4.translation(x, y, base + h * 0.87), h * 0.18, h * 0.18, h * 0.2);
+    } else {
+      crowns.box(Mat4.translation(x, y, base + h * 0.6), h * 0.56, h * 0.56, h * 0.42);
+      crowns.box(Mat4.translation(x, y, base + h * 0.9), h * 0.32, h * 0.32, h * 0.2);
+    }
   }
 
   /** Fractal value noise in about [0, 1]. */
