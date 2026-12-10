@@ -76,6 +76,13 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void theNosePointsAlongTheThrust() {
+    assertEquals(Vector3D.UP, drone.getNoseDirection());
+    drone.setThrustDirection(new Vector3D(3, 0, 4));
+    assertEquals(drone.getThrustDirection(), drone.getNoseDirection());
+  }
+
+  @Test
   public void hugeThrustDirectionsStayUnitLength() {
     drone.setThrustDirection(new Vector3D(1e308, 0, 0));
     assertEquals(1, drone.getThrustDirection().x(), EPS);

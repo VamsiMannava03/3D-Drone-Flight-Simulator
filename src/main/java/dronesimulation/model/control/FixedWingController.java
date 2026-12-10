@@ -163,7 +163,7 @@ public final class FixedWingController implements FlightController {
    * Decides the next step.
    *
    * @throws IllegalArgumentException if {@code dt} is not positive and finite, or the drone is
-   *     active but has no wing
+   *     active and has no wing or the air density at it is zero
    */
   @Override
   public ControlCommand decide(Drone drone, double dt) {

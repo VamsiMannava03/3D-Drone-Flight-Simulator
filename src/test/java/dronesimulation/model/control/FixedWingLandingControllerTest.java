@@ -91,7 +91,7 @@ public class FixedWingLandingControllerTest {
   }
 
   @Test
-  public void nearTheApproachPointItTurnsOntoFinalAndNeverGoesBack() {
+  public void nearTheApproachPointItTurnsOntoFinalAndStaysOnItBeforeTheTouchdownPoint() {
     FixedWingLandingController controller = landingEastAtOrigin();
     // exactly 50 m from the approach point, flying away from the runway
     TestPlane plane = flyingAt(new Vector3D(-250, 0, 14), new Vector3D(-15, 0, 0));
@@ -212,18 +212,50 @@ public class FixedWingLandingControllerTest {
 
   @Test
   public void pastTheTouchdownPointItAimsForTheGroundNotBelowIt() {
-    // on final, then 30 m past the touchdown point at 1 m: the glide path stays at the ground
+    // on final, then 8 m past the touchdown point at 1 m: the glide path stays at the ground
     FixedWingLandingController overshot = landingEastAtOrigin();
     TestPlane plane = flyingAt(new Vector3D(-150, 0, 10.5), new Vector3D(14, 0, 0));
     overshot.decide(plane, DT);
-    plane.setPosition(new Vector3D(30, 0, 1));
+    plane.setPosition(new Vector3D(8, 0, 1));
     ControlCommand command = overshot.decide(plane, DT);
 
     // the same as for a touchdown point right below it
     FixedWingLandingController below =
-        new FixedWingLandingController(new Vector3D(30, 0, 0), EAST);
-    below.decide(flyingAt(new Vector3D(-120, 0, 10.5), new Vector3D(14, 0, 0)), DT);
+        new FixedWingLandingController(new Vector3D(8, 0, 0), EAST);
+    below.decide(flyingAt(new Vector3D(-142, 0, 10.5), new Vector3D(14, 0, 0)), DT);
     assertEquals(below.decide(plane, DT), command);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.FINAL), overshot.phase());
+  }
+
+  @Test
+  public void moreThanTenMetresPastTheTouchdownPointItGoesAround() {
+    FixedWingLandingController controller = landingEastAtOrigin();
+    TestPlane plane = flyingAt(new Vector3D(-150, 0, 10.5), new Vector3D(14, 0, 0));
+    controller.decide(plane, DT);
+    plane.setPosition(new Vector3D(10, 3, 1));
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.FINAL), controller.phase(),
+        "10 m past still counts as a landing");
+    plane.setPosition(new Vector3D(10.01, 3, 1));
+    ControlCommand command = controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.APPROACH), controller.phase());
+    FixedWingLandingController fresh = landingEastAtOrigin();
+    assertEquals(fresh.decide(plane, DT), command, "flies back to the approach point");
+  }
+
+  @Test
+  public void theGoAroundIsMeasuredAlongTheLandingDirection() {
+    // landing north: 10 m past the point is along y, and the 3 m to the side do not count
+    FixedWingLandingController controller =
+        new FixedWingLandingController(Vector3D.ZERO, new Vector3D(0, 1, 0));
+    TestPlane plane = flyingAt(new Vector3D(0, -150, 10.5), new Vector3D(0, 14, 0));
+    controller.decide(plane, DT);
+    plane.setPosition(new Vector3D(3, 10, 1));
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.FINAL), controller.phase());
+    plane.setPosition(new Vector3D(3, 10.01, 1));
+    controller.decide(plane, DT);
+    assertEquals(Optional.of(FixedWingLandingController.Phase.APPROACH), controller.phase());
   }
 
   @Test

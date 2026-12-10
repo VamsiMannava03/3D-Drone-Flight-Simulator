@@ -67,6 +67,13 @@ public final class LiftForce implements Force {
     return wind;
   }
 
+  /**
+   * Returns the wing's lift and drag on the body, from its velocity relative to the air.
+   *
+   * @param body the body, not {@code null}
+   * @return the force in newtons; {@link Vector3D#ZERO} for a body without a wing, one at rest
+   *     in the air, or one whose nose points along the airflow
+   */
   @Override
   public Vector3D compute(PhysicsBody body) {
     Wing wing = body.getWing();
