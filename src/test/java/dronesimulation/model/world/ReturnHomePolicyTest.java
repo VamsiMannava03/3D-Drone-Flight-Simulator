@@ -45,6 +45,8 @@ class ReturnHomePolicyTest {
   // How far below its start height a returning drone may sag in gusts or while braking
   private static final double ALLOWED_DIP = 0.5;
   private static final int THREE_SECONDS = 300;
+  // Slow enough to land, in m/s
+  private static final double SOFT_TOUCHDOWN = 0.5;
 
   /** Writes each published event to a log as "droneId TYPE details". */
   private static class RecordingPublisher implements EventPublisher {
@@ -171,19 +173,65 @@ class ReturnHomePolicyTest {
   }
 
   @Test
-  void landingAwayFromHomeDoesNotFinishTheTrip() {
+  void landingAwayFromHomeStillFinishesTheTrip() {
     Drone q1 = flying("q1", new Vector3D(30, 40, 10));
     MissionRunner runner = longHover(q1);
     policy.watch(q1, runner, HOME);
     policy.onEvent(lowBattery("q1"));
     MissionStep tripHome = runner.getCurrentStep();
+    assertFalse(tripHome.isComplete(q1), "still flying");
 
-    // Comes down softly far from home
+    // Comes down softly far from home, as if the battery ran out low down
     q1.setPosition(new Vector3D(30, 40, 0));
-    q1.onGroundContact(0.5);
+    q1.onGroundContact(SOFT_TOUCHDOWN);
 
     assertTrue(q1.isLanded());
-    assertFalse(tripHome.isComplete(q1));
+    assertTrue(tripHome.isComplete(q1), "a landed drone cannot fly on");
+    runner.update(DT);
+    assertTrue(runner.isComplete(), "the mission ends instead of hanging");
+  }
+
+  @Test
+  void sendsADroneHomeThatTakesOffAgainWithALowBattery() {
+    // 1 Wh at 300 W: 10.2 s at full throttle leaves 15 percent
+    Drone q1 = new DroneBuilder(DroneType.QUADCOPTER, "q1").position(HOME).battery(1, 300).build();
+    EventBus bus = new EventBus();
+    q1.setEvents(bus);
+    bus.subscribe(policy);
+    q1.takeOff();
+    q1.setThrottle(1);
+    q1.update(10.2);
+    q1.climbComplete();
+    q1.onGroundContact(SOFT_TOUCHDOWN);
+    bus.deliver();
+    assertTrue(q1.getBatteryLevel() < 0.2);
+
+    // A new mission on the same pad, watched again with its new runner
+    MissionRunner runner = new MissionRunner(new MissionPlan(List.of(
+        new TakeOffStep(10), new HoverStep(1000))), q1);
+    policy.watch(q1, runner, HOME);
+    runner.update(DT);
+    bus.deliver();
+
+    assertTrue(policy.isGoingHome("q1"));
+    assertEquals(HOME, returnOf(runner).getHome());
+    assertEquals(List.of("q1 RETURN_HOME to (2.0, 3.0)"), events.log);
+  }
+
+  @Test
+  void unwatchAllForgetsEveryDroneAndPad() {
+    Drone q1 = flying("q1", new Vector3D(30, 40, 10));
+    policy.watch(q1, longHover(q1), HOME);
+    policy.onEvent(lowBattery("q1"));
+
+    policy.unwatchAll();
+    policy.onEvent(lowBattery("q1"));
+
+    assertFalse(policy.isGoingHome("q1"));
+    assertEquals(1, events.log.size());
+    // A rebuilt drone with a new id may now use the same pad
+    Drone rebuilt = drone("r1", HOME);
+    policy.watch(rebuilt, longHover(rebuilt), HOME);
   }
 
   @Test

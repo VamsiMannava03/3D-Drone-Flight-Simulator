@@ -162,9 +162,11 @@ classDiagram
   }
   class ReturnHomePolicy {
     +DEFAULT_SAFE_HEIGHT double$
+    +ReturnHomePolicy(EventPublisher events)
     +ReturnHomePolicy(EventPublisher events, double safeHeight)
     +watch(Drone drone, MissionRunner runner, Vector3D home)
     +unwatch(String droneId)
+    +unwatchAll()
     +isGoingHome(String droneId) boolean
     +onEvent(SimulationEvent event)
   }

@@ -29,7 +29,9 @@ import java.util.Set;
  * taking off or flying reports {@link SimulationEventType#LOW_BATTERY}, the policy abandons the
  * rest of its mission and gives its runner a new plan that flies it home with
  * {@link ReturnToHomeController}: climb to the safe height (a drone already higher keeps its
- * height, and one close to home climbs less), fly to above home, and land there.
+ * height, and one close to home climbs less), fly to above home, and land there. The trip ends
+ * when the drone lands, even if wind or a flat battery brings it down short of home, so the
+ * mission never hangs.
  *
  * <p>It then publishes {@link SimulationEventType#RETURN_HOME}. Each drone is sent home once per
  * flight: after it lands or crashes, a later low battery sends it home again.
@@ -47,7 +49,9 @@ import java.util.Set;
  *   <li>{@link ReturnToHomeController} only flies multirotors, so a {@link FixedWing} plane is
  *       refused: it cannot hover or come straight down, and would stall.
  *   <li>Each drone needs its own pad: two homes closer than the two drones' radii added are
- *       rejected, since the drones would collide over them.
+ *       rejected, since the drones would collide over them. A drone keeps its pad until it is
+ *       unwatched, so call {@link #unwatchAll()} before watching the drones of a rebuilt
+ *       simulation.
  * </ul>
  */
 public class ReturnHomePolicy implements SimulationListener {
@@ -153,6 +157,14 @@ public class ReturnHomePolicy implements SimulationListener {
   }
 
   /**
+   * Stops watching every drone, for example when the simulation is reset and builds new drones.
+   */
+  public void unwatchAll() {
+    watched.clear();
+    goingHome.clear();
+  }
+
+  /**
    * Returns whether a drone has been sent home and has not landed or crashed since.
    *
    * @param droneId the drone's id, not {@code null}
@@ -204,7 +216,7 @@ public class ReturnHomePolicy implements SimulationListener {
     return drone.isTakingOff() || drone.isFlying();
   }
 
-  /** Flies the drone home with {@link ReturnToHomeController} and ends once it has landed there. */
+  /** Flies the drone home with {@link ReturnToHomeController} and ends once it has landed. */
   private static final class FlyHomeStep implements MissionStep {
 
     private final Vector3D home;
@@ -229,7 +241,8 @@ public class ReturnHomePolicy implements SimulationListener {
 
     @Override
     public boolean isComplete(Drone drone) {
-      return controller.hasArrived(drone);
+      // Landed short of home still ends the trip: a landed drone cannot fly on
+      return controller.hasArrived(drone) || drone.isLanded();
     }
 
     @Override
