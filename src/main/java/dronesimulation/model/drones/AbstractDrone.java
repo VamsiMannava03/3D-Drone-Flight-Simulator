@@ -171,8 +171,8 @@ public abstract class AbstractDrone implements Drone {
   /**
    * {@inheritDoc}
    *
-   * <p>On a soft touchdown the drone stops; a drone that was still flying goes through landing
-   * first.
+   * <p>On a soft touchdown the drone stops and its throttle is turned off; a drone that was still
+   * flying goes through landing first.
    */
   @Override
   public void onGroundContact(double verticalSpeed) {
@@ -195,6 +195,7 @@ public abstract class AbstractDrone implements Drone {
     }
     state = state.touchDown();
     velocity = Vector3D.ZERO;
+    throttle = 0;
     publish(SimulationEventType.LANDED, "");
   }
 
@@ -220,6 +221,11 @@ public abstract class AbstractDrone implements Drone {
     state = state.land();
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>It also turns the throttle off.
+   */
   @Override
   public void crash() {
     crash("");
@@ -227,6 +233,7 @@ public abstract class AbstractDrone implements Drone {
 
   private void crash(String details) {
     state = state.crash();
+    throttle = 0;
     publish(SimulationEventType.CRASHED, details);
   }
 
