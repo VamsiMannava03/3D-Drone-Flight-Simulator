@@ -150,6 +150,28 @@ public class QuadcopterTest {
   }
 
   @Test
+  public void landingOrCrashingTurnsTheThrottleOff() {
+    flying().setThrottle(0.4);
+    drone.onGroundContact(1);
+    assertEquals(0, drone.getThrottle(), "a soft landing");
+    assertEquals(Vector3D.ZERO, drone.ownForces());
+
+    Quadcopter hard = new Quadcopter("q2", 1.5, 30, 0.3, DRAG, START);
+    hard.takeOff();
+    hard.setThrottle(0.4);
+    hard.onGroundContact(5);
+    assertEquals(0, hard.getThrottle(), "a hard landing");
+
+    Quadcopter hit = new Quadcopter("q3", 1.5, 30, 0.3, DRAG, START);
+    hit.takeOff();
+    hit.climbComplete();
+    hit.setThrottle(0.6);
+    hit.crash();
+    assertEquals(0, hit.getThrottle(), "a crash in the air");
+    assertEquals(Vector3D.ZERO, hit.ownForces());
+  }
+
+  @Test
   public void contactIsIgnoredWhenNotDescending() {
     drone.onGroundContact(10);
     assertSame(IdleState.INSTANCE, drone.getState());
