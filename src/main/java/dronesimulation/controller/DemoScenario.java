@@ -19,6 +19,7 @@ import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.physics.AtmosphericDrag;
 import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.Force;
 import dronesimulation.model.physics.Gravity;
 import dronesimulation.model.physics.GustyWind;
 import dronesimulation.model.physics.LiftForce;
@@ -115,9 +116,7 @@ public final class DemoScenario {
    * @return the scenario
    */
   static Scenario create(long seed, double windSpeed, SimulationClock clock) {
-    double strength = windSpeed / DEFAULT_WIND;
-    GustyWind wind = new GustyWind(WIND_DIRECTION.scale(strength), HORIZONTAL_GUSTS * strength,
-        VERTICAL_GUSTS * strength, 2, seed, clock);
+    GustyWind wind = wind(seed, windSpeed, clock);
     StandardAtmosphere air = new StandardAtmosphere();
     List<Pilot> pilots = List.of(
         pilot("q1", new Vector3D(0, 0, 0), new HoverController(new Vector3D(10, 5, 15))),
@@ -127,9 +126,30 @@ public final class DemoScenario {
         pilot("q3", new Vector3D(0, 4, 0), new HoverController(new Vector3D(0, 4, 10))),
         pilot("q4", new Vector3D(4, 4, 0), new WaypointController(new Vector3D(-26, 28, 18))),
         plane(new AirData(air, wind)));
-    return new Scenario(
-        List.of(new Gravity(), new AtmosphericDrag(air, wind), new LiftForce(air, wind)),
-        pilots, town(), zones());
+    return new Scenario(forces(air, wind), pilots, town(), zones());
+  }
+
+  /**
+   * The demo's forces in a fresh seeded gusty wind: gravity, drag in the wind, and lift for any
+   * winged drone.
+   *
+   * @param seed the gusts' random seed
+   * @param windSpeed the steady wind speed in m/s; the gusts grow with it
+   * @param clock the engine's clock, for the gusts
+   * @return gravity, then drag and lift in the wind
+   */
+  static List<Force> forces(long seed, double windSpeed, SimulationClock clock) {
+    return forces(new StandardAtmosphere(), wind(seed, windSpeed, clock));
+  }
+
+  private static List<Force> forces(StandardAtmosphere air, GustyWind wind) {
+    return List.of(new Gravity(), new AtmosphericDrag(air, wind), new LiftForce(air, wind));
+  }
+
+  private static GustyWind wind(long seed, double windSpeed, SimulationClock clock) {
+    double strength = windSpeed / DEFAULT_WIND;
+    return new GustyWind(WIND_DIRECTION.scale(strength), HORIZONTAL_GUSTS * strength,
+        VERTICAL_GUSTS * strength, 2, seed, clock);
   }
 
   /**

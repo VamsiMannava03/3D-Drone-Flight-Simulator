@@ -1,0 +1,154 @@
+package dronesimulation.controller;
+
+import dronesimulation.model.engine.Scenario;
+import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.physics.SimulationClock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+/**
+ * A ready-made scenario that shows one thing the simulator does, told as a short lesson: what
+ * it is for, the steps it goes through, and the outcome to expect. The window ticks each step
+ * off as it happens, and the wind and seed can be changed afterwards to try variations.
+ *
+ * @param title the short name, such as {@code "Collisions"}
+ * @param purpose what it shows, in one or two sentences
+ * @param steps what happens, in order; each can be checked on a snapshot
+ * @param outcome what the run should end with
+ * @param wind the steady wind it starts with, in m/s, from 0 to {@link DemoScenario#MAX_WIND}
+ * @param seed the seed of the gusts it starts with
+ * @param builder builds its scenario for a seed, a wind speed and the engine's clock
+ */
+public record Demonstration(String title, String purpose, List<Step> steps, String outcome,
+    double wind, long seed, Builder builder) {
+
+  /**
+   * Builds a demonstration's scenario. It is called again for every new run, so it must build
+   * new drones, controllers and missions every time.
+   */
+  @FunctionalInterface
+  public interface Builder {
+
+    /**
+     * Builds the scenario.
+     *
+     * @param seed the seed of the gusts
+     * @param wind the steady wind speed, in m/s
+     * @param clock the engine's clock, for the gusts
+     * @return the scenario
+     */
+    Scenario build(long seed, double wind, SimulationClock clock);
+  }
+
+  /**
+   * One step of a demonstration.
+   *
+   * @param text what happens, or what to try, such as {@code "q1 hits Tower A and crashes"}
+   * @param check tells from a snapshot whether it has happened yet, or {@code null} for a step
+   *     that is a suggestion to the user rather than something the run does
+   */
+  public record Step(String text, Predicate<WorldSnapshot> check) {
+
+    /**
+     * Checks the step.
+     *
+     * @throws NullPointerException if the text is {@code null}
+     * @throws IllegalArgumentException if the text is blank
+     */
+    public Step {
+      Objects.requireNonNull(text, "text must not be null");
+      if (text.isBlank()) {
+        throw new IllegalArgumentException("A step needs some text");
+      }
+    }
+
+    /**
+     * Makes a step the user is asked to try, which the run cannot check.
+     *
+     * @param text what to try
+     * @return the step
+     */
+    public static Step tryThis(String text) {
+      return new Step(text, null);
+    }
+
+    /**
+     * Tells whether this step can be checked on a snapshot.
+     *
+     * @return {@code true} if it has a check
+     */
+    public boolean checkable() {
+      return check != null;
+    }
+  }
+
+  /**
+   * Checks the demonstration.
+   *
+   * @throws NullPointerException if a text, the steps or the builder is {@code null}
+   * @throws IllegalArgumentException if a text is blank, there are no steps, or the wind is out
+   *     of range
+   */
+  public Demonstration {
+    Objects.requireNonNull(title, "title must not be null");
+    Objects.requireNonNull(purpose, "purpose must not be null");
+    Objects.requireNonNull(outcome, "outcome must not be null");
+    Objects.requireNonNull(builder, "builder must not be null");
+    steps = List.copyOf(steps);
+    if (title.isBlank() || purpose.isBlank() || outcome.isBlank()) {
+      throw new IllegalArgumentException("A demonstration needs a title, a purpose and an outcome");
+    }
+    if (steps.isEmpty()) {
+      throw new IllegalArgumentException("A demonstration needs at least one step");
+    }
+    if (!(wind >= 0 && wind <= DemoScenario.MAX_WIND)) {
+      throw new IllegalArgumentException(
+          "Wind must be from 0 to " + DemoScenario.MAX_WIND + " m/s but was " + wind);
+    }
+  }
+
+  /**
+   * Returns the factory a run of this demonstration is built with.
+   *
+   * @param runSeed the seed of the gusts
+   * @param runWind the steady wind speed, in m/s, from 0 to {@link DemoScenario#MAX_WIND}
+   * @return a factory that builds a fresh scenario every time it is called
+   * @throws IllegalArgumentException if the wind is out of range
+   */
+  public Function<SimulationClock, Scenario> factory(long runSeed, double runWind) {
+    if (!(runWind >= 0 && runWind <= DemoScenario.MAX_WIND)) {
+      throw new IllegalArgumentException(
+          "Wind must be from 0 to " + DemoScenario.MAX_WIND + " m/s but was " + runWind);
+    }
+    return clock -> builder.build(runSeed, runWind, clock);
+  }
+
+  /**
+   * Tells which steps have happened in a snapshot of a run.
+   *
+   * @param snapshot the snapshot
+   * @return for each step, {@code true} if it has happened, {@code false} if not yet, and
+   *     {@code null} for a step the run cannot check
+   */
+  public List<Boolean> progress(WorldSnapshot snapshot) {
+    Objects.requireNonNull(snapshot, "snapshot must not be null");
+    List<Boolean> done = new ArrayList<>();
+    for (Step step : steps) {
+      done.add(step.checkable() ? step.check().test(snapshot) : null);
+    }
+    return done;
+  }
+
+  /**
+   * Tells whether every step the run can check has happened, so the outcome is reached.
+   *
+   * @param snapshot the snapshot
+   * @return {@code true} when all checkable steps are done
+   */
+  public boolean finished(WorldSnapshot snapshot) {
+    return progress(snapshot).stream().noneMatch(Boolean.FALSE::equals);
+  }
+}

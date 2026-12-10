@@ -1,0 +1,160 @@
+package dronesimulation.controller;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dronesimulation.controller.Demonstration.Step;
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.FlightEvent;
+import dronesimulation.model.engine.Scenario;
+import dronesimulation.model.engine.SimulationEngine;
+import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.world.NoFlyZone;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Tests for {@link Demonstrations} and {@link Demonstration}. */
+public class DemonstrationsTest {
+
+  /** Runs a demonstration until every checkable step has happened, or gives up at 120 s. */
+  private static WorldSnapshot runToTheEnd(Demonstration demo) {
+    SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), demo.wind()));
+    for (int step = 0; step < 12_000; step++) {
+      engine.step();
+      if (step % 50 == 0 && demo.finished(engine.snapshot())) {
+        return engine.snapshot();
+      }
+    }
+    return engine.snapshot();
+  }
+
+  @Test
+  public void everyDemonstrationReachesItsOutcome() {
+    for (Demonstration demo : Demonstrations.ALL) {
+      WorldSnapshot end = runToTheEnd(demo);
+      List<Boolean> progress = demo.progress(end);
+      for (int i = 0; i < progress.size(); i++) {
+        assertTrue(progress.get(i) == null || progress.get(i),
+            demo.title() + ", step " + (i + 1) + ": " + demo.steps().get(i).text());
+      }
+      assertTrue(demo.finished(end), demo.title());
+    }
+  }
+
+  @Test
+  public void theWindDronesFlyTheirLoopsAndLandEvenInAStorm() {
+    for (long seed : new long[] {42, 7}) {
+      Demonstration demo = Demonstrations.WIND;
+      SimulationEngine engine = new SimulationEngine(demo.factory(seed, DemoScenario.MAX_WIND));
+      for (int step = 0; step < 12_000 && !demo.finished(engine.snapshot()); step++) {
+        engine.step();
+      }
+      WorldSnapshot end = engine.snapshot();
+      assertTrue(demo.finished(end), "seed " + seed + ": " + demo.progress(end));
+      assertTrue(end.drones().stream().noneMatch(DroneSnapshot::crashed), "seed " + seed);
+    }
+  }
+
+  @Test
+  public void inTheWindDemoAnotherSeedGivesAnotherFlight() {
+    SimulationEngine one = new SimulationEngine(Demonstrations.WIND.factory(42, 7));
+    SimulationEngine two = new SimulationEngine(Demonstrations.WIND.factory(7, 7));
+    for (int step = 0; step < 2_000; step++) {
+      one.step();
+      two.step();
+    }
+    assertFalse(one.snapshot().drones().get(0).position()
+        .equals(two.snapshot().drones().get(0).position()));
+  }
+
+  @Test
+  public void noStepIsDoneAtTheStart() {
+    for (Demonstration demo : Demonstrations.ALL) {
+      WorldSnapshot start =
+          new SimulationEngine(demo.factory(demo.seed(), demo.wind())).snapshot();
+      assertFalse(demo.progress(start).contains(Boolean.TRUE), demo.title());
+    }
+  }
+
+  @Test
+  public void theMissionDronesLandBackOnTheirPads() {
+    WorldSnapshot end = runToTheEnd(Demonstrations.MISSION);
+    for (DroneSnapshot d : end.drones()) {
+      assertEquals("LANDED", d.state(), d.id());
+      assertTrue(d.position().subtract(d.home()).magnitude() < 1.5, d.id() + " at " + d.position());
+    }
+  }
+
+  @Test
+  public void inTheZoneDemoNeitherDroneEntersTheZone() {
+    WorldSnapshot end = runToTheEnd(Demonstrations.ZONES);
+    assertTrue(end.events().stream().noneMatch(e -> e.kind() == FlightEvent.Kind.ZONE_ENTERED));
+    for (DroneSnapshot d : end.drones()) {
+      assertEquals("LANDED", d.state(), d.id());
+      assertTrue(d.position().x() > 32, d.id() + " landed at " + d.position());
+    }
+  }
+
+  @Test
+  public void theRouteRoundTheZoneKeepsItsMarginAllTheWay() {
+    NoFlyZone zone = DemoScenario.zones().get(0);
+    List<Vector3D> route = Demonstrations.roundTheNorth(zone, Demonstrations.ZONE_MARGIN, 15);
+    assertEquals(Demonstrations.DETOUR_POINTS, route.size());
+    assertTrue(route.get(0).x() < zone.centreX() && route.getLast().x() > zone.centreX());
+    for (int i = 1; i < route.size(); i++) {
+      for (double t = 0; t <= 1; t += 0.05) {
+        Vector3D p = route.get(i - 1).add(route.get(i).subtract(route.get(i - 1)).scale(t));
+        double distance = Math.hypot(p.x() - zone.centreX(), p.y() - zone.centreY());
+        assertTrue(distance >= zone.radius() + Demonstrations.ZONE_MARGIN - 1e-9, "at " + p);
+      }
+    }
+  }
+
+  @Test
+  public void eachDemonstrationRunsTheSameEveryTime() {
+    for (Demonstration demo : Demonstrations.ALL) {
+      SimulationEngine a = new SimulationEngine(demo.factory(7, 5));
+      SimulationEngine b = new SimulationEngine(demo.factory(7, 5));
+      for (int i = 0; i < 500; i++) {
+        a.step();
+        b.step();
+      }
+      assertEquals(a.snapshot(), b.snapshot(), demo.title());
+    }
+  }
+
+  @Test
+  public void suggestionsCannotBeChecked() {
+    Step tryIt = Step.tryThis("Press restart");
+    assertFalse(tryIt.checkable());
+    WorldSnapshot empty = new WorldSnapshot(0, 0, false, 1, List.of(), List.of());
+    Demonstration onlyTry = new Demonstration("t", "p", List.of(tryIt), "o", 0, 1,
+        (seed, wind, clock) -> new Scenario(List.of(), List.of()));
+    assertNull(onlyTry.progress(empty).get(0));
+    assertTrue(onlyTry.finished(empty), "nothing to wait for");
+  }
+
+  @Test
+  public void rejectsInvalidDemonstrations() {
+    Demonstration.Builder none = (seed, wind, clock) -> new Scenario(List.of(), List.of());
+    List<Step> one = List.of(Step.tryThis("x"));
+    assertThrows(IllegalArgumentException.class, () -> new Step(" ", null));
+    assertThrows(NullPointerException.class, () -> new Step(null, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Demonstration("t", "p", List.of(), "o", 0, 1, none));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Demonstration(" ", "p", one, "o", 0, 1, none));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Demonstration("t", "p", one, "o", -1, 1, none));
+    assertThrows(NullPointerException.class,
+        () -> new Demonstration("t", "p", one, "o", 0, 1, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Demonstration("t", "p", one, "o", 0, 1, none).factory(1, 99));
+    assertThrows(NullPointerException.class,
+        () -> new Demonstration("t", "p", one, "o", 0, 1, none).progress(null));
+  }
+}

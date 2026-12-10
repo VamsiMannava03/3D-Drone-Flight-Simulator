@@ -347,3 +347,34 @@
   -fx-font-size: 10px;
   -fx-text-fill: white;
 }
+
+/* ---- demonstrations ---------------------------------------------------- */
+.demo-card .combo-box { -fx-font-family: "Silkscreen"; -fx-font-size: 11px; }
+.demo-purpose { -fx-text-fill: -hv-text; -fx-font-size: 16px; }
+.demo-section {
+  -fx-font-family: "Silkscreen";
+  -fx-font-size: 9px;
+  -fx-text-fill: -hv-muted;
+  -fx-padding: 4 0 0 0;
+}
+.demo-section:done { -fx-text-fill: -hv-good; }
+.demo-outcome { -fx-text-fill: -hv-muted; -fx-font-size: 15px; }
+.step-box {
+  -fx-font-family: "Silkscreen";
+  -fx-font-size: 9px;
+  -fx-min-width: 28;
+  -fx-pref-width: 28;
+  -fx-max-width: 28;
+  -fx-alignment: center;
+  -fx-padding: 1 3 1 3;
+  -fx-text-fill: -hv-muted;
+  -fx-border-color: -hv-border;
+  -fx-border-width: 2;
+}
+.step-text { -fx-text-fill: -hv-muted; -fx-font-size: 15px; }
+.step-row:current .step-box { -fx-text-fill: -hv-ink; -fx-background-color: -hv-gold; -fx-border-color: -hv-gold; }
+.step-row:current .step-text { -fx-text-fill: -hv-text; }
+.step-row:done .step-box { -fx-text-fill: -hv-ink; -fx-background-color: -hv-good; -fx-border-color: -hv-good; }
+.step-row:done .step-text { -fx-text-fill: -hv-good; }
+.step-row:suggestion .step-box { -fx-border-color: -hv-accent; -fx-text-fill: -hv-accent; }
+.step-row:suggestion .step-text { -fx-text-fill: -hv-accent; }

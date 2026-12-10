@@ -18,7 +18,8 @@ import javafx.scene.layout.VBox;
 
 /**
  * The scenario controls: how strong the wind is and the seed of its gusts. Changing either
- * starts a new run of the demo with them, so the same seed and wind always give the same flight.
+ * starts a new run of the chosen demonstration with them, so the same seed and wind always give
+ * the same flight.
  */
 final class ScenarioCard extends VBox {
 
@@ -41,6 +42,7 @@ final class ScenarioCard extends VBox {
   private final Label summary = new Label();
   private long seed;
   private double wind;
+  private boolean quiet;
 
   /**
    * Creates the controls.
@@ -78,7 +80,9 @@ final class ScenarioCard extends VBox {
         return;
       }
       this.wind = (Double) now.getUserData();
-      apply();
+      if (!quiet) {
+        apply();
+      }
     });
 
     seedField.setText(Long.toString(seed));
@@ -112,6 +116,29 @@ final class ScenarioCard extends VBox {
     windName.getStyleClass().add("muted");
     getChildren().addAll(windName, windRow, seedRow);
     showSummary();
+  }
+
+  /**
+   * Shows another seed and wind, such as a demonstration's own, without starting a run.
+   *
+   * @param newSeed the seed
+   * @param newWind the wind speed, in m/s
+   */
+  void show(long newSeed, double newWind) {
+    quiet = true;
+    try {
+      seed = newSeed;
+      wind = newWind;
+      seedField.setText(Long.toString(newSeed));
+      winds.getToggles().forEach(t -> {
+        if (Math.abs((Double) t.getUserData() - newWind) < 1e-9) {
+          t.setSelected(true);
+        }
+      });
+      showSummary();
+    } finally {
+      quiet = false;
+    }
   }
 
   private void readSeed() {

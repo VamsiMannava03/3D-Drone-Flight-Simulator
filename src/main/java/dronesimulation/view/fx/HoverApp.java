@@ -1,6 +1,8 @@
 package dronesimulation.view.fx;
 
 import dronesimulation.controller.DemoScenario;
+import dronesimulation.controller.Demonstration;
+import dronesimulation.controller.Demonstrations;
 import dronesimulation.controller.HoverFacade;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.DroneSnapshot;
@@ -111,6 +113,8 @@ public final class HoverApp extends Application implements SimulationView {
   private ToggleButton show3d;
   private ToggleButton show2d;
   private SidePanel panel;
+  private ScenarioCard scenario;
+  private Demonstration demonstration;
   private OutcomeCard card;
   private Label clock;
   private Label status;
@@ -157,8 +161,18 @@ public final class HoverApp extends Application implements SimulationView {
     twoD.setPadding(new Insets(52, 0, 0, 0)); // room for the view switcher
     plans = twoD;
     viewArea = new StackPane(pane3d);
-    ScenarioCard scenario = new ScenarioCard(setup.seed(), setup.wind(), this::newRun);
-    panel = new SidePanel(selection, palette, this::follow, scenario,
+    // A seed or wind given on the command line is for the town: start in free flight with it.
+    // Otherwise start on the first demonstration.
+    boolean custom = setup.seed() != DemoScenario.DEFAULT_SEED
+        || Math.abs(setup.wind() - DemoScenario.DEFAULT_WIND) > 1e-9;
+    demonstration = custom ? Demonstrations.FREE : Demonstrations.ALL.get(0);
+    long seed = custom ? setup.seed() : demonstration.seed();
+    double wind = custom ? setup.wind() : demonstration.wind();
+    hover.load(demonstration.factory(seed, wind));
+    scenario = new ScenarioCard(seed, wind, this::newRun);
+    DemonstrationCard demos = new DemonstrationCard(Demonstrations.ALL, demonstration,
+        this::pickDemonstration);
+    panel = new SidePanel(selection, palette, this::follow, demos, scenario,
         new MissionEditorCard.Actions(hover::checkMission, hover::flyMission));
     card = new OutcomeCard(this::replay);
     toasts = new Toasts();
@@ -507,9 +521,22 @@ public final class HoverApp extends Application implements SimulationView {
     show(start);
   }
 
-  /** Starts a new run of the demo with another seed or wind. */
+  /** Starts the demonstration the user picked, with its own seed and wind. */
+  private void pickDemonstration(Demonstration picked) {
+    demonstration = picked;
+    scenario.show(picked.seed(), picked.wind());
+    WorldSnapshot start = hover.load(picked.factory(picked.seed(), picked.wind()));
+    furthest = 0;
+    knownEvents = List.of();
+    eventsSeen = 0;
+    selection.set(null);
+    show(start);
+    toasts.show("Demonstration: " + picked.title(), "#FFCD75");
+  }
+
+  /** Starts a new run of the current demonstration with another seed or wind. */
   private void newRun(long seed, double wind) {
-    WorldSnapshot start = hover.load(DemoScenario.factory(seed, wind));
+    WorldSnapshot start = hover.load(demonstration.factory(seed, wind));
     furthest = 0;
     knownEvents = List.of();
     eventsSeen = 0;
