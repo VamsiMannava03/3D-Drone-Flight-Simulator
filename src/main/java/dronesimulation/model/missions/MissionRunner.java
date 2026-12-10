@@ -1,7 +1,6 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.control.FlightController;
-import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.EventPublisher;
@@ -103,7 +102,7 @@ public final class MissionRunner {
   public void abort() {
     if (isRunning()) {
       aborted = true;
-      hold = new HoverController(drone.getPosition());
+      hold = Planes.holdAt(drone, drone.getPosition());
       endTakeOff();
     }
   }

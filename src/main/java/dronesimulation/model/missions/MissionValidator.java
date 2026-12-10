@@ -76,7 +76,7 @@ public final class MissionValidator {
         }
         payloadDropped = true;
       } else if (step instanceof TakeOffStep) {
-        if (weight >= drone.getMaxThrust()) {
+        if (!Planes.isPlane(drone) && weight >= drone.getMaxThrust()) {
           problems.add(new Problem(i, String.format(Locale.ROOT,
               "%s: the drone is too heavy to lift: it needs more than %.1f N of thrust, has %.1f N",
               name, weight, drone.getMaxThrust())));

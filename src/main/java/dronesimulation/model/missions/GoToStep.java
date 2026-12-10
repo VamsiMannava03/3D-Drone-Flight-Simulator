@@ -1,6 +1,7 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.FixedWingController;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.control.WaypointController;
@@ -9,12 +10,15 @@ import java.util.Objects;
 
 /**
  * Flies to a point and completes once the drone is there and has slowed down.
+ *
+ * <p>A fixed-wing drone flies to the point and circles it instead, and completes once it is on
+ * the circle.
  */
 public final class GoToStep implements MissionStep {
 
   private final Vector3D target;
   private FlightController controller = NullFlightController.INSTANCE;
-  private WaypointController waypoint;
+  private FlightController waypoint;
 
   /**
    * Creates the step.
@@ -48,7 +52,9 @@ public final class GoToStep implements MissionStep {
   /** Starts a fresh controller, so the step can be flown again with the same result. */
   @Override
   public void start(Drone drone) {
-    waypoint = new WaypointController(target);
+    waypoint = Planes.isPlane(drone)
+        ? new FixedWingController(target, Planes.CIRCLE_RADIUS)
+        : new WaypointController(target);
     controller = waypoint;
   }
 

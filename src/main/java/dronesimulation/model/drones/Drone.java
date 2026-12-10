@@ -141,6 +141,15 @@ public interface Drone extends PhysicsBody {
   }
 
   /**
+   * Returns whether the drone is in normal flight: done taking off and not landing.
+   *
+   * @return {@code true} only in the flying state; {@code false} by default
+   */
+  default boolean isFlying() {
+    return false;
+  }
+
+  /**
    * Returns whether the drone has landed safely. A crashed drone has not landed.
    *
    * @return {@code true} only in the landed state; {@code false} by default
