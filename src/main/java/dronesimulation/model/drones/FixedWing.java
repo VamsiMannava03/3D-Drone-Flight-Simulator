@@ -58,16 +58,6 @@ public final class FixedWing extends AbstractDrone {
   }
 
   /**
-   * Returns the direction its nose points in: the way its propeller pushes.
-   *
-   * @return the thrust direction
-   */
-  @Override
-  public Vector3D getNoseDirection() {
-    return getThrustDirection();
-  }
-
-  /**
    * Launches it by catapult: it starts taking off, moving at {@link #LAUNCH_SPEED} along its
    * heading. A nose pointing straight up or down launches it east.
    *
