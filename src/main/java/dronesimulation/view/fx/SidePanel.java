@@ -26,6 +26,7 @@ final class SidePanel extends VBox {
   private final DroneCards cards;
   private final TelemetryChart chart;
   private final MissionEditorCard missions;
+  private final DemonstrationCard demo;
   private final ListView<FlightEvent> log = new ListView<>();
 
   /**
@@ -34,11 +35,13 @@ final class SidePanel extends VBox {
    * @param selection the drone selection it shows and sets
    * @param palette gives each drone its colour
    * @param follow called with a drone's id when its card is double-clicked
-   * @param scenario the scenario controls, shown at the top
+   * @param demo the demonstration picker, shown at the top
+   * @param scenario the wind and seed controls, shown under it to adjust the run
    * @param missionActions how the mission editor checks and flies a mission
    */
   SidePanel(DroneSelection selection, DronePalette palette, Consumer<String> follow,
-      ScenarioCard scenario, MissionEditorCard.Actions missionActions) {
+      DemonstrationCard demo, ScenarioCard scenario, MissionEditorCard.Actions missionActions) {
+    this.demo = demo;
     getStyleClass().add("side-panel");
     setPrefWidth(340);
     setMinWidth(280);
@@ -54,7 +57,8 @@ final class SidePanel extends VBox {
     log.setMinHeight(LOG_MIN_HEIGHT);
     chart = new TelemetryChart(selection, palette);
     missions = new MissionEditorCard(selection, missionActions);
-    getChildren().addAll(heading("SCENARIO"), scenario, heading("DRONES"), cards,
+    getChildren().addAll(heading("DEMONSTRATION"), demo, heading("ADJUST"), scenario,
+        heading("DRONES"), cards,
         heading("MISSION"), missions,
         heading("TELEMETRY \u00B7 LAST 30 S"), chart, heading("EVENT LOG"), log);
   }
@@ -65,6 +69,7 @@ final class SidePanel extends VBox {
    * @param snapshot the snapshot
    */
   void update(WorldSnapshot snapshot) {
+    demo.update(snapshot);
     cards.update(snapshot.drones(), snapshot.zones());
     chart.update(snapshot);
     missions.refresh(); // the drone moved on, so a step may have become possible or not

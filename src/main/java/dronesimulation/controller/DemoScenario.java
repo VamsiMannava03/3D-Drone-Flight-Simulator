@@ -11,6 +11,7 @@ import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.physics.AtmosphericDrag;
 import dronesimulation.model.physics.DragArea;
+import dronesimulation.model.physics.Force;
 import dronesimulation.model.physics.Gravity;
 import dronesimulation.model.physics.GustyWind;
 import dronesimulation.model.physics.SimulationClock;
@@ -96,9 +97,6 @@ public final class DemoScenario {
    * @return the scenario
    */
   static Scenario create(long seed, double windSpeed, SimulationClock clock) {
-    double strength = windSpeed / DEFAULT_WIND;
-    GustyWind wind = new GustyWind(WIND_DIRECTION.scale(strength), HORIZONTAL_GUSTS * strength,
-        VERTICAL_GUSTS * strength, 2, seed, clock);
     List<Pilot> pilots = List.of(
         pilot("q1", new Vector3D(0, 0, 0), new HoverController(new Vector3D(10, 5, 15))),
         pilot("q2", new Vector3D(4, 0, 0), new WaypointController(new Vector3D(40, -28, 20))),
@@ -106,8 +104,22 @@ public final class DemoScenario {
         // Tower A
         pilot("q3", new Vector3D(0, 4, 0), new HoverController(new Vector3D(0, 4, 10))),
         pilot("q4", new Vector3D(4, 4, 0), new WaypointController(new Vector3D(-26, 28, 18))));
-    return new Scenario(List.of(new Gravity(), new AtmosphericDrag(new StandardAtmosphere(), wind)),
-        pilots, town(), zones());
+    return new Scenario(forces(seed, windSpeed, clock), pilots, town(), zones());
+  }
+
+  /**
+   * The demo's forces: gravity, and drag in a seeded gusty wind whose gusts grow with its speed.
+   *
+   * @param seed the gusts' random seed
+   * @param windSpeed the steady wind speed in m/s
+   * @param clock the engine's clock, for the gusts
+   * @return gravity, then drag in the wind
+   */
+  static List<Force> forces(long seed, double windSpeed, SimulationClock clock) {
+    double strength = windSpeed / DEFAULT_WIND;
+    GustyWind wind = new GustyWind(WIND_DIRECTION.scale(strength), HORIZONTAL_GUSTS * strength,
+        VERTICAL_GUSTS * strength, 2, seed, clock);
+    return List.of(new Gravity(), new AtmosphericDrag(new StandardAtmosphere(), wind));
   }
 
   /**
