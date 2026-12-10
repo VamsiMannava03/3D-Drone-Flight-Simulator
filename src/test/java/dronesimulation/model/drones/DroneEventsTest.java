@@ -134,6 +134,7 @@ public class DroneEventsTest {
     drone.climbComplete();
     drone.onGroundContact(1);
     drone.takeOff();
+    drone.setThrottle(1); // landing turns the throttle off (#49)
     drone.update(0.01);
     drone.update(0.01);
     assertEquals(List.of("TOOK_OFF", "LANDED", "TOOK_OFF", "LOW_BATTERY 19.9%"), delivered());
