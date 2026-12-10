@@ -3,10 +3,12 @@ package dronesimulation.model.engine;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.ControlCommand;
+import dronesimulation.model.control.FixedWingGains;
 import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.EventBus;
 import dronesimulation.model.events.SimulationListener;
+import dronesimulation.model.missions.GoToStep;
 import dronesimulation.model.missions.MissionPlan;
 import dronesimulation.model.missions.MissionValidator;
 import dronesimulation.model.obstacles.Obstacle;
@@ -123,17 +125,24 @@ public final class SimulationEngine {
   }
 
   /**
-   * Sends a flying drone to a point: from now on a {@link WaypointController} flies it there and
-   * holds it. The order is kept with the step it was given at, so {@link #seek(double)} gives it
-   * again at the same moment and the run stays the same.
+   * Sends a flying drone to a point: from now on it flies there and holds it, with the controller
+   * a mission's {@link GoToStep} uses: a {@link WaypointController} for a multirotor, and for a
+   * plane a {@link dronesimulation.model.control.FixedWingController} that circles the point and
+   * knows the wind of the scenario's {@link AtmosphericDrag}. The order is kept with the step it
+   * was given at, so {@link #seek(double)} gives it again at the same moment and the run stays
+   * the same.
    *
    * <p>A drone flying a mission gives the mission up: it is aborted, so a take-off it was making
-   * is ended and the drone counts as flying.
+   * is ended and the drone counts as flying. A plane circles no lower than the height it climbs
+   * to after a launch ({@link FixedWingGains#launchHeight()}, 15 m by default), so a lower point
+   * is raised to it. A plane that is landing does not take the order: a drone cannot go from
+   * landing back to flying.
    *
    * @param droneId the drone
    * @param point where to fly, at least {@link #MIN_ORDER_ALTITUDE} metres up and clear of every
    *     building, so the drone fits there
-   * @return {@code true} if the drone took the order, {@code false} if it is not flying
+   * @return {@code true} if the drone took the order, {@code false} if it is not flying, or is a
+   *     plane that is landing
    * @throws NullPointerException if the id or the point is {@code null}
    * @throws IllegalArgumentException if no drone has that id, or the point is too low or inside
    *     or touching a building
@@ -147,15 +156,19 @@ public final class SimulationEngine {
     }
     int index = indexOf(droneId);
     Drone drone = pilots.get(index).drone();
+    boolean plane = drone.getWing().hasLift();
+    // a plane circles no lower than it climbs to after a launch, as when its mission is aborted
+    Vector3D goal = plane ? new Vector3D(point.x(), point.y(),
+        Math.max(point.z(), FixedWingGains.DEFAULT.launchHeight())) : point;
     for (Obstacle obstacle : scenario.obstacles()) {
-      if (obstacle.collidesWith(point, drone.getRadius())) {
+      if (obstacle.collidesWith(goal, drone.getRadius())) {
         throw new IllegalArgumentException("A drone cannot be sent into " + obstacle.getId());
       }
     }
-    if (!drone.isActive()) {
+    if (!drone.isActive() || (plane && "LANDING".equals(drone.getState().name()))) {
       return false;
     }
-    order(new Order(clock.getStepCount(), index, point, null));
+    order(new Order(clock.getStepCount(), index, goal, null));
     return true;
   }
 
@@ -241,7 +254,9 @@ public final class SimulationEngine {
     Drone drone = pilot.drone();
     String what;
     if (order.plan() == null) {
-      pilots.set(order.pilot(), new Pilot(drone, new WaypointController(order.point())));
+      GoToStep go = new GoToStep(order.point()); // a waypoint controller, or a plane's circle
+      go.start(drone, air());
+      pilots.set(order.pilot(), new Pilot(drone, go.controller()));
       what = String.format(Locale.ROOT, "to (%.0f, %.0f, %.0f)", order.point().x(),
           order.point().y(), order.point().z());
     } else {

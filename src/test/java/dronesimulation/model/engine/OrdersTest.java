@@ -117,9 +117,56 @@ public class OrdersTest {
 
     engine.reset();
     run(engine, 10);
+    SimulationEngine fresh = demo();
+    run(fresh, 10);
 
     assertNotEquals(SPOT, drone(engine, "q1").target());
-    assertTrue(engine.getEvents().isEmpty());
+    // only the new run's events: the demo's plane takes off at once
+    assertEquals(fresh.getEvents(), engine.getEvents());
+  }
+
+  @Test
+  public void aPlaneSentWhileTakingOffCirclesThePointInsteadOfCrashing() {
+    SimulationEngine engine = demo();
+    run(engine, 500);
+    assertEquals("TAKING_OFF", drone(engine, "p1").state());
+
+    assertTrue(engine.flyTo("p1", new Vector3D(-150, -150, 30)));
+    run(engine, 6000);
+
+    DroneSnapshot plane = drone(engine, "p1");
+    assertEquals("FLYING", plane.state());
+    assertEquals(new Vector3D(-150, -150, 30), plane.target());
+    double fromCentre = Math.hypot(plane.position().x() + 150, plane.position().y() + 150);
+    assertEquals(50, fromCentre, 5, "on its 50 m circle: " + plane.position());
+    assertEquals(30, plane.position().z(), 2);
+  }
+
+  @Test
+  public void aPlaneSentLowCirclesAtItsLaunchHeight() {
+    SimulationEngine engine = demo();
+    run(engine, 1500); // it flies its mission at 30 m
+
+    assertTrue(engine.flyTo("p1", new Vector3D(-200, -100, 4)));
+    run(engine, 6000);
+
+    DroneSnapshot plane = drone(engine, "p1");
+    assertEquals("FLYING", plane.state());
+    assertEquals(new Vector3D(-200, -100, 15), plane.target());
+    assertEquals(15, plane.position().z(), 2);
+  }
+
+  @Test
+  public void aLandingPlaneTakesNoOrderAndLands() {
+    SimulationEngine engine = demo();
+    run(engine, 4000);
+    assertEquals("LANDING", drone(engine, "p1").state());
+
+    assertFalse(engine.flyTo("p1", new Vector3D(-150, -150, 30)));
+    run(engine, 3000);
+
+    assertEquals("LANDED", drone(engine, "p1").state());
+    assertTrue(engine.getEvents().stream().noneMatch(e -> e.kind() == FlightEvent.Kind.ORDERED));
   }
 
   @Test

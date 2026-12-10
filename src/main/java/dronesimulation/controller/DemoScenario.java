@@ -1,18 +1,27 @@
 package dronesimulation.controller;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.WaypointController;
+import dronesimulation.model.drones.Drone;
+import dronesimulation.model.drones.DroneBuilder;
+import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.drones.Quadcopter;
 import dronesimulation.model.engine.Pilot;
 import dronesimulation.model.engine.Scenario;
+import dronesimulation.model.missions.GoToStep;
+import dronesimulation.model.missions.LandStep;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.physics.AtmosphericDrag;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
 import dronesimulation.model.physics.GustyWind;
+import dronesimulation.model.physics.LiftForce;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StandardAtmosphere;
 import dronesimulation.model.world.NoFlyZone;
@@ -21,13 +30,17 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * The demo the window opens with: a small town with two towers and two streets of houses, and
- * four quadcopters taking off from pads in the middle in seeded gusty wind, and a no-fly zone
- * around the hospital north of town that none of them crosses unless sent there.
+ * The demo the window opens with: a small town with two towers and two streets of houses, four
+ * quadcopters taking off from pads in the middle, and a fixed-wing plane flying a mission from a
+ * field at the south-west edge of the town, all in seeded gusty wind, and a no-fly zone around
+ * the hospital north of town that none of them crosses unless sent there.
  *
  * <p>Everything is built from the team's model: {@link Quadcopter}, the flight controllers,
- * {@link Gravity} and {@link AtmosphericDrag} with {@link GustyWind}. The same seed always gives
- * the same flight.
+ * {@link Gravity} and {@link AtmosphericDrag} with {@link GustyWind}, and {@link LiftForce} for the
+ * plane's wing (it gives nothing to the quadcopters). The plane is launched by catapult to the
+ * west, or into the wind when there is one, climbs to 30 m, flies to a point west of the town and
+ * lands beyond it; its mission knows the wind ({@link AirData}). The same seed always gives the
+ * same flight.
  */
 public final class DemoScenario {
 
@@ -45,6 +58,12 @@ public final class DemoScenario {
   private static final double VERTICAL_GUSTS = 0.5;
 
   private static final DragArea DRAG = new DragArea(0.02, 0.05);
+
+  /** Where the plane is launched: a field at the south-west edge of the town, clear of it. */
+  static final Vector3D PLANE_FIELD = new Vector3D(-40, -60, 0);
+
+  /** The point west of the town the plane flies to; it lands ahead of where it gets there. */
+  static final Vector3D PLANE_TARGET = new Vector3D(-220, -60, 30);
 
   private DemoScenario() {
     // factory only
@@ -99,14 +118,17 @@ public final class DemoScenario {
     double strength = windSpeed / DEFAULT_WIND;
     GustyWind wind = new GustyWind(WIND_DIRECTION.scale(strength), HORIZONTAL_GUSTS * strength,
         VERTICAL_GUSTS * strength, 2, seed, clock);
+    StandardAtmosphere air = new StandardAtmosphere();
     List<Pilot> pilots = List.of(
         pilot("q1", new Vector3D(0, 0, 0), new HoverController(new Vector3D(10, 5, 15))),
         pilot("q2", new Vector3D(4, 0, 0), new WaypointController(new Vector3D(40, -28, 20))),
         // q3 holds a point, not just a height: an altitude hold drifted with the gusts into
         // Tower A
         pilot("q3", new Vector3D(0, 4, 0), new HoverController(new Vector3D(0, 4, 10))),
-        pilot("q4", new Vector3D(4, 4, 0), new WaypointController(new Vector3D(-26, 28, 18))));
-    return new Scenario(List.of(new Gravity(), new AtmosphericDrag(new StandardAtmosphere(), wind)),
+        pilot("q4", new Vector3D(4, 4, 0), new WaypointController(new Vector3D(-26, 28, 18))),
+        plane(new AirData(air, wind)));
+    return new Scenario(
+        List.of(new Gravity(), new AtmosphericDrag(air, wind), new LiftForce(air, wind)),
         pilots, town(), zones());
   }
 
@@ -142,6 +164,15 @@ public final class DemoScenario {
     town.add(Building.house("Oak Ct 2", -12, 21, 8, 10, 6.5));
     town.add(Building.house("Oak Ct 4", -12, 34, 8, 10, 8.5));
     return town;
+  }
+
+  /** The plane: launched from the field, it climbs, flies west of the town and lands. */
+  private static Pilot plane(AirData air) {
+    Drone plane = new DroneBuilder(DroneType.FIXED_WING, "p1").position(PLANE_FIELD).build();
+    plane.setThrustDirection(new Vector3D(-1, 0, 0));
+    MissionPlan mission = new MissionPlan(List.of(new TakeOffStep(30), new GoToStep(PLANE_TARGET),
+        new LandStep()));
+    return Pilot.onMission(plane, mission, air);
   }
 
   private static Pilot pilot(String id, Vector3D pad, FlightController controller) {
