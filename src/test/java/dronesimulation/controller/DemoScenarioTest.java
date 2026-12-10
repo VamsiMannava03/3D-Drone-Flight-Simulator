@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.Building;
@@ -23,15 +24,21 @@ public class DemoScenarioTest {
   }
 
   @Test
-  public void startsWithFourDronesOnTheirPadsAndATown() {
+  public void startsWithFourQuadcoptersAndAPlaneOnTheirPadsAndATown() {
     WorldSnapshot start = demo(DemoScenario.DEFAULT_SEED).snapshot();
 
-    assertEquals(4, start.drones().size());
-    for (DroneSnapshot d : start.drones()) {
+    assertEquals(5, start.drones().size());
+    for (DroneSnapshot d : start.drones().subList(0, 4)) {
       assertEquals(0, d.position().z());
       assertEquals(d.position(), d.home());
       assertEquals("FLYING", d.state());
     }
+    DroneSnapshot plane = start.drones().get(4);
+    assertEquals("p1", plane.id());
+    assertEquals("FixedWing", plane.type());
+    assertEquals("IDLE", plane.state());
+    assertEquals(new Vector3D(-40, -60, 0), plane.position());
+    assertEquals(plane.position(), plane.home());
     assertEquals(16, DemoScenario.town().size());
     assertTrue(start.obstacles().stream().allMatch(o -> o instanceof Building));
   }
@@ -44,10 +51,13 @@ public class DemoScenarioTest {
       engine.step();
     }
 
-    for (DroneSnapshot d : engine.snapshot().drones()) {
+    for (DroneSnapshot d : engine.snapshot().drones().subList(0, 4)) {
       assertEquals("FLYING", d.state(), d.id() + " is still flying");
       assertTrue(d.position().z() > 5, d.id() + " climbed: " + d.position());
     }
+    DroneSnapshot plane = engine.snapshot().drones().get(4);
+    assertEquals("TAKING_OFF", plane.state(), "the plane is still climbing to 30 m");
+    assertTrue(plane.position().z() > 20, "the plane climbed: " + plane.position());
     DroneSnapshot q1 = engine.snapshot().drones().get(0);
     assertNotNull(q1.target());
     assertTrue(q1.position().subtract(new Vector3D(10, 5, 15)).magnitude() < 3,
@@ -97,6 +107,37 @@ public class DemoScenarioTest {
     assertThrows(IllegalArgumentException.class,
         () -> DemoScenario.factory(1, DemoScenario.MAX_WIND + 1));
     assertThrows(IllegalArgumentException.class, () -> DemoScenario.factory(1, Double.NaN));
+  }
+
+  @Test
+  public void thePlaneFliesItsMissionAndLandsOnTheFlatGround() {
+    for (double wind : new double[] {0, DemoScenario.DEFAULT_WIND, 5, 8}) {
+      SimulationEngine engine = new SimulationEngine(DemoScenario.factory(42, wind));
+      DroneSnapshot plane = engine.snapshot().drones().get(4);
+      for (int step = 0; step < 15_000 && !plane.state().equals("LANDED"); step++) { // 150 s
+        engine.step();
+        plane = engine.snapshot().drones().get(4);
+        assertNotEquals("CRASHED", plane.state(), wind + " m/s: crashed at " + plane.position());
+      }
+      engine.step(); // the mission finishes on the step after it lands
+
+      assertEquals("LANDED", plane.state(), wind + " m/s: " + plane.position());
+      assertTrue(engine.getEvents().stream().anyMatch(e -> e.droneId().equals("p1")
+          && e.kind() == FlightEvent.Kind.MISSION_COMPLETE), wind + " m/s: " + engine.getEvents());
+      // the land is flat 420 m around the town (Landscape.FLAT_RADIUS); the hills start there
+      double out = Math.hypot(plane.position().x(), plane.position().y());
+      assertTrue(out < 420, wind + " m/s: landed " + out + " m out");
+    }
+  }
+
+  @Test
+  public void inCalmAirThePlaneIsLaunchedWestAwayFromTheTown() {
+    SimulationEngine engine = new SimulationEngine(DemoScenario.factory(42, 0));
+    engine.step();
+
+    Vector3D velocity = engine.snapshot().drones().get(4).velocity();
+    assertEquals(-15, velocity.x(), 0.5, "launched west: " + velocity);
+    assertEquals(0, velocity.y(), 1e-9);
   }
 
   @Test

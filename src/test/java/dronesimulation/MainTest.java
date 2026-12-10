@@ -105,6 +105,6 @@ public class MainTest {
 
     String text = printed.toString(StandardCharsets.UTF_8);
     assertTrue(text.contains("=== Flight report at 1.0"), text);
-    assertTrue(text.contains("of 4 drones reached their target"), text);
+    assertTrue(text.contains("of 5 drones reached their target"), text);
   }
 }

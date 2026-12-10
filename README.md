@@ -76,9 +76,11 @@ On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes ar
 `"-Djavafx.args=..."`. `--wind=S` sets the steady wind in m/s (0 to 12).
 
 The demo flies four quadcopters with the team's hover and waypoint controllers over a small
-town in seeded gusty wind; the same seed and wind always give the same flight. All four reach
-their targets; to see a crash, select a drone and double-click the ground beyond a tower, so
-it flies through the tower at its height. The console mode prints the events as they happen and ends with the flight report.
+town in seeded gusty wind, and a fixed-wing plane that is launched from a field south-west of
+the town, flies a mission west of it and lands; the same seed and wind always give the same
+flight. All five reach their targets; to see a crash, select a drone and double-click the
+ground beyond a tower, so it flies through the tower at its height. A plane sent somewhere
+circles the point, no lower than 15 m; a plane that is landing cannot be sent. The console mode prints the events as they happen and ends with the flight report.
 
 ### The window
 

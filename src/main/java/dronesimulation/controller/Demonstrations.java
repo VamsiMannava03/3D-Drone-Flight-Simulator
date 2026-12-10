@@ -130,7 +130,8 @@ public final class Demonstrations {
 
   /** Free flight: the demo town, to try anything. */
   public static final Demonstration FREE = new Demonstration("Free flight",
-      "The town with four drones holding their points, for trying things out.",
+      "The town with four drones holding their points and a plane flying out from its field,"
+          + " for trying things out.",
       List.of(
           Step.tryThis("Select a drone and double-click the map to send it somewhere"),
           Step.tryThis("Build a mission in the mission card and fly it"),

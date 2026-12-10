@@ -106,7 +106,7 @@ public class HoverFacadeTest {
     hover.advance(1);
 
     assertEquals(1, hover.report().time(), 1e-9);
-    assertEquals(4, hover.report().drones().size());
+    assertEquals(5, hover.report().drones().size());
     assertFalse(hover.report().finished());
   }
 

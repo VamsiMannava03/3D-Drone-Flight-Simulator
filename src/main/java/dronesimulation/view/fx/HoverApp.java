@@ -5,6 +5,7 @@ import dronesimulation.controller.Demonstration;
 import dronesimulation.controller.Demonstrations;
 import dronesimulation.controller.HoverFacade;
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
@@ -346,11 +347,16 @@ public final class HoverApp extends Application implements SimulationView {
       return;
     }
     if (sent) {
-      toasts.show(String.format(Locale.ROOT, "%s sent to (%.0f, %.0f, %.0f)", id, target.x(),
-          target.y(), target.z()), StatusLines.colourOf(FlightEvent.Kind.ORDERED));
-      show(hover.snapshot());
+      WorldSnapshot now = hover.snapshot();
+      // the drone's own target: a plane circles no lower than 15 m, so the point may be raised
+      Vector3D to = now.drones().stream().filter(d -> d.id().equals(id)).findFirst()
+          .map(DroneSnapshot::target).orElse(target);
+      toasts.show(String.format(Locale.ROOT, "%s sent to (%.0f, %.0f, %.0f)", id, to.x(), to.y(),
+          to.z()), StatusLines.colourOf(FlightEvent.Kind.ORDERED));
+      show(now);
     } else {
-      toasts.show(id + " is not flying, so it cannot be sent", WARNING);
+      toasts.show(id + " cannot be sent: it is not flying, or it is a plane that is landing",
+          WARNING);
     }
   }
 
