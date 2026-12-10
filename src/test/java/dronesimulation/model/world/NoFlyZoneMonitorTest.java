@@ -8,6 +8,7 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
+import dronesimulation.model.drones.NullDrone;
 import dronesimulation.model.events.EventPublisher;
 import dronesimulation.model.events.NullEventPublisher;
 import dronesimulation.model.events.SimulationEventType;
@@ -25,6 +26,8 @@ class NoFlyZoneMonitorTest {
   private static final Vector3D IN_HOSPITAL = new Vector3D(10, 0, 30);
   // Inside both the hospital and the school
   private static final Vector3D IN_BOTH = new Vector3D(45, 0, 30);
+  // Slow enough to land, in m/s
+  private static final double SOFT_TOUCHDOWN = 0.5;
 
   /** Writes each published event to a log as "droneId TYPE details". */
   private static class RecordingPublisher implements EventPublisher {
@@ -48,8 +51,12 @@ class NoFlyZoneMonitorTest {
     monitor = new NoFlyZoneMonitor(List.of(hospital, school), events);
   }
 
+  private static Drone parkedAt(String id, Vector3D position) {
+    return new DroneBuilder(DroneType.QUADCOPTER, id).position(position).build();
+  }
+
   private static Drone flyingAt(String id, Vector3D position) {
-    Drone drone = new DroneBuilder(DroneType.QUADCOPTER, id).position(position).build();
+    Drone drone = parkedAt(id, position);
     drone.takeOff();
     return drone;
   }
@@ -139,36 +146,119 @@ class NoFlyZoneMonitorTest {
   }
 
   @Test
-  void aParkedDroneInsideAZoneReportsEnteringOnTheFirstCheck() {
-    Drone parked = new DroneBuilder(DroneType.QUADCOPTER, "p1").position(IN_HOSPITAL).build();
+  void aParkedDroneInsideAZoneIsNotInIt() {
+    Drone parked = parkedAt("p1", IN_HOSPITAL);
 
     monitor.check(List.of(parked));
+
+    assertTrue(events.log.isEmpty());
+    assertTrue(monitor.getZonesOf("p1").isEmpty());
+  }
+
+  @Test
+  void takingOffInsideAZoneReportsEntering() {
+    Drone p1 = parkedAt("p1", IN_HOSPITAL);
+    monitor.check(List.of(p1));
+
+    p1.takeOff();
+    monitor.check(List.of(p1));
 
     assertEquals(List.of("p1 ZONE_ENTERED hospital"), events.log);
   }
 
   @Test
-  void aCrashedDroneIsForgottenWithoutAnEvent() {
+  void landingInsideAZoneReportsLeavingOnceItIsDown() {
     Drone q1 = flyingAt("q1", IN_HOSPITAL);
     monitor.check(List.of(q1));
 
-    q1.crash();
+    // Still in the air while landing
+    q1.land();
+    monitor.check(List.of(q1));
+    assertEquals(List.of("hospital"), monitor.getZonesOf("q1"));
+
+    q1.onGroundContact(SOFT_TOUCHDOWN);
     monitor.check(List.of(q1));
 
-    assertEquals(List.of("q1 ZONE_ENTERED hospital"), events.log);
+    assertEquals(List.of("q1 ZONE_ENTERED hospital", "q1 ZONE_EXITED hospital"), events.log);
     assertTrue(monitor.getZonesOf("q1").isEmpty());
   }
 
   @Test
-  void aDroneRemovedFromTheListIsForgotten() {
+  void crashingInsideAZoneReportsLeaving() {
+    Drone q1 = flyingAt("q1", IN_BOTH);
+    monitor.check(List.of(q1));
+
+    q1.crash();
+    monitor.check(List.of(q1));
+    monitor.check(List.of(q1));
+
+    assertEquals(List.of(
+        "q1 ZONE_ENTERED hospital",
+        "q1 ZONE_ENTERED school",
+        "q1 ZONE_EXITED hospital",
+        "q1 ZONE_EXITED school"), events.log);
+    assertTrue(monitor.getZonesOf("q1").isEmpty());
+  }
+
+  @Test
+  void aDroneRemovedFromTheListLeavesItsZones() {
     Drone q1 = flyingAt("q1", IN_HOSPITAL);
     monitor.check(List.of(q1));
 
     monitor.check(List.of());
+    monitor.check(List.of());
     monitor.check(List.of(q1));
 
-    // No exit when it left the list, and a fresh entry when it came back
-    assertEquals(List.of("q1 ZONE_ENTERED hospital", "q1 ZONE_ENTERED hospital"), events.log);
+    // Entries and exits always pair up
+    assertEquals(List.of(
+        "q1 ZONE_ENTERED hospital",
+        "q1 ZONE_EXITED hospital",
+        "q1 ZONE_ENTERED hospital"), events.log);
+  }
+
+  @Test
+  void removedDronesLeaveAfterTheListedOnesInTheirOldOrder() {
+    Drone q2 = flyingAt("q2", IN_HOSPITAL);
+    Drone q1 = flyingAt("q1", IN_HOSPITAL);
+    Drone q3 = flyingAt("q3", OUTSIDE);
+    monitor.check(List.of(q2, q1, q3));
+    events.log.clear();
+
+    q3.setPosition(IN_HOSPITAL);
+    monitor.check(List.of(q3));
+
+    assertEquals(List.of(
+        "q3 ZONE_ENTERED hospital",
+        "q2 ZONE_EXITED hospital",
+        "q1 ZONE_EXITED hospital"), events.log);
+  }
+
+  @Test
+  void aNullDroneIsIgnored() {
+    // The null drone sits at the origin, the hospital's centre
+    Drone q1 = flyingAt("q1", OUTSIDE);
+
+    monitor.check(List.of(NullDrone.INSTANCE, q1, NullDrone.INSTANCE));
+
+    assertTrue(events.log.isEmpty());
+    assertTrue(monitor.getZonesOf(NullDrone.INSTANCE.getId()).isEmpty());
+  }
+
+  @Test
+  void aRealDroneNamedLikeTheNullDroneIsTracked() {
+    Drone named = flyingAt(NullDrone.INSTANCE.getId(), IN_HOSPITAL);
+
+    monitor.check(List.of(NullDrone.INSTANCE, named));
+
+    assertEquals(List.of(named.getId() + " ZONE_ENTERED hospital"), events.log);
+  }
+
+  @Test
+  void zonesOfADroneCannotBeChanged() {
+    monitor.check(List.of(flyingAt("q1", IN_HOSPITAL)));
+
+    assertThrows(UnsupportedOperationException.class,
+        () -> monitor.getZonesOf("q1").add("school"));
   }
 
   @Test

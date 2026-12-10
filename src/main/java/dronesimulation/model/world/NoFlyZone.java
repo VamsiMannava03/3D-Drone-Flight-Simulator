@@ -8,7 +8,8 @@ import java.util.Objects;
  *
  * <p>A zone is an upright cylinder: a circle on the ground, centred on ({@code centreX},
  * {@code centreY}), going straight up from the ground to {@code ceiling}. A drone is inside when
- * its centre is inside the cylinder or on its edge.
+ * its centre is inside the cylinder or on its edge. There is no floor: every point below the
+ * ceiling counts, which is fine since the ground stops drones at height 0.
  *
  * @param id a short name used in event details, such as {@code "hospital"}; not {@code null},
  *     blank or with a line break
