@@ -14,6 +14,10 @@ import java.util.Optional;
  * always {@code false}. The controller remembers its integral between steps: use one controller
  * per drone and call {@link #reset()} when it is assigned again. Not thread safe.
  *
+ * <p>It reads the drone's position and velocity through its {@link NavigationSensors}, once each
+ * per {@link #decide(Drone, double)} and not at all for a drone that is not active; by default
+ * they are exact.
+ *
  * <p>A drone that is not active (idle, landed or crashed) gets {@link ControlCommand#IDLE}, and
  * the time it spends parked does not build up the integral.
  */
@@ -40,8 +44,23 @@ public final class HoverController implements FlightController {
    * @throws NullPointerException if the point or the gains are {@code null}
    */
   public HoverController(Vector3D target, ControlGains gains) {
+    this(target, gains, NavigationSensors.EXACT);
+  }
+
+  /**
+   * Creates a hover controller that reads the drone through the given sensors. It puts the
+   * measured position on the point, so with a position sensor that reads {@code b} too far the
+   * drone really holds the point minus {@code b}; see {@link NavigationSensors} for what a
+   * velocity error does.
+   *
+   * @param target the point to hold, not {@code null}
+   * @param gains the tuning, not {@code null}
+   * @param sensors the sensors to read the drone through, not {@code null}
+   * @throws NullPointerException if an argument is {@code null}
+   */
+  public HoverController(Vector3D target, ControlGains gains, NavigationSensors sensors) {
     this.target = Objects.requireNonNull(target, "target must not be null");
-    this.loop = PositionLoop.threeAxis(gains);
+    this.loop = PositionLoop.threeAxis(gains, sensors);
   }
 
   /**
@@ -70,6 +89,15 @@ public final class HoverController implements FlightController {
    */
   public ControlGains getGains() {
     return loop.getGains();
+  }
+
+  /**
+   * Returns the sensors it reads the drone through.
+   *
+   * @return the sensors; {@link NavigationSensors#EXACT} unless others were given
+   */
+  public NavigationSensors getSensors() {
+    return loop.getSensors();
   }
 
   @Override
