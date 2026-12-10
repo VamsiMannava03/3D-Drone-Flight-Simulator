@@ -102,8 +102,12 @@ final class FleetCard extends VBox {
     Label hint = new Label("A new drone waits on the ground: give it a mission below.");
     hint.getStyleClass().add("tiny");
     hint.setWrapText(true);
+    hint.setMaxWidth(Double.MAX_VALUE);
+    hint.setMinHeight(Region.USE_PREF_SIZE);
     message.getStyleClass().add("tiny");
     message.setWrapText(true);
+    message.setMaxWidth(Double.MAX_VALUE);
+    message.setMinHeight(Region.USE_PREF_SIZE);
     getChildren().addAll(fields, buttons, hint, message);
   }
 

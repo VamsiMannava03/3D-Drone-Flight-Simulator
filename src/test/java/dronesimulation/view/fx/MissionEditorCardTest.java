@@ -46,4 +46,13 @@ public class MissionEditorCardTest {
         .contains("no payload"));
     assertEquals("The drone has crashed", MissionEditorCard.explain("The drone has crashed"));
   }
+
+  @Test
+  public void saysWhyFlyIsOff() {
+    assertEquals("", MissionEditorCard.whyNoFly("q3", 0, 0));
+    assertEquals("", MissionEditorCard.whyNoFly("u1", 5, 0));
+    assertTrue(MissionEditorCard.whyNoFly(null, 2, 0).contains("pick the drone"));
+    assertTrue(MissionEditorCard.whyNoFly("q3", 5, 2).contains("q3 cannot fly the steps"));
+    assertTrue(MissionEditorCard.whyNoFly("q3", 5, 1).contains("the step marked"));
+  }
 }

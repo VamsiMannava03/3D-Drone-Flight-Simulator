@@ -62,6 +62,8 @@ final class MissionEditorCard extends VBox {
   private final TextField numbers = new TextField();
   private final Button fly = new Button("Fly");
   private final Label message = new Label();
+  /** Says why Fly is off, when it is. */
+  private final Label status = new Label();
   private List<Problem> problems = List.of();
   /** The selected drone's state in the latest snapshot, or {@code null} if it is not known. */
   private String state;
@@ -79,9 +81,11 @@ final class MissionEditorCard extends VBox {
     this.actions = Objects.requireNonNull(actions, "actions");
     getStyleClass().add("card");
     target.getStyleClass().add("muted");
-    target.setWrapText(true);
+    wrap(target);
     message.getStyleClass().add("tiny");
-    message.setWrapText(true);
+    wrap(message);
+    status.getStyleClass().addAll("tiny", "crash-text");
+    wrap(status);
 
     kind.getItems().setAll(MissionDraft.KINDS);
     kind.valueProperty().addListener((seen, was, now) -> showHint(now));
@@ -107,7 +111,7 @@ final class MissionEditorCard extends VBox {
     HBox fileRow = new HBox(6, load, save, clear, gap, fly);
     fileRow.setAlignment(Pos.CENTER_LEFT);
 
-    getChildren().addAll(target, rows, addRow, fileRow, message);
+    getChildren().addAll(target, rows, addRow, fileRow, status, message);
     draft.onChange(this::recheck);
     selection.onChange(id -> recheck());
     recheck();
@@ -243,12 +247,45 @@ final class MissionEditorCard extends VBox {
         if (problem.index() == i) {
           Label flag = new Label("  " + explain(problem.message()));
           flag.getStyleClass().addAll("tiny", "crash-text");
-          flag.setWrapText(true);
+          wrap(flag);
           rows.getChildren().add(flag);
         }
       }
     }
     fly.setDisable(selection.get() == null || steps.isEmpty() || !problems.isEmpty());
+    String why = whyNoFly(selection.get(), steps.size(), problems.size());
+    status.setText(why);
+    status.setManaged(!why.isEmpty());
+    status.setVisible(!why.isEmpty());
+  }
+
+  /**
+   * Says why the Fly button is off, in plain words.
+   *
+   * @param drone the selected drone, or {@code null}
+   * @param steps how many steps the mission has
+   * @param problems how many steps the drone cannot fly
+   * @return the reason, or an empty string if Fly is on (or there are no steps yet)
+   */
+  static String whyNoFly(String drone, int steps, int problems) {
+    if (steps == 0) {
+      return "";
+    }
+    if (drone == null) {
+      return "Fly is off: pick the drone to fly this mission (click it, or its card)";
+    }
+    if (problems > 0) {
+      return "Fly is off: " + drone + " cannot fly the " + (problems == 1 ? "step" : "steps")
+          + " marked in red. Change them, or pick another drone: the steps stay.";
+    }
+    return "";
+  }
+
+  /** Lets a label wrap onto more lines instead of cutting its text off with dots. */
+  private static void wrap(Label label) {
+    label.setWrapText(true);
+    label.setMaxWidth(Double.MAX_VALUE);
+    label.setMinHeight(Region.USE_PREF_SIZE);
   }
 
   private HBox row(int index, MissionStep step) {
