@@ -25,8 +25,6 @@ import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 
 /**
  * A 2D view of the world from above or from the south side, with a grid in metres. It fits
@@ -68,14 +66,15 @@ public final class PlanView extends Pane {
   private static final double RIGHT = 16;
   private static final double TOP = 34;
   private static final double BOTTOM = 40;
-  private static final Color BACKGROUND = Color.web("#0F192C");
-  private static final Color GRID = Color.web("#1C2942");
-  private static final Color AXIS_TEXT = Color.web("#8B9BB4");
-  private static final Color GROUND = Color.web("#2B2A25");
-  private static final Color GROUND_LINE = Color.web("#A78B5C");
-  private static final Color BUILDING = Color.web("#4B5B78");
-  private static final Color HOUSE_WALL = Color.web("#6B6252");
-  private static final Color HOUSE_ROOF = Color.web("#8A4E3B");
+  // the window's pixel palette
+  private static final Color BACKGROUND = Color.web("#1A1C2C");
+  private static final Color GRID = Color.web("#29304A");
+  private static final Color AXIS_TEXT = Color.web("#94B0C2");
+  private static final Color GROUND = Color.web("#3D2C24");
+  private static final Color GROUND_LINE = Color.web("#5DB83F");
+  private static final Color BUILDING = Color.web("#566C86");
+  private static final Color HOUSE_WALL = Color.web("#C2A37A");
+  private static final Color HOUSE_ROOF = Color.web("#B13E53");
   private static final Color SHADOW = Color.rgb(0, 0, 0, 0.35);
 
   private final Projection projection;
@@ -227,12 +226,12 @@ public final class PlanView extends Pane {
     GraphicsContext g = canvas.getGraphicsContext2D();
     double w = canvas.getWidth();
     double h = canvas.getHeight();
-    g.setFill(Color.web("#0B1220"));
+    g.setFill(Color.web("#0E0F18"));
     g.fillRect(0, 0, w, h);
     double plotW = w - LEFT - RIGHT;
     double plotH = h - TOP - BOTTOM;
-    g.setFill(Color.web("#E2E8F0"));
-    g.setFont(Font.font("System", FontWeight.BOLD, 14));
+    g.setFill(Color.web("#FFCD75"));
+    g.setFont(PixelFonts.heading(12));
     g.fillText(projection.title, LEFT, 22);
     if (seen == null || latest == null || plotW <= 0 || plotH <= 0) {
       return;
@@ -284,7 +283,7 @@ public final class PlanView extends Pane {
     g.restore();
 
     g.setFill(AXIS_TEXT);
-    g.setFont(Font.font(11));
+    g.setFont(PixelFonts.body(16));
     for (double v = Math.ceil(minH / step) * step; v <= maxH; v += step) {
       g.fillText(format(v), m.toX(v) - 8, TOP + plotH + 16);
     }
@@ -294,7 +293,7 @@ public final class PlanView extends Pane {
     g.setStroke(GRID.brighter());
     g.setLineWidth(1);
     g.strokeRect(LEFT + 0.5, TOP + 0.5, plotW, plotH);
-    g.setFont(Font.font(12));
+    g.setFont(PixelFonts.body(17));
     g.fillText(projection.hLabel, LEFT + plotW - 40, TOP + plotH + 34);
     g.fillText(projection.vLabel, 6, TOP - 8);
   }
@@ -364,7 +363,7 @@ public final class PlanView extends Pane {
 
   private void paintTrails(GraphicsContext g, Mapper m) {
     g.setLineWidth(2);
-    g.setLineCap(StrokeLineCap.ROUND);
+    g.setLineCap(StrokeLineCap.SQUARE);
     g.setLineJoin(StrokeLineJoin.ROUND);
     for (Map.Entry<String, Deque<Vector3D>> entry : trails.entrySet()) {
       Iterator<Vector3D> it = entry.getValue().iterator();
@@ -384,23 +383,24 @@ public final class PlanView extends Pane {
   }
 
   private void paintDrones(GraphicsContext g, Mapper m) {
-    g.setFont(Font.font("System", FontWeight.BOLD, 12));
+    g.setFont(PixelFonts.heading(10));
     for (DroneSnapshot body : latest.drones()) {
       double x = m.toX(projection.h(body.position()));
       double y = m.toY(projection.v(body.position()));
       if (projection == Projection.SIDE && body.position().z() > 0) {
         g.setFill(SHADOW);
-        g.fillOval(x - 7, m.toY(0) - 2.5, 14, 5);
+        g.fillRect(x - 7, m.toY(0) - 2, 14, 4);
       }
       Color c = colour(body.id());
+      // drones are square markers with a hard dark outline, for the pixel look
+      g.setFill(Color.web("#0E0F18"));
+      g.fillRect(x - 8, y - 8, 16, 16);
       g.setFill(c);
-      g.fillOval(x - 7, y - 7, 14, 14);
-      g.setStroke(Color.WHITE);
-      g.setLineWidth(2);
-      g.strokeOval(x - 7, y - 7, 14, 14);
+      g.fillRect(x - 6, y - 6, 12, 12);
       if (body.id().equals(selection.get())) {
         g.setStroke(c);
-        g.strokeOval(x - 12, y - 12, 24, 24);
+        g.setLineWidth(3);
+        g.strokeRect(x - 12, y - 12, 24, 24);
       }
       g.setFill(c.brighter());
       g.fillText(body.id(), x + 10, y - 8);

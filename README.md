@@ -82,6 +82,14 @@ it flies through the tower at its height. The console mode prints the events as 
 
 ### The window
 
+The window has a pixel-game look. The 3D world is built from blocks: stepped ground with
+grass tops and earth sides, block water, cube trees, stair-step roofs, towers with rows of
+lit windows, blocky clouds and blocky drones. The 3D view is drawn at a third of the
+resolution and enlarged with hard edges, so every pixel is a crisp square (press **P** to
+switch that off). The panels use square corners, hard shadows, a small retro palette and two
+bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License, see
+`src/main/resources/dronesimulation/view/fx/fonts/`).
+
 - **Top bar:** pause or resume, one 0.01 s step, start again, speed from 1/4x to 8x,
   **Report**, **?** for help, a LIVE or PAUSED chip and the clock.
 - **3D view or Top and side views**, switched at the top left. Click a drone to select it,
@@ -108,6 +116,7 @@ it flies through the tower at its height. The console mode prints the events as 
 | Left and Right (Shift: 10 s), Home, End | move along the timeline |
 | 1 to 9, Tab | select a drone |
 | F, O, V | follow the selected drone, overview, switch 3D and 2D |
+| P | big pixels in the 3D view on or off |
 | H, Esc | help; close a card or clear the selection |
 
 ## Progress so Far

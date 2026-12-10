@@ -11,7 +11,6 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.StrokeLineCap;
-import javafx.scene.text.Font;
 
 /**
  * A small live chart of the last 30 seconds: the selected drone's altitude (solid, its colour)
@@ -86,7 +85,7 @@ final class TelemetryChart extends Pane {
     double start = Math.max(0, now - TelemetryHistory.WINDOW);
     double span = TelemetryHistory.WINDOW;
 
-    g.setFont(Font.font(10));
+    g.setFont(PixelFonts.body(15));
     g.setLineWidth(1);
     for (int i = 0; i <= 2; i++) {
       double v = top * i / 2;
@@ -116,7 +115,7 @@ final class TelemetryChart extends Pane {
       }
     }
     g.setFill(TEXT);
-    g.setFont(Font.font(11));
+    g.setFont(PixelFonts.body(16));
     if (id != null && !history.of(id).isEmpty()) {
       TelemetryHistory.Sample last = history.of(id).get(history.of(id).size() - 1);
       g.setFill(colour(id));

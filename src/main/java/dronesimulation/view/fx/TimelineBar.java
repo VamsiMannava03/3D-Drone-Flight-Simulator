@@ -11,7 +11,6 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
 
 /**
  * The timeline along the bottom of the window: the run so far as a track, with a mark for every
@@ -129,14 +128,14 @@ final class TimelineBar extends Pane {
     g.setLineWidth(2);
     g.strokeOval(xNow - 7, TRACK_Y - 7, 14, 14);
 
-    g.setFont(Font.font(10));
+    g.setFont(PixelFonts.body(15));
     g.setFill(TEXT);
     double span = scale.span();
     double step = span > 120 ? 30 : span > 50 ? 10 : 5;
     for (double t = 0; t <= span + 1e-9; t += step) {
       g.fillText(String.format(Locale.ROOT, "%.0f s", t), scale.xOf(t) - 6, h - 6);
     }
-    g.setFont(Font.font("Consolas", 13));
+    g.setFont(PixelFonts.body(20));
     g.setFill(Color.WHITE);
     g.fillText(String.format(Locale.ROOT, "%.2f / %.2f s", now, end), trackRight + 18,
         TRACK_Y + 5);
@@ -145,7 +144,7 @@ final class TimelineBar extends Pane {
       FlightEvent near = scale.eventNear(events, hoverX, 6);
       String text = near != null ? near.message().strip()
           : String.format(Locale.ROOT, "jump to %.2f s", Math.min(end, scale.timeAt(hoverX)));
-      g.setFont(Font.font(11));
+      g.setFont(PixelFonts.body(16));
       double textW = text.length() * 6.2 + 14;
       double bx = Math.max(4, Math.min(w - textW - 4, hoverX - textW / 2));
       g.setFill(Color.web("#0B1220", 0.95));

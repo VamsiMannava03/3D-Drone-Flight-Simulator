@@ -94,7 +94,7 @@ final class SidePanel extends VBox {
         return;
       }
       setText(event.message());
-      setStyle("-fx-font-family: 'Cascadia Mono', 'Consolas', monospace; -fx-text-fill: "
+      setStyle("-fx-font-family: 'VT323', monospace; -fx-font-size: 17px; -fx-text-fill: "
           + StatusLines.colourOf(event.kind()) + ";");
     }
   }
