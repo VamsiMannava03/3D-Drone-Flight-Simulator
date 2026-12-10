@@ -1,5 +1,6 @@
 package dronesimulation.view.panel;
 
+import dronesimulation.model.drones.AbstractDrone;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
 import java.util.List;
@@ -72,6 +73,33 @@ public final class StatusLines {
       case "TAKING_OFF", "LANDING" -> "#FBBF24";
       default -> "#94A3B8";
     };
+  }
+
+  /** Above this battery level the bar is green; between it and the low level, amber. */
+  public static final double GOOD_BATTERY_LEVEL = 0.5;
+
+  /**
+   * Returns the colour of a drone's battery bar: green when it is well charged, amber from half
+   * down to the level at which the drone reports a low battery, and red below that.
+   *
+   * @param level the battery level, from 0 (empty) to 1 (full)
+   * @return a CSS colour
+   */
+  public static String batteryColour(double level) {
+    if (level < AbstractDrone.LOW_BATTERY_LEVEL) {
+      return "#F87171";
+    }
+    return level < GOOD_BATTERY_LEVEL ? "#FBBF24" : "#4ADE80";
+  }
+
+  /**
+   * Returns a battery level as a whole percentage, such as {@code "42 %"}.
+   *
+   * @param level the battery level, from 0 to 1
+   * @return the percentage
+   */
+  public static String batteryPercent(double level) {
+    return String.format(Locale.ROOT, "%.0f %%", Math.max(0, Math.min(1, level)) * 100);
   }
 
   /**

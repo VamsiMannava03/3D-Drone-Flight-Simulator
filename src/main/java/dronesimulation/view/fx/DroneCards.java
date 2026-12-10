@@ -21,8 +21,9 @@ import javafx.scene.shape.Circle;
 
 /**
  * One live card per drone: its colour, id, state badge, height, speed and distance to go, and a
- * throttle bar. Clicking a card selects the drone; double-clicking also follows it. The selected
- * card is lit up. It only reads snapshots.
+ * throttle bar and a battery bar that turns amber, then red, as it runs down. Clicking a card
+ * selects the drone; double-clicking also follows it. The selected card is lit up. It only reads
+ * snapshots.
  */
 final class DroneCards extends VBox {
 
@@ -75,6 +76,9 @@ final class DroneCards extends VBox {
     private final Label state = new Label();
     private final Label numbers = new Label();
     private final ProgressBar throttle = new ProgressBar(0);
+    private final ProgressBar battery = new ProgressBar(1);
+    private final Label batteryText = new Label();
+    private String batteryShade = "";
     private final Tooltip details = new Tooltip();
     private String shownState = "";
 
@@ -99,7 +103,18 @@ final class DroneCards extends VBox {
       HBox.setHgrow(throttle, Priority.ALWAYS);
       HBox bar = new HBox(8, throttleName, throttle);
       bar.setAlignment(Pos.CENTER_LEFT);
-      getChildren().addAll(head, numbers, bar);
+      battery.setMaxWidth(Double.MAX_VALUE);
+      battery.getStyleClass().addAll("throttle", "battery");
+      Label batteryName = new Label("battery");
+      batteryName.getStyleClass().add("tiny");
+      batteryText.getStyleClass().addAll("tiny", "battery-text");
+      HBox.setHgrow(battery, Priority.ALWAYS);
+      HBox power = new HBox(8, batteryName, battery, batteryText);
+      power.setAlignment(Pos.CENTER_LEFT);
+      // the names share one width, so the two bars line up
+      throttleName.setMinWidth(54);
+      batteryName.setMinWidth(54);
+      getChildren().addAll(head, numbers, bar, power);
       Tooltip.install(this, details);
       setOnMouseClicked(e -> {
         if (e.getButton() != MouseButton.PRIMARY) {
@@ -123,6 +138,14 @@ final class DroneCards extends VBox {
       }
       numbers.setText(StatusLines.summary(d));
       throttle.setProgress(d.crashed() ? 0 : d.throttle());
+      battery.setProgress(d.batteryLevel());
+      batteryText.setText(StatusLines.batteryPercent(d.batteryLevel()));
+      String shade = StatusLines.batteryColour(d.batteryLevel());
+      if (!shade.equals(batteryShade)) {
+        batteryShade = shade;
+        battery.setStyle("-fx-accent: " + shade + ";");
+        batteryText.setStyle("-fx-text-fill: " + shade + ";");
+      }
       StringBuilder text = new StringBuilder();
       for (List<String> row : StatusLines.of(d)) {
         text.append(row.get(0)).append(": ").append(row.get(1)).append('\n');

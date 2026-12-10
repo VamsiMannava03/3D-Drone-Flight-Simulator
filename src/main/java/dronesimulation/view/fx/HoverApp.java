@@ -147,6 +147,7 @@ public final class HoverApp extends Application implements SimulationView {
   public void start(Stage primary) {
     stage = primary;
     hover = setup.hover();
+    PixelFonts.load(); // before any styled control, so the stylesheet finds the fonts
     world3d = new World3D(selection, palette);
     top = new PlanView(PlanView.Projection.TOP, selection, palette);
     side = new PlanView(PlanView.Projection.SIDE, selection, palette);
@@ -385,6 +386,7 @@ public final class HoverApp extends Application implements SimulationView {
         follow.setSelected(false);
       }
       case V -> (show3d.isSelected() ? show2d : show3d).setSelected(true);
+      case P -> world3d.setPixelated(!world3d.isPixelated());
       case H -> help.toggle();
       case TAB -> selectNext(e.isShiftDown() ? -1 : 1);
       case PLUS, EQUALS, ADD -> changeSpeed(1);

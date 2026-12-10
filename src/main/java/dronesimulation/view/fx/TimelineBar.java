@@ -11,7 +11,6 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
 
 /**
  * The timeline along the bottom of the window: the run so far as a track, with a mark for every
@@ -111,32 +110,34 @@ final class TimelineBar extends Pane {
     double xNow = scale.xOf(now);
     double trackRight = LEFT + scale.width();
     g.setFill(TRACK);
-    g.fillRoundRect(x0, TRACK_Y - 3, trackRight - x0, 6, 6, 6);
+    g.fillRect(x0, TRACK_Y - 3, trackRight - x0, 6);
     g.setFill(Color.web("#26344F"));
-    g.fillRoundRect(x0, TRACK_Y - 3, xEnd - x0, 6, 6, 6);
+    g.fillRect(x0, TRACK_Y - 3, xEnd - x0, 6);
     g.setFill(PLAYED);
-    g.fillRoundRect(x0, TRACK_Y - 3, xNow - x0, 6, 6, 6);
+    g.fillRect(x0, TRACK_Y - 3, xNow - x0, 6);
     for (FlightEvent event : events) {
       boolean big = event.kind() == FlightEvent.Kind.CRASHED;
       double x = scale.xOf(event.time());
       g.setFill(Color.web(StatusLines.colourOf(event.kind())));
       double half = big ? 11 : 7;
-      g.fillRoundRect(x - 1.5, TRACK_Y - half, 3, half * 2, 3, 3);
+      g.fillRect(Math.round(x) - 2, TRACK_Y - half, 4, half * 2);
     }
+    double knob = Math.round(xNow);
+    g.setFill(Color.web("#1A1C2C"));
+    g.fillRect(knob - 6, TRACK_Y - 6, 15, 15);
+    g.setFill(PLAYED);
+    g.fillRect(knob - 8, TRACK_Y - 8, 16, 16);
     g.setFill(Color.WHITE);
-    g.fillOval(xNow - 7, TRACK_Y - 7, 14, 14);
-    g.setStroke(PLAYED);
-    g.setLineWidth(2);
-    g.strokeOval(xNow - 7, TRACK_Y - 7, 14, 14);
+    g.fillRect(knob - 5, TRACK_Y - 5, 10, 10);
 
-    g.setFont(Font.font(10));
+    g.setFont(PixelFonts.body(15));
     g.setFill(TEXT);
     double span = scale.span();
     double step = span > 120 ? 30 : span > 50 ? 10 : 5;
     for (double t = 0; t <= span + 1e-9; t += step) {
       g.fillText(String.format(Locale.ROOT, "%.0f s", t), scale.xOf(t) - 6, h - 6);
     }
-    g.setFont(Font.font("Consolas", 13));
+    g.setFont(PixelFonts.body(20));
     g.setFill(Color.WHITE);
     g.fillText(String.format(Locale.ROOT, "%.2f / %.2f s", now, end), trackRight + 18,
         TRACK_Y + 5);
@@ -145,11 +146,11 @@ final class TimelineBar extends Pane {
       FlightEvent near = scale.eventNear(events, hoverX, 6);
       String text = near != null ? near.message().strip()
           : String.format(Locale.ROOT, "jump to %.2f s", Math.min(end, scale.timeAt(hoverX)));
-      g.setFont(Font.font(11));
+      g.setFont(PixelFonts.body(16));
       double textW = text.length() * 6.2 + 14;
       double bx = Math.max(4, Math.min(w - textW - 4, hoverX - textW / 2));
       g.setFill(Color.web("#0B1220", 0.95));
-      g.fillRoundRect(bx, 2, textW, 18, 8, 8);
+      g.fillRect(bx, 2, textW, 18);
       g.setFill(near != null ? Color.web(StatusLines.colourOf(near.kind())) : Color.WHITE);
       g.fillText(text, bx + 7, 15);
     }

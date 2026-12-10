@@ -14,9 +14,9 @@ import java.util.List;
 public final class DroneMotion {
 
   /** How much larger than life multirotors are drawn, so they can be seen from afar. */
-  public static final double QUAD_SCALE = 3.0;
+  public static final double QUAD_SCALE = 4.5;
   /** How much larger than life planes are drawn. */
-  public static final double PLANE_SCALE = 2.2;
+  public static final double PLANE_SCALE = 3.2;
   /** The most trail points kept. */
   public static final int TRAIL_POINTS = 700;
   /** Distance between trail points, in m. */
