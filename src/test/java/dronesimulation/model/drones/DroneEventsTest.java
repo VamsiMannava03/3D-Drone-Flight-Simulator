@@ -125,6 +125,23 @@ public class DroneEventsTest {
   }
 
   @Test
+  public void aPlaneLaunchedLowReportsItToo() {
+    FixedWing plane =
+        (FixedWing) new DroneBuilder(DroneType.FIXED_WING, "p1").battery(1, 200).build();
+    plane.setEvents(bus);
+    plane.takeOff();
+    plane.setThrottle(1);
+    plane.update(15.3); // 1 Wh at 200 W: 15.3 s at full throttle leaves 15%
+    plane.climbComplete();
+    plane.onGroundContact(1);
+
+    plane.takeOff();
+
+    assertEquals(List.of("TOOK_OFF", "LOW_BATTERY 15.0%", "LANDED", "TOOK_OFF",
+        "LOW_BATTERY 15.0%"), delivered(), "the catapult launch reports it like a lift-off");
+  }
+
+  @Test
   public void exactlyTheLowLevelIsNotLowUntilItDropsBelow() {
     drone.takeOff();
     drone.setThrottle(1);
