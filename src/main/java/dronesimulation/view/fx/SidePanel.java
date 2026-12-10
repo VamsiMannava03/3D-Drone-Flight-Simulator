@@ -65,7 +65,7 @@ final class SidePanel extends VBox {
    * @param snapshot the snapshot
    */
   void update(WorldSnapshot snapshot) {
-    cards.update(snapshot.drones());
+    cards.update(snapshot.drones(), snapshot.zones());
     chart.update(snapshot);
     missions.refresh(); // the drone moved on, so a step may have become possible or not
     List<FlightEvent> events = snapshot.events();

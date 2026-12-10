@@ -1,11 +1,13 @@
 package dronesimulation.view.fx;
 
 import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
 import dronesimulation.view.panel.StatusLines;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
@@ -53,7 +55,7 @@ final class DroneCards extends VBox {
    *
    * @param drones the drones, in order
    */
-  void update(List<DroneSnapshot> drones) {
+  void update(List<DroneSnapshot> drones, List<NoFlyZone> zones) {
     List<String> ids = drones.stream().map(DroneSnapshot::id).toList();
     if (!ids.equals(order)) {
       order = ids;
@@ -67,13 +69,14 @@ final class DroneCards extends VBox {
       }
     }
     for (DroneSnapshot d : drones) {
-      cards.get(d.id()).show(d);
+      cards.get(d.id()).show(d, StatusLines.zonesOf(d, zones));
     }
   }
 
   /** The card of one drone. */
   private final class Card extends VBox {
     private final Label state = new Label();
+    private final Label zone = new Label();
     private final Label numbers = new Label();
     private final ProgressBar throttle = new ProgressBar(0);
     private final ProgressBar battery = new ProgressBar(1);
@@ -92,7 +95,10 @@ final class DroneCards extends VBox {
       Region gap = new Region();
       HBox.setHgrow(gap, Priority.ALWAYS);
       state.getStyleClass().add("badge");
-      HBox head = new HBox(8, dot, name, gap, state);
+      zone.getStyleClass().addAll("badge", "zone-badge");
+      zone.setManaged(false);
+      zone.setVisible(false);
+      HBox head = new HBox(8, dot, name, gap, zone, state);
       head.setAlignment(Pos.CENTER_LEFT);
       numbers.getStyleClass().addAll("mono", "muted", "drone-numbers");
       throttle.setMaxWidth(Double.MAX_VALUE);
@@ -127,7 +133,13 @@ final class DroneCards extends VBox {
       });
     }
 
-    void show(DroneSnapshot d) {
+    void show(DroneSnapshot d, List<String> zones) {
+      boolean inZone = !zones.isEmpty();
+      if (inZone) {
+        zone.setText("NO-FLY " + String.join(", ", zones).toUpperCase(Locale.ROOT));
+      }
+      zone.setManaged(inZone);
+      zone.setVisible(inZone);
       if (!d.state().equals(shownState)) {
         shownState = d.state();
         state.setText(d.state().replace('_', ' '));

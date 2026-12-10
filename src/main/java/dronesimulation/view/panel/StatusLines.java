@@ -3,6 +3,8 @@ package dronesimulation.view.panel;
 import dronesimulation.model.drones.AbstractDrone;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
+import dronesimulation.model.world.NoFlyZone;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -90,6 +92,27 @@ public final class StatusLines {
       return "#F87171";
     }
     return level < GOOD_BATTERY_LEVEL ? "#FBBF24" : "#4ADE80";
+  }
+
+  /**
+   * Returns the no-fly zones a drone is inside, for the warning on its card. A crashed drone is
+   * in none, as the zone monitor forgets it.
+   *
+   * @param drone the drone
+   * @param zones the scenario's zones
+   * @return the ids of the zones it is inside, in the order given
+   */
+  public static List<String> zonesOf(DroneSnapshot drone, List<NoFlyZone> zones) {
+    List<String> inside = new ArrayList<>();
+    if (drone.crashed()) {
+      return inside;
+    }
+    for (NoFlyZone zone : zones) {
+      if (zone.contains(drone.position())) {
+        inside.add(zone.id());
+      }
+    }
+    return inside;
   }
 
   /**

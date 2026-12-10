@@ -15,13 +15,15 @@ import dronesimulation.model.physics.Gravity;
 import dronesimulation.model.physics.GustyWind;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StandardAtmosphere;
+import dronesimulation.model.world.NoFlyZone;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
 /**
  * The demo the window opens with: a small town with two towers and two streets of houses, and
- * four quadcopters taking off from pads in the middle in seeded gusty wind.
+ * four quadcopters taking off from pads in the middle in seeded gusty wind, and a no-fly zone
+ * around the hospital north of town that none of them crosses unless sent there.
  *
  * <p>Everything is built from the team's model: {@link Quadcopter}, the flight controllers,
  * {@link Gravity} and {@link AtmosphericDrag} with {@link GustyWind}. The same seed always gives
@@ -105,7 +107,16 @@ public final class DemoScenario {
         pilot("q3", new Vector3D(0, 4, 0), new HoverController(new Vector3D(0, 4, 10))),
         pilot("q4", new Vector3D(4, 4, 0), new WaypointController(new Vector3D(-26, 28, 18))));
     return new Scenario(List.of(new Gravity(), new AtmosphericDrag(new StandardAtmosphere(), wind)),
-        pilots, town());
+        pilots, town(), zones());
+  }
+
+  /**
+   * The no-fly zones: one around the hospital's helipad, north of the town centre.
+   *
+   * @return the zones
+   */
+  static List<NoFlyZone> zones() {
+    return List.of(new NoFlyZone("hospital", 20, 46, 12, 30));
   }
 
   /**
