@@ -18,6 +18,8 @@ import dronesimulation.model.missions.MissionPlan;
 import dronesimulation.model.missions.MissionStep;
 import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.physics.SimulationClock;
+import dronesimulation.model.world.NoFlyZone;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -26,6 +28,12 @@ import java.util.List;
  * town. Each is built from the team's model and the demo town, and each run of one is the same.
  */
 public final class Demonstrations {
+
+  /** How far outside the zone z1's route round it stays, in m. */
+  static final double ZONE_MARGIN = 6;
+
+  /** How many points z1's route round the zone has, from its west to its east side. */
+  static final int DETOUR_POINTS = 5;
 
   /** The drones in the wind demonstration. */
   private static final List<String> PATROL = List.of("q1", "q2", "q3", "q4");
@@ -109,23 +117,32 @@ public final class Demonstrations {
       "b1 warns at 20 %, runs flat and falls; b2 hovers on with most of its battery left.",
       0, DemoScenario.DEFAULT_SEED, Demonstrations::battery);
 
-  /** No-fly zones: one drone through the hospital zone, one above it. */
+  /** No-fly zones: one drone flies round the hospital zone, one above it. */
   public static final Demonstration ZONES = new Demonstration("No-fly zone",
-      "Drones are told when they enter and leave a no-fly zone. z1 flies through the hospital"
-          + " zone; z2 flies the same way above its 30 m ceiling.",
+      "Both drones must cross to the east of the hospital without entering its no-fly zone. z1,"
+          + " low at 15 m, flies a route round the north side of the zone; z2 flies straight over"
+          + " it, above its 30 m ceiling.",
       List.of(
           new Step("Both drones take off and fly to the west of the hospital",
               s -> count(s, "z1", FlightEvent.Kind.MISSION_STEP_DONE) >= 2
                   && count(s, "z2", FlightEvent.Kind.MISSION_STEP_DONE) >= 2),
-          new Step("z1 enters the hospital zone",
-              s -> happened(s, "z1", FlightEvent.Kind.ZONE_ENTERED)),
-          new Step("z1 leaves it on the other side",
-              s -> happened(s, "z1", FlightEvent.Kind.ZONE_EXITED)),
+          new Step("z1 swings round the north side, keeping " + (int) ZONE_MARGIN
+              + " m outside the zone",
+              s -> count(s, "z1", FlightEvent.Kind.MISSION_STEP_DONE) >= 2 + DETOUR_POINTS / 2 + 1
+                  && !happened(s, "z1", FlightEvent.Kind.ZONE_ENTERED)),
+          new Step("z1 comes out on the east side without ever entering",
+              s -> count(s, "z1", FlightEvent.Kind.MISSION_STEP_DONE) >= 3 + DETOUR_POINTS
+                  && !happened(s, "z1", FlightEvent.Kind.ZONE_ENTERED)),
           new Step("z2 crosses above the ceiling and never enters",
               s -> count(s, "z2", FlightEvent.Kind.MISSION_STEP_DONE) >= 3
                   && !happened(s, "z2", FlightEvent.Kind.ZONE_ENTERED)),
-          Step.tryThis("Send any drone into the red column and watch its card")),
-      "z1 is logged entering and leaving the zone, with a red badge while inside; z2 never is.",
+          new Step("Both land east of the hospital",
+              s -> happened(s, "z1", FlightEvent.Kind.LANDED)
+                  && happened(s, "z2", FlightEvent.Kind.LANDED)
+                  && !happened(s, "z1", FlightEvent.Kind.ZONE_ENTERED)
+                  && !happened(s, "z2", FlightEvent.Kind.ZONE_ENTERED)),
+          Step.tryThis("Send a drone straight into the red column and watch its card and the log")),
+      "Both drones reach the far side and land, and neither is ever logged entering the zone.",
       0, DemoScenario.DEFAULT_SEED, Demonstrations::zones);
 
   /** Free flight: the demo town, to try anything. */
@@ -210,15 +227,39 @@ public final class Demonstrations {
   }
 
   private static Scenario zones(long seed, double wind, SimulationClock clock) {
+    NoFlyZone hospital = DemoScenario.zones().get(0);
+    List<MissionStep> lowRoute = new ArrayList<>();
+    lowRoute.add(new TakeOffStep(15));
+    lowRoute.add(new GoToStep(new Vector3D(-5, 46, 15)));
+    for (Vector3D point : roundTheNorth(hospital, ZONE_MARGIN, 15)) {
+      lowRoute.add(new GoToStep(point));
+    }
+    lowRoute.add(new GoToStep(new Vector3D(45, 46, 15)));
+    lowRoute.add(new LandStep());
     List<Pilot> pilots = List.of(
-        onMission(quad("z1", new Vector3D(0, 0, 0)), new TakeOffStep(15),
-            new GoToStep(new Vector3D(-5, 46, 15)), new GoToStep(new Vector3D(45, 46, 15)),
-            new LandStep()),
+        Pilot.onMission(quad("z1", new Vector3D(0, 0, 0)), new MissionPlan(lowRoute)),
         onMission(quad("z2", new Vector3D(4, 0, 0)), new TakeOffStep(35),
             new GoToStep(new Vector3D(-5, 50, 35)), new GoToStep(new Vector3D(45, 50, 35)),
             new LandStep()));
     return new Scenario(DemoScenario.forces(seed, wind, clock), pilots, DemoScenario.town(),
         DemoScenario.zones());
+  }
+
+  /**
+   * Points on a half circle round the north side of a zone, from its west side to its east side,
+   * far enough out that the straight lines between them stay outside the zone by the margin.
+   */
+  static List<Vector3D> roundTheNorth(NoFlyZone zone, double margin, double height) {
+    double halfStep = Math.PI / (DETOUR_POINTS - 1) / 2;
+    // the middle of each straight line is closest to the zone: put it at radius + margin
+    double radius = (zone.radius() + margin) / Math.cos(halfStep);
+    List<Vector3D> points = new ArrayList<>();
+    for (int i = 0; i < DETOUR_POINTS; i++) {
+      double angle = Math.PI - i * Math.PI / (DETOUR_POINTS - 1);
+      points.add(new Vector3D(zone.centreX() + radius * Math.cos(angle),
+          zone.centreY() + radius * Math.sin(angle), height));
+    }
+    return points;
   }
 
   private static Drone quad(String id, Vector3D pad) {

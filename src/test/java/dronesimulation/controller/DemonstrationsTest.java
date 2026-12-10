@@ -7,11 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.controller.Demonstration.Step;
+import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.world.NoFlyZone;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -88,12 +90,28 @@ public class DemonstrationsTest {
   }
 
   @Test
-  public void inTheZoneDemoOnlyTheLowDroneEntersTheZone() {
+  public void inTheZoneDemoNeitherDroneEntersTheZone() {
     WorldSnapshot end = runToTheEnd(Demonstrations.ZONES);
-    List<String> entered = end.events().stream()
-        .filter(e -> e.kind() == FlightEvent.Kind.ZONE_ENTERED).map(FlightEvent::droneId)
-        .toList();
-    assertEquals(List.of("z1"), entered);
+    assertTrue(end.events().stream().noneMatch(e -> e.kind() == FlightEvent.Kind.ZONE_ENTERED));
+    for (DroneSnapshot d : end.drones()) {
+      assertEquals("LANDED", d.state(), d.id());
+      assertTrue(d.position().x() > 32, d.id() + " landed at " + d.position());
+    }
+  }
+
+  @Test
+  public void theRouteRoundTheZoneKeepsItsMarginAllTheWay() {
+    NoFlyZone zone = DemoScenario.zones().get(0);
+    List<Vector3D> route = Demonstrations.roundTheNorth(zone, Demonstrations.ZONE_MARGIN, 15);
+    assertEquals(Demonstrations.DETOUR_POINTS, route.size());
+    assertTrue(route.get(0).x() < zone.centreX() && route.getLast().x() > zone.centreX());
+    for (int i = 1; i < route.size(); i++) {
+      for (double t = 0; t <= 1; t += 0.05) {
+        Vector3D p = route.get(i - 1).add(route.get(i).subtract(route.get(i - 1)).scale(t));
+        double distance = Math.hypot(p.x() - zone.centreX(), p.y() - zone.centreY());
+        assertTrue(distance >= zone.radius() + Demonstrations.ZONE_MARGIN - 1e-9, "at " + p);
+      }
+    }
   }
 
   @Test
