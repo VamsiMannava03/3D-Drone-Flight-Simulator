@@ -12,56 +12,29 @@ Taha Oguzhan Ucar @ozi14
 
 Sophakotra Son @Ulton321
 
-## Project Structure
-
-```
-.
-├── .claude/
-│   ├── CLAUDE.md
-│   └── docs/
-│       ├── SRS.pdf
-│       └── SRS.md
-├── .github/
-│   ├── CODEOWNERS
-│   └── pull_request_template.md
-├── pom.xml
-├── src/
-│   ├── main/java/dronesimulation/
-│   │   ├── Main.java
-│   │   ├── model/
-│   │   │   ├── Vector3D.java
-│   │   │   └── obstacles/
-│   │   │   └── physics/
-│   │   ├── controller/
-│   │   └── view/
-│   └── test/java/dronesimulation/
-│       ├── MainTest.java
-│       └── model/
-│           ├── Vector3DTest.java
-│           └── obstacles/
-│           └── physics/
-└── README.md
-```
-
-| Path | Description |
-|------|-------------|
-| `.claude/CLAUDE.md` | Project context loaded automatically by Claude Code |
-| `.claude/docs/` | Software Requirements Specification (original PDF and text copy) |
-| `.github/CODEOWNERS` | Code owners requested as reviewers on every PR |
-| `.github/pull_request_template.md` | Default description for new pull requests |
-| `pom.xml` | Maven build: JDK 25, JUnit 5, JaCoCo |
-| `src/main/java/dronesimulation/Main.java` | Application entry point |
-| `src/main/java/dronesimulation/model/` | Model: simulation state and logic with no UI code (physics, drones, world, weather) |
-| `src/main/java/dronesimulation/model/Vector3D.java` | Immutable 3D vector used for positions, velocities and forces |
-| `src/main/java/dronesimulation/model/obstacles/` | Obstacles (boxes and spheres) and collision checks between drones and obstacles |
-| `src/main/java/dronesimulation/model/physics/` | Physics engine: `PhysicsEngine` interface, `OwnPhysicsEngine` (semi-implicit Euler), `PhysicsBody`/`PointMass`, forces (`Gravity`, `QuadraticDrag`), `WindField` with the `NoWind` null object |
-| `src/main/java/dronesimulation/controller/` | Controller: turns user input into commands on the model |
-| `src/main/java/dronesimulation/view/` | Views: draw read-only snapshots of the model and never modify it |
-| `src/test/java/dronesimulation/` | JUnit 5 tests, mirroring the `src/main/java/dronesimulation/` package layout |
-
 ## Setup and Run
 
-Requires JDK 25 and Maven 3.9 or newer.
+### What you need
+
+- **JDK 25.** Install a JDK 25 build, for example
+  [Eclipse Temurin 25](https://adoptium.net/temurin/releases/?version=25), and make sure
+  `java -version` prints 25. If the build says `release version 25 not supported`, your
+  `JAVA_HOME` still points at an older JDK: set it to the JDK 25 folder and open a new terminal.
+- **Nothing else.** Maven and JavaFX are downloaded automatically by the Maven Wrapper
+  (`mvnw`) on the first run, so the first build takes a minute or two.
+
+### Clone and run
+
+```bash
+git clone https://github.com/VamsiMannava03/3D-Drone-Flight-Simulator.git
+cd 3D-Drone-Flight-Simulator
+./mvnw javafx:run      # open the Hover window
+```
+
+On Windows, use `mvnw.cmd` in place of `./mvnw` (for example `.\mvnw.cmd javafx:run` in
+PowerShell). On macOS or Linux, if the shell says permission denied, run `chmod +x mvnw` once.
+
+### More commands
 
 ```bash
 ./mvnw verify          # compile, run all JUnit tests and check coverage
@@ -121,36 +94,102 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
 | P | retro big pixels in the 3D view on or off |
 | H, Esc | help; close a card or clear the selection |
 
-## Progress so Far
+## Architecture and Design
 
-| Functional Requirement (from SRS) | Status | Notes |
+Hover follows strict **Model-View-Controller**. The model has no UI code; views only read
+snapshots (`WorldSnapshot`, `DroneSnapshot`) and never change the model.
+
+Each simulation step is 0.01 s: missions run, flight controllers decide each drone's throttle and
+thrust direction, the drones update (battery drain), the physics engine moves every body, the
+`CollisionDetector` crashes anything that touched, and then the `EventBus` delivers the step's
+events to every listener at once.
+
+| Pattern | Where |
+|---|---|
+| Strategy | Flight controllers (`FlightController`), forces (`Force`), wind (`WindField`), air density (`Atmosphere`) |
+| State | Drone lifecycle: idle, taking off, flying, landing, landed, crashed |
+| Command | Mission steps (take off, go to, hover, drop payload, land), run by `MissionRunner` |
+| Observer | `EventBus` delivers `SimulationEvent`s to every `SimulationListener` (event log, policies) |
+| Template Method | `AbstractDrone.ownForces()` calls `extraForces()`, which drone types override |
+| Builder | `DroneBuilder` |
+| Decorator | `NoisySensor` and `BiasedSensor` wrap a sensor; `GroundContactEngine` wraps the physics engine |
+| Facade | `HoverFacade`, the one entry point the window uses |
+| Null Object | `NullDrone`, `NullFlightController`, `NullMissionStep`, `NullEventPublisher`, `NullSimulationListener`, `NoWind` |
+
+UML class, state and sequence diagrams (Mermaid) are in [`docs/uml/`](docs/uml/README.md). Who
+owns which part is in [`docs/team.md`](docs/team.md).
+
+## Project Structure
+
+| Path | Description |
+|------|-------------|
+| `src/main/java/dronesimulation/Main.java` | Entry point: opens the window, or the console mode with `text` |
+| `model/` | Model: all simulation state and logic, no UI code. `Vector3D` is the immutable vector used everywhere |
+| `model/physics/` | `PhysicsEngine` and `OwnPhysicsEngine` (semi-implicit Euler), gravity, drag, air density by altitude, seeded gusty wind, ground contact, the clock |
+| `model/drones/` | `Drone`, `AbstractDrone`, `Quadcopter`, `Hexacopter`, `FixedWing`, lifecycle states, `Battery`, `Payload`, `DroneBuilder`; `sensors/` holds the sensor decorators |
+| `model/control/` | Flight controllers: hover, altitude hold, waypoint, return to home, fixed-wing flight and landing |
+| `model/missions/` | Mission steps, `MissionPlan`, `MissionRunner`, `MissionValidator`, `MissionFile` (save and load) |
+| `model/events/` | `SimulationEvent`, `SimulationEventType`, `SimulationListener`, `EventBus` |
+| `model/obstacles/` | Buildings, boxes and spheres that drones can hit |
+| `model/world/` | `CollisionDetector`, `NoFlyZone` and `NoFlyZoneMonitor`, `ReturnHomePolicy` |
+| `model/engine/` | `SimulationEngine` (fixed-step loop, pause, speed, reset, seek), scenarios, snapshots, the flight recorder and report |
+| `controller/` | `HoverFacade` and the demo scenario |
+| `view/` | `fx/` the JavaFX window and panels, `scene/` the 3D world, `panel/` plain-Java panel logic, `TextView` the console mode |
+| `src/test/java/` | JUnit 5 tests, mirroring the main package layout |
+| `docs/` | UML diagrams and the team split |
+| `.claude/docs/` | The Software Requirements Specification (PDF and text) |
+| `.github/` | CI workflow, code owners and the pull request template |
+
+## Requirements Status
+
+| SRS requirement | Status | Notes |
 |---|---|---|
-| Maven MVC project layout | Complete | Model, controller and view packages |
-| `Vector3D` math class | Complete | Immutable, rejects NaN and infinite values |
-| FR3: Physics engine (gravity, thrust, drag) | In progress | Being built this phase |
-| FR13: Collision detection with obstacles | Complete | Drones that hit a building or each other crash |
-| FR1, FR9, FR10: Drones, flight controllers, missions | Not started | Planned for Phase 3 |
-| FR17, FR18: JavaFX 2D and 3D views, controls | Complete | 3D view, top and side views, drone cards, telemetry, event log, timeline, outcome card; pause, step, reset, speed, send drones, wind and seed |
+| FR1: Drone types with configurable mass, thrust, drag, battery, position | Complete | Quadcopter, hexacopter and fixed-wing through `DroneBuilder` |
+| FR2: Fixed 0.01 s steps, independent of frame rate | Complete | `SimulationEngine.advance` turns real time into whole steps |
+| FR3: Gravity, thrust and air drag | Complete | Accuracy tests for free fall, hover drift and terminal velocity |
+| FR4: Air density falls with altitude | Complete | `StandardAtmosphere` with `AtmosphericDrag` |
+| FR5: Wind with seeded gusts | Complete | Five wind presets and a seed in the window |
+| FR6: Land at 3 m/s or less, crash above | Complete | `GroundContactEngine` reports the touchdown speed |
+| FR7: Battery drain by throttle, no thrust when empty | Complete | Low battery reported below 20%, again at each take-off below it |
+| FR8: Payloads change the mass | Complete in the model | Not yet in the demo |
+| FR9: Hover, altitude hold, waypoint, return home, fixed-wing controllers | Complete | |
+| FR10: Missions as steps, saved and loaded from files | Complete in the model | The mission editor panel is not built yet |
+| FR11: Mission validation, such as no hovering for a plane | Complete | `MissionValidator` |
+| FR12: Lifecycle states that block illegal actions | Complete | State pattern |
+| FR13: Collisions are crashes | Complete | Drone-obstacle and drone-drone, wired into the engine |
+| FR14: No-fly zone entry and exit | Complete in the model | Not yet wired into the engine or the demo |
+| FR15: Events to every listener, once, in a fixed order | Complete | `EventBus`, delivered at the end of each step |
+| FR16: Automatic return home on low battery | Complete in the model | Not yet wired into the engine or the demo |
+| FR17: 2D and 3D views, drone status, event log | Complete | 3D, top and side views, drone cards, telemetry, event log, timeline |
+| FR18: Start, pause, reset, speed | Complete | Plus one-step and timeline seek |
+| FR19: Same scenario, same result | Complete | Determinism tests on the engine, demo, controllers and sensors |
 
-## Testing So Far
+Not delivered: the mission editor panel, adding or removing drones from the window, and the
+stretch goals (RK4, ode4j adapter, jMonkeyEngine view).
 
-- JUnit 5 unit tests, run with `mvn test`
-- 46 tests, all passing: 15 for `Vector3D`, 30 for obstacles, 1 for `Main`
+## Testing
 
-## Next Steps (Phase 3)
-
-- Finish the physics engine and connect obstacle collisions to it so a drone crashes on contact
-- Add drones, flight controllers and missions
-- Build the JavaFX views and a console run of one full flight
+- **979 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **Coverage (JaCoCo):** 99.8% of lines and 99.2% of branches in the model. The build fails
+  below 80% line coverage; JavaFX classes are left out of the gate since they need a screen.
+- **CI:** GitHub Actions builds and tests every pull request on macOS and Windows.
+- **Accuracy tests** check the physics against known formulas (free fall, hover drift, terminal
+  velocity), and full-flight tests fly drones through real physics (take-off, waypoints, return
+  home, fixed-wing landing).
+- **Reviews:** every pull request needed two approvals. Reviewers ran mutation checks and
+  edge cases, and each finding got a test.
+- **Limitations:** collisions are only checked at the end of each step (fine at our speeds);
+  fixed-wing missions are only reliable in light wind; and the views are tested by hand, not by
+  automated UI tests.
 
 ## Team Contributions
 
-| Member | Contributions This Phase | Commits |
-|--------|--------------------------|---------|
-| Vamsi Mannava (@VamsiMannava03) | Repo setup (starter project, SRS, PR template, CODEOWNERS); Maven project layout; `Vector3D` class and unit tests (in progress) | 9 |
-| Muhammed Bilal (@Attested-paper51) | Obstacles for collision detection (FR13): `Obstacle`, `BoxObstacle`, `SphereObstacle`, `ObstacleField` in `model/obstacles/`, with 30 unit tests; reviewed PR #3 | 2 |
-| Sophakotra Son (@Ulton321) | Built an early prototype demo outside this repo to show the team the target look and features of the simulator | 0 |
-| Taha Oguzhan Ucar (@ozi14) | Physics v1 (`model/physics/`): `PhysicsEngine` interface and `OwnPhysicsEngine` with semi-implicit Euler integration; `PhysicsBody` and `PointMass`; `Force` strategy with `Gravity` and `QuadraticDrag` (drag uses airspeed relative to the wind); `WindField` with the `NoWind` null object; `PhysicsConstants`; `Vector3D.UP`. Unit tests for every physics class, plus accuracy tests for free fall, hover drift and terminal velocity, and a determinism test | 1 |
+| Member | Contributions | Merged PRs |
+|--------|---------------|------------|
+| Vamsi Mannava (@VamsiMannava03) | Repo setup, Maven layout and Wrapper, CI on macOS and Windows with the JaCoCo gate; `Vector3D`; drone interfaces, quadcopter, hexacopter and fixed-wing, lifecycle states, battery, payloads, `DroneBuilder`, sensors; drone and mission events; mission steps, validation and mission files | #1, #2, #3, #16, #17, #18, #19, #20, #24, #25, #26, #34, #35, #39, #43, #49, #50 |
+| Muhammed Bilal (@Attested-paper51) | Obstacles; the event system (`SimulationEvent`, `SimulationListener`, `EventBus` with end-of-step delivery and listener isolation); `CollisionDetector` (FR13); no-fly zones (FR14); `ReturnHomePolicy` (FR16); UML diagrams; README and final slides | #4, #36, #38, #40, #44, #47, #48 |
+| Sophakotra Son (@Ulton321) | Simulation engine (fixed-step loop, pause, speed, reset, seek, snapshots); the JavaFX window: 3D world, top and side views, drone cards, telemetry, event log, timeline, outcome card, block look; `HoverFacade`, demo scenario, console mode | #31, #32, #42, #51 |
+| Taha Oguzhan Ucar (@ozi14) | Physics engine with accuracy tests, atmospheric drag, air density, seeded gusty wind, ground contact, the clock; flight controllers (hover, altitude hold, waypoint, return to home, fixed-wing flight and landing); sensors in the controllers | #5, #21, #22, #23, #28, #29, #30, #33, #37, #45, #46, #53, #54 |
 
 
 
