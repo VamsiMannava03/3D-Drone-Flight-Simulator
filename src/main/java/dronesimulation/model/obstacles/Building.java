@@ -12,8 +12,8 @@ import java.util.Objects;
  * roof's ridge, so a point a little above the sloping roof near the eaves already counts as
  * inside.
  *
- * <p>The engine does not check drones against obstacles yet: nothing stops a drone at a wall or
- * roof today. Obstacle collisions come with FR13.
+ * <p>The engine crashes a drone that touches a building; it does not bounce off. A wreck that
+ * falls onto a roof stays on it.
  */
 public final class Building extends Obstacle {
 

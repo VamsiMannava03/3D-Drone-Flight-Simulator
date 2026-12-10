@@ -1,9 +1,16 @@
 package dronesimulation.controller;
 
+import dronesimulation.model.Vector3D;
+import dronesimulation.model.engine.FlightReport;
+import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.events.SimulationListener;
+import dronesimulation.model.physics.SimulationClock;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * The one entry point the views use to run the simulation (Facade pattern).
@@ -13,7 +20,8 @@ import java.util.Objects;
  */
 public final class HoverFacade {
 
-  private final SimulationEngine engine;
+  private SimulationEngine engine;
+  private final List<SimulationListener> listeners = new ArrayList<>();
 
   /**
    * Wraps an engine.
@@ -85,13 +93,14 @@ public final class HoverFacade {
   /**
    * Adds a listener for the simulation's events, such as take-off, landing and low battery, for
    * the event log, the status panel and the policies. Events arrive at the end of each step, and
-   * the listener stays subscribed across {@link #reset()}.
+   * the listener stays subscribed across {@link #reset()} and {@link #load(Function)}.
    *
    * @param listener the listener, not {@code null}
    * @throws NullPointerException if the listener is {@code null}
    */
   public void subscribe(SimulationListener listener) {
     engine.subscribe(listener);
+    listeners.add(listener);
   }
 
   /**
@@ -100,6 +109,59 @@ public final class HoverFacade {
    * @return the snapshot
    */
   public WorldSnapshot snapshot() {
+    return engine.snapshot();
+  }
+
+  /**
+   * Reports how every drone's flight has gone so far, for the outcome card.
+   *
+   * @return the report
+   */
+  public FlightReport report() {
+    return engine.report();
+  }
+
+  /**
+   * Sends a flying drone to a point, as the user asked.
+   *
+   * @param droneId the drone
+   * @param point where to fly
+   * @return {@code true} if the drone took the order, {@code false} if it is not flying
+   * @throws IllegalArgumentException if no drone has that id, or the point is too low or inside
+   *     or touching a building
+   */
+  public boolean flyTo(String droneId, Vector3D point) {
+    return engine.flyTo(droneId, point);
+  }
+
+  /**
+   * Goes to a moment of the run, replaying it exactly.
+   *
+   * @param time the simulated time to go to, in seconds
+   * @return the snapshot at that moment
+   * @throws IllegalArgumentException if the time is negative, not finite or more than
+   *     {@link SimulationEngine#MAX_SEEK_AHEAD} past the furthest time reached
+   */
+  public WorldSnapshot seek(double time) {
+    engine.seek(time);
+    return engine.snapshot();
+  }
+
+  /**
+   * Starts a new run of another scenario, keeping the pause, the speed and the listeners.
+   *
+   * @param scenarioFactory builds the new scenario
+   * @return the first snapshot of the new run
+   * @throws NullPointerException if the factory is {@code null} or returns {@code null}
+   */
+  public WorldSnapshot load(Function<SimulationClock, Scenario> scenarioFactory) {
+    SimulationEngine next = new SimulationEngine(scenarioFactory);
+    next.setTimeScale(engine.getTimeScale());
+    if (engine.isPaused()) {
+      next.pause();
+    }
+    listeners.forEach(next::subscribe); // the log and the policies keep listening
+    engine = next;
     return engine.snapshot();
   }
 }

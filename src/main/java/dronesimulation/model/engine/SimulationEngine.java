@@ -2,17 +2,23 @@ package dronesimulation.model.engine;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.ControlCommand;
+import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.EventBus;
 import dronesimulation.model.events.SimulationListener;
+import dronesimulation.model.obstacles.Obstacle;
+import dronesimulation.model.obstacles.ObstacleField;
+import dronesimulation.model.physics.Force;
 import dronesimulation.model.physics.GroundContactEngine;
 import dronesimulation.model.physics.OwnPhysicsEngine;
 import dronesimulation.model.physics.PhysicsConstants;
 import dronesimulation.model.physics.PhysicsEngine;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StepClock;
+import dronesimulation.model.world.CollisionDetector;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -21,7 +27,9 @@ import java.util.function.Function;
  *
  * <p>Each step, every active drone's controller sets its throttle and thrust direction, the drone
  * updates itself, and then the physics moves every body, with the ground added by
- * {@link GroundContactEngine}. The step size never changes: {@link #advance(double)} turns real
+ * {@link GroundContactEngine}. Then the {@link CollisionDetector} crashes every drone that
+ * touches a building or another drone, as every collision is a crash, and a crashed drone in the
+ * air falls under the scenario's forces until it lies on the ground or on a roof. The step size never changes: {@link #advance(double)} turns real
  * time into a whole number of steps, so the same scenario always gives the same result, whatever
  * the frame rate or the speed.
  *
@@ -34,11 +42,10 @@ import java.util.function.Function;
  * with no mission that starts idle stays idle, and a drone only lands or crashes through ground
  * contact while it is flying or landing.
  *
- * <p>The engine owns an {@link EventBus}. Drones and missions publish to it during a step, and
- * the events reach the listeners added with {@link #subscribe(SimulationListener)} at the end of
- * that step.
- *
- * <p>Obstacle and drone-drone collisions (FR13) are not checked yet.
+ * <p>The engine owns an {@link EventBus}. Drones, missions and the collision detector publish
+ * to it during a step, and the events reach the listeners added with
+ * {@link #subscribe(SimulationListener)} at the end of that step. The event log
+ * ({@link #getEvents()}) is one of those listeners.
  */
 public final class SimulationEngine {
 
@@ -51,6 +58,15 @@ public final class SimulationEngine {
   /** The most steps one call to {@link #advance(double)} runs, so a long pause cannot freeze it. */
   public static final int MAX_STEPS_PER_ADVANCE = 1000;
 
+  /** The lowest point a drone can be sent to, in metres, so it is not flown into the ground. */
+  public static final double MIN_ORDER_ALTITUDE = 2;
+
+  /**
+   * How far past the furthest moment reached so far {@link #seek(double)} may go, in seconds, so
+   * a mistyped time cannot freeze the caller while millions of steps run.
+   */
+  public static final double MAX_SEEK_AHEAD = 60;
+
   private static final double ROUNDING_ALLOWANCE = 1e-9;
 
   private final Function<SimulationClock, Scenario> scenarioFactory;
@@ -59,9 +75,14 @@ public final class SimulationEngine {
   private Scenario scenario;
   private PhysicsEngine physics;
   private List<Vector3D> homes;
+  private FlightRecorder recorder;
+  private CollisionDetector collisions;
+  private List<Pilot> pilots;
+  private final List<FlyTo> orders = new ArrayList<>();
   private boolean paused;
   private double timeScale = 1;
   private double owed;
+  private long furthestStep;
   private final EventBus events = new EventBus();
 
   /**
@@ -81,12 +102,114 @@ public final class SimulationEngine {
   }
 
   /**
-   * Throws the world away and builds the scenario again from the start. Pause and speed stay.
+   * Throws the world away and builds the scenario again from the start, without the orders given
+   * with {@link #flyTo(String, Vector3D)}. Pause and speed stay.
    *
    * @throws IllegalStateException if the scenario factory gives back a drone from the last run
    */
   public void reset() {
     build();
+    orders.clear(); // only once the new run exists, so a failed reset keeps the orders
+    furthestStep = 0;
+  }
+
+  /**
+   * Sends a flying drone to a point: from now on a {@link WaypointController} flies it there and
+   * holds it. The order is kept with the step it was given at, so {@link #seek(double)} gives it
+   * again at the same moment and the run stays the same.
+   *
+   * <p>A drone flying a mission gives the mission up: it is aborted, so a take-off it was making
+   * is ended and the drone counts as flying.
+   *
+   * @param droneId the drone
+   * @param point where to fly, at least {@link #MIN_ORDER_ALTITUDE} metres up and clear of every
+   *     building, so the drone fits there
+   * @return {@code true} if the drone took the order, {@code false} if it is not flying
+   * @throws NullPointerException if the id or the point is {@code null}
+   * @throws IllegalArgumentException if no drone has that id, or the point is too low or inside
+   *     or touching a building
+   */
+  public boolean flyTo(String droneId, Vector3D point) {
+    Objects.requireNonNull(droneId, "droneId must not be null");
+    Objects.requireNonNull(point, "point must not be null");
+    if (point.z() < MIN_ORDER_ALTITUDE) {
+      throw new IllegalArgumentException("A drone can only be sent at least "
+          + MIN_ORDER_ALTITUDE + " m up, not " + point.z() + " m");
+    }
+    int index = indexOf(droneId);
+    Drone drone = pilots.get(index).drone();
+    for (Obstacle obstacle : scenario.obstacles()) {
+      if (obstacle.collidesWith(point, drone.getRadius())) {
+        throw new IllegalArgumentException("A drone cannot be sent into " + obstacle.getId());
+      }
+    }
+    if (!drone.isActive()) {
+      return false;
+    }
+    long now = clock.getStepCount();
+    orders.removeIf(later -> later.step() > now); // after a seek back, a new order starts anew
+    FlyTo order = new FlyTo(now, index, point);
+    orders.add(order);
+    give(order);
+    return true;
+  }
+
+  /**
+   * Goes to a moment of the run. Going back builds the scenario again and runs it up to that
+   * time, giving the orders again at the steps they were first given at, so it is the same run;
+   * going ahead carries on from now. Orders given
+   * after that time are kept and given again if the run gets there, unless a new order is given
+   * first. Pause and speed stay. Going back replays the events up to that time, so listeners
+   * hear them again, as after a {@link #reset()}.
+   *
+   * @param time the simulated time to go to, in seconds, not negative and finite; it is rounded
+   *     to a whole step, and at most {@link #MAX_SEEK_AHEAD} past the furthest time reached
+   * @throws IllegalArgumentException if the time is negative, not finite or too far ahead
+   */
+  public void seek(double time) {
+    if (!Double.isFinite(time) || time < 0) {
+      throw new IllegalArgumentException("time must be finite and not negative but was " + time);
+    }
+    long target = Math.round(time / dt);
+    long limit = Math.max(furthestStep, clock.getStepCount()) + Math.round(MAX_SEEK_AHEAD / dt);
+    if (target > limit) {
+      throw new IllegalArgumentException(String.format(Locale.ROOT,
+          "Can only seek up to %.2f s, %.0f s past the furthest point reached, not %s s",
+          limit * dt, MAX_SEEK_AHEAD, time));
+    }
+    if (target < clock.getStepCount()) {
+      build(); // going back: run it again from the start; going ahead just carries on
+      giveOrdersFor(0);
+    }
+    while (clock.getStepCount() < target) {
+      step();
+    }
+  }
+
+  private void give(FlyTo order) {
+    Pilot pilot = pilots.get(order.pilot());
+    pilot.mission().ifPresent(runner -> runner.abort()); // the user takes over from the mission
+    pilots.set(order.pilot(), new Pilot(pilot.drone(), new WaypointController(order.point())));
+    recorder.add(new FlightEvent(clock.now(), pilot.drone().getId(), FlightEvent.Kind.ORDERED,
+        String.format(Locale.ROOT, "to (%.0f, %.0f, %.0f)", order.point().x(),
+            order.point().y(), order.point().z())));
+  }
+
+  private void giveOrdersFor(long stepCount) {
+    for (FlyTo order : orders) {
+      if (order.step() == stepCount) {
+        give(order);
+      }
+    }
+  }
+
+  private int indexOf(String droneId) {
+    for (int i = 0; i < pilots.size(); i++) {
+      if (pilots.get(i).drone().getId().equals(droneId)) {
+        return i;
+      }
+    }
+    throw new IllegalArgumentException("No drone has the id " + droneId);
   }
 
   /**
@@ -107,12 +230,12 @@ public final class SimulationEngine {
   public void step() {
     events.setTime(clock.now());
     try {
-      for (Pilot pilot : scenario.pilots()) {
+      for (Pilot pilot : pilots) {
         pilot.mission().ifPresent(runner -> runner.update(dt));
       }
       List<Drone> flying = new ArrayList<>();
       List<ControlCommand> commands = new ArrayList<>();
-      for (Pilot pilot : scenario.pilots()) {
+      for (Pilot pilot : pilots) {
         Drone drone = pilot.drone();
         if (drone.isActive()) {
           flying.add(drone);
@@ -127,9 +250,18 @@ public final class SimulationEngine {
         drone.update(dt);
       }
       physics.step(dt);
+      fallWrecks();
       clock.advance();
+      furthestStep = Math.max(furthestStep, clock.getStepCount());
+      stopCrashed(collisions.check(getDrones()));
+      recorder.afterStep(clock.now(), events.getTime(), pilots);
     } finally {
       events.deliver();
+    }
+    // Replaying a run after seek(): orders come after the step's events, as they did when the
+    // user gave them between two steps, so the log reads the same.
+    if (!orders.isEmpty() && orders.get(orders.size() - 1).step() >= clock.getStepCount()) {
+      giveOrdersFor(clock.getStepCount());
     }
   }
 
@@ -241,7 +373,7 @@ public final class SimulationEngine {
    * @return an unmodifiable list of the live drones
    */
   List<Drone> getDrones() {
-    return scenario.pilots().stream().map(Pilot::drone).toList();
+    return pilots.stream().map(Pilot::drone).toList();
   }
 
   /**
@@ -250,7 +382,6 @@ public final class SimulationEngine {
    * @return the snapshot
    */
   public WorldSnapshot snapshot() {
-    List<Pilot> pilots = scenario.pilots();
     List<DroneSnapshot> drones = new ArrayList<>(pilots.size());
     for (int i = 0; i < pilots.size(); i++) {
       Pilot pilot = pilots.get(i);
@@ -259,7 +390,83 @@ public final class SimulationEngine {
           pilot.flightController().target().orElse(null)));
     }
     return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
-        scenario.obstacles());
+        scenario.obstacles(), recorder.events());
+  }
+
+  /**
+   * Returns what has happened to the drones so far: take-offs, landings, crashes, collisions
+   * and targets reached.
+   *
+   * @return the events, oldest first, unmodifiable
+   */
+  public List<FlightEvent> getEvents() {
+    return recorder.events();
+  }
+
+  /**
+   * Reports how every drone's flight has gone so far, for the outcome card.
+   *
+   * @return the report
+   */
+  public FlightReport report() {
+    return recorder.report(clock.now(), pilots);
+  }
+
+  /** A drone that has just crashed into something stops dead where it hit and only falls. */
+  private void stopCrashed(List<String> crashed) {
+    for (String id : crashed) {
+      Drone drone = pilots.get(indexOf(id)).drone();
+      drone.setVelocity(new Vector3D(0, 0, Math.min(0, drone.getVelocity().z())));
+    }
+  }
+
+  /**
+   * Moves crashed drones that are still in the air under the scenario's forces (gravity, and
+   * drag and wind if the scenario has them), with the same semi-implicit Euler step as the
+   * physics, until they lie on the ground or on a roof. A wreck blown against a wall slides
+   * down it instead of stopping there. The physics leaves crashed drones alone,
+   * since it assumes a drone only crashes on the ground.
+   */
+  private void fallWrecks() {
+    for (Drone drone : getDrones()) {
+      if (!drone.isCrashed() || drone.getPosition().z() <= 0) {
+        continue;
+      }
+      Vector3D force = Vector3D.ZERO;
+      for (Force each : scenario.forces()) {
+        force = force.add(each.compute(drone));
+      }
+      Vector3D velocity = drone.getVelocity().add(force.scale(dt / drone.getMass()));
+      Vector3D position = drone.getPosition().add(velocity.scale(dt));
+      if (insideAnObstacle(position)) {
+        // against a wall: drop the sideways part and keep falling; on a roof: stop there
+        velocity = new Vector3D(0, 0, velocity.z());
+        position = new Vector3D(drone.getPosition().x(), drone.getPosition().y(), position.z());
+        if (insideAnObstacle(position)) {
+          drone.setVelocity(Vector3D.ZERO); // it lies on the roof it fell onto
+          continue;
+        }
+      }
+      if (position.z() <= 0) {
+        position = new Vector3D(position.x(), position.y(), 0);
+        velocity = Vector3D.ZERO;
+      }
+      drone.setVelocity(velocity);
+      drone.setPosition(position);
+    }
+  }
+
+  private boolean insideAnObstacle(Vector3D point) {
+    for (Obstacle obstacle : scenario.obstacles()) {
+      if (obstacle.contains(point)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** An order from {@link #flyTo(String, Vector3D)}: the step it was given at, whom, where. */
+  private record FlyTo(long step, int pilot, Vector3D point) {
   }
 
   private void build() {
@@ -291,6 +498,15 @@ public final class SimulationEngine {
     scenario = newScenario;
     physics = newPhysics;
     homes = List.copyOf(newHomes);
+    pilots = new ArrayList<>(newScenario.pilots());
+    ObstacleField field = new ObstacleField();
+    newScenario.obstacles().forEach(field::add);
+    collisions = new CollisionDetector(field, events);
+    if (recorder != null) {
+      events.unsubscribe(recorder);
+    }
+    recorder = new FlightRecorder(pilots);
+    events.subscribe(recorder);
     owed = 0;
   }
 }

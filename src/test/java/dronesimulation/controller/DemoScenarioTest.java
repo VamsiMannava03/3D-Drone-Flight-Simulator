@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
@@ -67,6 +68,35 @@ public class DemoScenarioTest {
 
     assertEquals(a.snapshot().drones(), b.snapshot().drones());
     assertNotEquals(a.snapshot().drones(), c.snapshot().drones());
+  }
+
+  @Test
+  public void theDefaultWindIsTheSameAsNoWindGiven() {
+    SimulationEngine plain = new SimulationEngine(DemoScenario.factory(42));
+    SimulationEngine windy =
+        new SimulationEngine(DemoScenario.factory(42, DemoScenario.DEFAULT_WIND));
+    plain.seek(5);
+    windy.seek(5);
+
+    assertEquals(plain.snapshot(), windy.snapshot());
+  }
+
+  @Test
+  public void strongerWindChangesTheFlight() {
+    SimulationEngine calm = new SimulationEngine(DemoScenario.factory(42, 0));
+    SimulationEngine stormy = new SimulationEngine(DemoScenario.factory(42, 10));
+    calm.seek(5);
+    stormy.seek(5);
+
+    assertNotEquals(calm.snapshot().drones(), stormy.snapshot().drones());
+  }
+
+  @Test
+  public void rejectsAWindOutOfRange() {
+    assertThrows(IllegalArgumentException.class, () -> DemoScenario.factory(1, -1));
+    assertThrows(IllegalArgumentException.class,
+        () -> DemoScenario.factory(1, DemoScenario.MAX_WIND + 1));
+    assertThrows(IllegalArgumentException.class, () -> DemoScenario.factory(1, Double.NaN));
   }
 
   @Test

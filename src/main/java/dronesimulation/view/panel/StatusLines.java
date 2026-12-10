@@ -1,0 +1,120 @@
+package dronesimulation.view.panel;
+
+import dronesimulation.model.drones.AbstractDrone;
+import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.FlightEvent;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The words and colours the side panel shows: the selected drone's live status and the colour
+ * of each kind of event in the log. Kept apart from JavaFX so it can be tested without a window.
+ */
+public final class StatusLines {
+
+  private StatusLines() {
+    // helpers only
+  }
+
+  /**
+   * Returns the selected drone's status, one label and value per row.
+   *
+   * @param drone the drone, or {@code null} if none is selected
+   * @return rows of two strings, label then value
+   */
+  public static List<List<String>> of(DroneSnapshot drone) {
+    if (drone == null) {
+      return List.of(List.of("Drone", "none selected"));
+    }
+    String target = drone.target() == null
+        ? "none"
+        : String.format(Locale.ROOT, "%.1f m away",
+            drone.target().subtract(drone.position()).magnitude());
+    return List.of(
+        List.of("Drone", drone.id() + " (" + drone.type() + ")"),
+        List.of("State", drone.state()),
+        List.of("Mass", String.format(Locale.ROOT, "%.2f kg", drone.mass())),
+        List.of("Altitude", String.format(Locale.ROOT, "%.1f m", drone.position().z())),
+        List.of("Speed", String.format(Locale.ROOT, "%.1f m/s", drone.velocity().magnitude())),
+        List.of("Throttle", String.format(Locale.ROOT, "%.0f %%", drone.throttle() * 100)),
+        List.of("Battery", String.format(Locale.ROOT, "%.0f %%", drone.batteryLevel() * 100)),
+        List.of("Target", target));
+  }
+
+  /**
+   * Returns the colour the event log writes an event in.
+   *
+   * @param kind the kind of event
+   * @return a CSS colour, such as {@code "#F87171"} for a crash
+   */
+  public static String colourOf(FlightEvent.Kind kind) {
+    return switch (kind) {
+      case CRASHED -> "#F87171";
+      case COLLISION -> "#FB923C";
+      case LOW_BATTERY, BATTERY_DEPLETED, ZONE_ENTERED, RETURN_HOME -> "#FBBF24";
+      case LANDED, MISSION_COMPLETE -> "#4ADE80";
+      case TARGET_REACHED -> "#60A5FA";
+      case ORDERED -> "#C4B5FD";
+      case TAKE_OFF, MISSION_STEP_DONE, PAYLOAD_DROPPED, ZONE_EXITED -> "#94A3B8";
+    };
+  }
+
+  /**
+   * Returns the colour of a drone's state badge.
+   *
+   * @param state the state name, such as {@code FLYING}
+   * @return a CSS colour
+   */
+  public static String stateColour(String state) {
+    return switch (state) {
+      case "FLYING" -> "#38BDF8";
+      case "LANDED" -> "#4ADE80";
+      case "CRASHED" -> "#F87171";
+      case "TAKING_OFF", "LANDING" -> "#FBBF24";
+      default -> "#94A3B8";
+    };
+  }
+
+  /** Above this battery level the bar is green; between it and the low level, amber. */
+  public static final double GOOD_BATTERY_LEVEL = 0.5;
+
+  /**
+   * Returns the colour of a drone's battery bar: green when it is well charged, amber from half
+   * down to the level at which the drone reports a low battery, and red below that.
+   *
+   * @param level the battery level, from 0 (empty) to 1 (full)
+   * @return a CSS colour
+   */
+  public static String batteryColour(double level) {
+    if (level < AbstractDrone.LOW_BATTERY_LEVEL) {
+      return "#F87171";
+    }
+    return level < GOOD_BATTERY_LEVEL ? "#FBBF24" : "#4ADE80";
+  }
+
+  /**
+   * Returns a battery level as a whole percentage, such as {@code "42 %"}.
+   *
+   * @param level the battery level, from 0 to 1
+   * @return the percentage
+   */
+  public static String batteryPercent(double level) {
+    return String.format(Locale.ROOT, "%.0f %%", Math.max(0, Math.min(1, level)) * 100);
+  }
+
+  /**
+   * Returns a drone's numbers in one short line for its card.
+   *
+   * @param drone the drone
+   * @return such as {@code "12.0 m up  ·  3.4 m/s  ·  5.2 m to go"}
+   */
+  public static String summary(DroneSnapshot drone) {
+    String line = String.format(Locale.ROOT, "%.1f m up  \u00B7  %.1f m/s",
+        Math.max(0, drone.position().z()), drone.velocity().magnitude());
+    if (drone.target() == null) {
+      return line;
+    }
+    return line + String.format(Locale.ROOT, "  \u00B7  %.1f m to go",
+        drone.target().subtract(drone.position()).magnitude());
+  }
+}

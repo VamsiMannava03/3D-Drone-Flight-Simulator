@@ -32,7 +32,7 @@ final class DroneModels {
     b.box(Mat4.mul(Mat4.translation(0, 0, 0.03), Mat4.rotationZ(-Math.PI / 4)), 0.64, 0.035,
         0.025);
     for (double[] m : QUAD_MOTORS) {
-      b.cylinder(Mat4.translation(m[0], m[1], m[2]), 0.032, 0, ROTOR_HEIGHT, 14, true);
+      b.box(Mat4.translation(m[0], m[1], m[2] + ROTOR_HEIGHT / 2), 0.07, 0.07, ROTOR_HEIGHT);
     }
     for (int sx = -1; sx <= 1; sx += 2) {
       b.box(Mat4.translation(0, sx * 0.09, -0.05), 0.2, 0.012, 0.012);
@@ -63,7 +63,7 @@ final class DroneModels {
           0.7, 0.035, 0.025);
     }
     for (double[] m : HEX_MOTORS) {
-      b.cylinder(Mat4.translation(m[0], m[1], m[2]), 0.034, 0, ROTOR_HEIGHT, 14, true);
+      b.box(Mat4.translation(m[0], m[1], m[2] + ROTOR_HEIGHT / 2), 0.075, 0.075, ROTOR_HEIGHT);
     }
     for (int sx = -1; sx <= 1; sx += 2) {
       b.box(Mat4.translation(0, sx * 0.11, -0.05), 0.26, 0.014, 0.014);
@@ -80,7 +80,7 @@ final class DroneModels {
    */
   static MeshBuilder hexBody() {
     MeshBuilder b = new MeshBuilder();
-    b.cylinder(Mat4.translation(0, 0, 0.02), 0.11, 0, 0.055, 6, true);
+    b.box(Mat4.translation(0, 0, 0.0475), 0.2, 0.2, 0.055);
     b.box(Mat4.translation(0, 0, -0.015), 0.14, 0.1, 0.05);
     return b;
   }
@@ -103,16 +103,16 @@ final class DroneModels {
    * @return the builder
    */
   static MeshBuilder rotorBlades() {
-    return new MeshBuilder().box(Mat4.identity(), 0.25, 0.022, 0.005);
+    return new MeshBuilder().box(Mat4.identity(), 0.26, 0.04, 0.012);
   }
 
   /**
-   * Returns the faint disc that shows a spinning rotor.
+   * Returns the faint square that shows a spinning rotor.
    *
    * @return the builder
    */
   static MeshBuilder rotorDisc() {
-    return new MeshBuilder().disc(Mat4.identity(), 0.13, 0, 24);
+    return new MeshBuilder().plane(Mat4.identity(), 0.26, 0.26);
   }
 
   /**
@@ -141,12 +141,9 @@ final class DroneModels {
     b.box(Mat4.translation(0.18, 0, 0.08), 0.22, 0.09, 0.05);
     b.box(Mat4.translation(0.06, 0.9, 0.05), 0.26, 0.02, 0.06);
     b.box(Mat4.translation(0.06, -0.9, 0.05), 0.26, 0.02, 0.06);
-    b.cylinder(Mat4.mul(Mat4.translation(0.2, 0.12, -0.1), Mat4.rotationX(Math.PI / 2)),
-        0.04, -0.015, 0.015, 12, true);
-    b.cylinder(Mat4.mul(Mat4.translation(0.2, -0.12, -0.1), Mat4.rotationX(Math.PI / 2)),
-        0.04, -0.015, 0.015, 12, true);
-    b.cylinder(Mat4.mul(Mat4.translation(-0.4, 0, -0.08), Mat4.rotationX(Math.PI / 2)),
-        0.03, -0.01, 0.01, 12, true);
+    b.box(Mat4.translation(0.2, 0.12, -0.1), 0.08, 0.03, 0.08);
+    b.box(Mat4.translation(0.2, -0.12, -0.1), 0.08, 0.03, 0.08);
+    b.box(Mat4.translation(-0.4, 0, -0.08), 0.06, 0.02, 0.06);
     return b;
   }
 

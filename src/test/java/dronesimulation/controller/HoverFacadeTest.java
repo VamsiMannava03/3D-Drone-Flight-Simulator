@@ -82,7 +82,53 @@ public class HoverFacadeTest {
   }
 
   @Test
+  public void listenersKeepHearingAfterANewRunIsLoaded() {
+    List<SimulationEvent> heard = new ArrayList<>();
+    hover.subscribe(heard::add);
+
+    hover.load(clock -> new Scenario(List.of(new Gravity()), List.of(Pilot.onMission(
+        new Quadcopter("q9", 1.5, 30, 0.3, new DragArea(0.02, 0.05), Vector3D.ZERO),
+        new MissionPlan(List.of(new TakeOffStep(5)))))));
+    hover.stepOnce();
+
+    assertEquals("q9", heard.get(0).droneId(), "the new run's take-off was heard");
+  }
+
+  @Test
   public void needsAnEngine() {
     assertThrows(NullPointerException.class, () -> new HoverFacade(null));
+  }
+
+  @Test
+  public void reportTellsHowTheFlightsWent() {
+    hover.advance(1);
+
+    assertEquals(1, hover.report().time(), 1e-9);
+    assertEquals(4, hover.report().drones().size());
+    assertFalse(hover.report().finished());
+  }
+
+  @Test
+  public void flyToAndSeekReachTheEngine() {
+    hover.advance(1);
+    assertTrue(hover.flyTo("q1", new Vector3D(0, 0, 20)));
+
+    WorldSnapshot back = hover.seek(0.5);
+
+    assertEquals(50, back.steps());
+    assertEquals(new Vector3D(0, 0, 20), hover.seek(2).drones().get(0).target());
+  }
+
+  @Test
+  public void loadStartsANewRunWithTheSameSpeedAndPause() {
+    hover.setSpeed(2);
+    hover.togglePause();
+    hover.stepOnce();
+
+    WorldSnapshot fresh = hover.load(DemoScenario.factory(7, 0));
+
+    assertEquals(0, fresh.steps());
+    assertEquals(2, fresh.timeScale());
+    assertTrue(fresh.paused());
   }
 }

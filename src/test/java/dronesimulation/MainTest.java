@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.controller.DemoScenario;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
@@ -52,23 +55,56 @@ public class MainTest {
   }
 
   @Test
+  public void rejectsAWindOutOfRange() {
+    assertRejected("--wind", "--wind=99");
+    assertRejected("--wind", "--wind=-1");
+    assertRejected("--wind", "--wind=calm");
+  }
+
+  @Test
+  public void rejectsAReportTimeThatIsNotPositive() {
+    assertRejected("--report-at", "--report-at=0");
+    assertRejected("--report-at", "--report-at=Infinity");
+  }
+
+  @Test
   public void hasDefaults() {
     Main.Options options = parse();
     assertFalse(options.text());
     assertEquals(DemoScenario.DEFAULT_SEED, options.seed());
     assertNull(options.screenshot());
     assertEquals(8, options.screenshotAt());
+    assertEquals(Main.DEFAULT_REPORT_AT, options.reportAt());
+    assertEquals(DemoScenario.DEFAULT_WIND, options.wind());
     assertTrue(Main.Options.parse(new String[0], true).text(), "no screen means console mode");
   }
 
   @Test
   public void readsEveryOption() {
     Main.Options options = parse("text", "--seed=-7", "--screenshot=out/a.png",
-        "--screenshot-at=0");
+        "--screenshot-at=0", "--report-at=30", "--wind=0");
     assertTrue(options.text());
     assertEquals(-7, options.seed());
     assertEquals(Path.of("out/a.png"), options.screenshot());
     assertEquals(0, options.screenshotAt());
+    assertEquals(30, options.reportAt());
+    assertEquals(0, options.wind());
     assertFalse(Main.Options.parse(new String[] {"gui"}, true).text());
+  }
+
+  @Test
+  public void theConsoleRunEndsWithTheFlightReport() throws InterruptedException {
+    PrintStream original = System.out;
+    ByteArrayOutputStream printed = new ByteArrayOutputStream();
+    System.setOut(new PrintStream(printed, true, StandardCharsets.UTF_8));
+    try {
+      Main.main(new String[] {"text", "--report-at=1"});
+    } finally {
+      System.setOut(original);
+    }
+
+    String text = printed.toString(StandardCharsets.UTF_8);
+    assertTrue(text.contains("=== Flight report at 1.0"), text);
+    assertTrue(text.contains("of 4 drones reached their target"), text);
   }
 }

@@ -1,21 +1,24 @@
 package dronesimulation.view;
 
 import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.WorldSnapshot;
 import java.io.PrintStream;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
 /**
  * Prints the state of every drone: id, type, state, position, speed, battery and current
  * command. Prints at most once per {@code interval} of simulated time, so the terminal stays
- * readable.
+ * readable. Flight events, such as crashes, are printed as soon as they are seen, once each.
  */
 public class TextView implements SimulationView {
 
   private final PrintStream out;
   private final double interval;
   private double lastPrinted = Double.NEGATIVE_INFINITY;
+  private int eventsPrinted;
 
   /** Creates a view that prints to standard output every simulated second. */
   public TextView() {
@@ -39,8 +42,13 @@ public class TextView implements SimulationView {
 
   @Override
   public synchronized void render(WorldSnapshot snapshot) {
-    if (snapshot.time() < lastPrinted) {
-      lastPrinted = Double.NEGATIVE_INFINITY; // the clock went back: a reset
+    if (snapshot.time() < lastPrinted || snapshot.events().size() < eventsPrinted) {
+      lastPrinted = Double.NEGATIVE_INFINITY; // the clock went back: a reset or a seek
+      eventsPrinted = 0;
+    }
+    List<FlightEvent> events = snapshot.events();
+    for (; eventsPrinted < events.size(); eventsPrinted++) {
+      out.println("* " + events.get(eventsPrinted).message().strip());
     }
     if (snapshot.time() - lastPrinted < interval - 1e-9) {
       return;

@@ -11,6 +11,7 @@ import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.obstacles.BoxObstacle;
 import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.obstacles.Obstacle;
+import dronesimulation.model.obstacles.SphereObstacle;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -78,7 +79,7 @@ public class TownBuilderTest {
 
   @Test
   public void theLandscapeIsColouredByHeightAndPlace() {
-    Map<Integer, MeshBuilder> meshes = TownBuilder.landscape(40).meshes();
+    Map<Integer, MeshBuilder> meshes = TownBuilder.landscape().meshes();
     for (MeshBuilder mesh : meshes.values()) {
       assertWellFormed(mesh);
     }
@@ -105,5 +106,51 @@ public class TownBuilderTest {
     float[] at = TownBuilder.footprint(2, 4, 6, 10, 1, 3);
     assertArrayEquals(new double[] {6, 10, 4, 1}, Mat4.transform(at, 0.5, 0.5, 1, 1), 1e-5);
     assertArrayEquals(new double[] {2, 4, 1, 1}, Mat4.transform(at, -0.5, -0.5, 0, 1), 1e-5);
+  }
+
+  @Test
+  public void towersHaveRowsOfWindowsAndAFewAreLit() {
+    Map<Integer, MeshBuilder> meshes = TownBuilder.town(List.of(
+        Building.block("Tower", 0, 0, 10, 10, 28))).meshes();
+    assertTrue(meshes.containsKey(TownBuilder.WINDOW), "dark windows");
+    assertTrue(meshes.containsKey(TownBuilder.LIT_WINDOW), "lit windows");
+    int windows = (meshes.get(TownBuilder.WINDOW).vertexCount()
+        + meshes.get(TownBuilder.LIT_WINDOW).vertexCount()) / 36;
+    // 8 floors of 3.5 m in 28 m, 3 windows on each of 4 sides
+    assertEquals(8 * 4 * 3, windows);
+    assertEquals(TownBuilder.lit(3, 2, 1, 0), TownBuilder.lit(3, 2, 1, 0), "the same each time");
+  }
+
+  @Test
+  public void aRoofIsAStairOfBlocksThatNarrowsToTheRidge() {
+    ColourBatch batch = new ColourBatch();
+    TownBuilder.steppedRoof(batch, Mat4.identity(), 10, 8, 2.1, false, 0x123456);
+    MeshBuilder roof = batch.meshes().get(0x123456);
+    assertEquals(3 * 36, roof.vertexCount(), "three steps of 0.7 m");
+    assertArrayEquals(new double[] {0, 2.1}, Meshes.range(roof, 2), 1e-5);
+    assertArrayEquals(new double[] {-5.3, 5.3}, Meshes.range(roof, 0), 1e-5);
+
+    ColourBatch hip = new ColourBatch();
+    TownBuilder.steppedRoof(hip, Mat4.identity(), 10, 8, 2.1, true, 0x123456);
+    assertEquals(3 * 36, hip.meshes().get(0x123456).vertexCount());
+  }
+
+  @Test
+  public void aBallIsBuiltFromCubes() {
+    Map<Integer, MeshBuilder> meshes = TownBuilder.town(List.of(
+        new SphereObstacle("ball", new Vector3D(0, 0, 10), 3))).meshes();
+    MeshBuilder ball = meshes.get(TownBuilder.BUILDING_COLOURS[0]);
+    assertWellFormed(ball);
+    assertTrue(ball.vertexCount() / 36 > 20, "many cubes");
+    double[] z = Meshes.range(ball, 2);
+    assertTrue(z[0] >= 7 - 1e-6 && z[1] <= 13 + 1e-6, "inside the ball: " + z[0] + ".." + z[1]);
+  }
+
+  @Test
+  public void cloudsFloatHighOverTheLandAndAreTheSameEveryTime() {
+    MeshBuilder clouds = TownBuilder.clouds();
+    assertWellFormed(clouds);
+    assertTrue(Meshes.range(clouds, 2)[0] > 100, "well above the towers");
+    assertArrayEquals(clouds.toArray(), TownBuilder.clouds().toArray());
   }
 }

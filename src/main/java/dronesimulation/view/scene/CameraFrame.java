@@ -62,6 +62,35 @@ public final class CameraFrame {
         height / 2 + dot(rel, down) / z * focal};
   }
 
+  /**
+   * Finds where the line of sight through a pixel meets a level plane, for clicking on the
+   * world: the opposite of {@link #project}.
+   *
+   * @param x the pixel's x, from the left of the view
+   * @param y the pixel's y, from the top of the view
+   * @param fovY the vertical field of view in degrees
+   * @param width the view's width in pixels
+   * @param height the view's height in pixels
+   * @param planeZ the height of the plane, in metres
+   * @return the point {x, y, z} on the plane, or {@code null} if the pixel looks away from it
+   */
+  public double[] pointOnPlane(double x, double y, double fovY, double width, double height,
+      double planeZ) {
+    double focal = (height / 2) / Math.tan(Math.toRadians(fovY) / 2);
+    double a = (x - width / 2) / focal;
+    double b = (y - height / 2) / focal;
+    double[] ray = {forward[0] + a * right[0] + b * down[0],
+        forward[1] + a * right[1] + b * down[1], forward[2] + a * right[2] + b * down[2]};
+    if (Math.abs(ray[2]) < 1e-9) {
+      return null;
+    }
+    double t = (planeZ - eye[2]) / ray[2];
+    if (t <= 0) {
+      return null;
+    }
+    return new double[] {eye[0] + t * ray[0], eye[1] + t * ray[1], planeZ};
+  }
+
   private static double[] sub(double[] a, double[] b) {
     return new double[] {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
   }

@@ -3,8 +3,10 @@ package dronesimulation;
 import dronesimulation.controller.DemoScenario;
 import dronesimulation.controller.HoverFacade;
 import dronesimulation.model.engine.SimulationEngine;
+import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.view.TextView;
 import dronesimulation.view.fx.HoverApp;
+import dronesimulation.view.panel.OutcomeLines;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
 
@@ -13,11 +15,19 @@ import java.nio.file.Path;
  *
  * <p>Opens the JavaFX window by default. {@code text} runs the same demo in the console instead.
  * Options: {@code --seed=N} for the wind, {@code --screenshot=file.png} to save pictures of the
- * views and close, and {@code --screenshot-at=S} for when to take them.
+ * views and close, {@code --screenshot-at=S} for when to take them, and {@code --report-at=S}
+ * for when to stop and show the outcome (60 s unless every drone comes down first), and
+ * {@code --wind=S} for the steady wind speed in m/s (0 to 12).
  */
 public final class Main {
 
   private static final double FRAME_SECONDS = 1.0 / 60;
+
+  /** How many seconds of the run the console shows each second, so it ends in good time. */
+  private static final double CONSOLE_SPEED = 4;
+
+  /** When the outcome is shown if the drones have not all come down before, in seconds. */
+  static final double DEFAULT_REPORT_AT = 60;
 
   private Main() {
     // entry point only
@@ -32,17 +42,22 @@ public final class Main {
    */
   public static void main(String[] args) throws InterruptedException {
     Options options = Options.parse(args, GraphicsEnvironment.isHeadless());
-    HoverFacade hover =
-        new HoverFacade(new SimulationEngine(DemoScenario.factory(options.seed())));
+    HoverFacade hover = new HoverFacade(new SimulationEngine(
+        DemoScenario.factory(options.seed(), options.wind())));
     if (!options.text()) {
-      HoverApp.open(new HoverApp.Setup(hover, options.screenshot(), options.screenshotAt()));
+      HoverApp.open(new HoverApp.Setup(hover, options.screenshot(), options.screenshotAt(),
+          options.reportAt(), options.seed(), options.wind()));
       return;
     }
     TextView view = new TextView();
-    while (true) {
-      view.render(hover.advance(FRAME_SECONDS));
+    WorldSnapshot snapshot = hover.snapshot();
+    while (snapshot.time() < options.reportAt() && !hover.report().finished()) {
+      snapshot = hover.advance(FRAME_SECONDS * CONSOLE_SPEED);
+      view.render(snapshot);
       Thread.sleep((long) (FRAME_SECONDS * 1000));
     }
+    view.render(snapshot);
+    OutcomeLines.text(hover.report()).forEach(view::showMessage);
   }
 
   /**
@@ -52,11 +67,14 @@ public final class Main {
    * @param seed the seed for the wind
    * @param screenshot where to save pictures of the views before closing, or {@code null}
    * @param screenshotAt how many simulated seconds to wait before the pictures
+   * @param reportAt when to stop and show the outcome, in simulated seconds
+   * @param wind the steady wind speed, in m/s
    */
-  record Options(boolean text, long seed, Path screenshot, double screenshotAt) {
+  record Options(boolean text, long seed, Path screenshot, double screenshotAt, double reportAt,
+      double wind) {
 
-    private static final String USAGE =
-        " (use text, gui, --seed=N, --screenshot=file.png, --screenshot-at=S)";
+    private static final String USAGE = " (use text, gui, --seed=N, --screenshot=file.png, "
+        + "--screenshot-at=S, --report-at=S, --wind=S)";
 
     /**
      * Reads the arguments.
@@ -71,13 +89,15 @@ public final class Main {
       long seed = DemoScenario.DEFAULT_SEED;
       Path screenshot = null;
       double screenshotAt = 8;
+      double reportAt = DEFAULT_REPORT_AT;
+      double wind = DemoScenario.DEFAULT_WIND;
       for (String arg : args) {
+        String value = arg.substring(arg.indexOf('=') + 1);
         if (arg.equals("text")) {
           text = true;
         } else if (arg.equals("gui")) {
           text = false;
         } else if (arg.startsWith("--seed=")) {
-          String value = arg.substring("--seed=".length());
           try {
             seed = Long.parseLong(value);
           } catch (NumberFormatException e) {
@@ -85,7 +105,6 @@ public final class Main {
                 + "\"", e);
           }
         } else if (arg.startsWith("--screenshot=")) {
-          String value = arg.substring("--screenshot=".length());
           if (value.isBlank()) {
             throw new IllegalArgumentException("--screenshot needs a file name");
           }
@@ -95,21 +114,34 @@ public final class Main {
             throw new IllegalArgumentException("--screenshot is not a valid path: " + value, e);
           }
         } else if (arg.startsWith("--screenshot-at=")) {
-          String value = arg.substring("--screenshot-at=".length());
-          try {
-            screenshotAt = Double.parseDouble(value);
-          } catch (NumberFormatException e) {
-            screenshotAt = Double.NaN;
-          }
-          if (!Double.isFinite(screenshotAt) || screenshotAt < 0) {
-            throw new IllegalArgumentException(
-                "--screenshot-at must be a number of seconds, 0 or more, got \"" + value + "\"");
-          }
+          screenshotAt = number("--screenshot-at", value, 0, Double.MAX_VALUE, "0 or more");
+        } else if (arg.startsWith("--report-at=")) {
+          reportAt = number("--report-at", value, Double.MIN_VALUE, Double.MAX_VALUE,
+              "more than 0");
+        } else if (arg.startsWith("--wind=")) {
+          wind = number("--wind", value, 0, DemoScenario.MAX_WIND,
+              "from 0 to " + (int) DemoScenario.MAX_WIND);
         } else {
           throw new IllegalArgumentException("Unknown argument: " + arg + USAGE);
         }
       }
-      return new Options(text, seed, screenshot, screenshotAt);
+      return new Options(text, seed, screenshot, screenshotAt, reportAt, wind);
+    }
+
+    /** Reads a finite number from min to max, or throws naming the option. */
+    private static double number(String option, String value, double min, double max,
+        String range) {
+      double number;
+      try {
+        number = Double.parseDouble(value);
+      } catch (NumberFormatException e) {
+        number = Double.NaN;
+      }
+      if (!(number >= min && number <= max)) {
+        throw new IllegalArgumentException(
+            option + " must be a number " + range + ", got \"" + value + "\"");
+      }
+      return number;
     }
   }
 }

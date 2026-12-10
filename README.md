@@ -68,14 +68,58 @@ Requires JDK 25 and Maven 3.9 or newer.
 ./mvnw javafx:run      # open the Hover window (3D view, top and side views)
 ./mvnw javafx:run -Djavafx.args=text                 # the same demo in the console
 ./mvnw javafx:run -Djavafx.args=--seed=7             # another gust pattern
+./mvnw javafx:run "-Djavafx.args=--report-at=40"       # show the outcome card after 40 s
 ./mvnw javafx:run "-Djavafx.args=--screenshot=shots/hover.png --screenshot-at=6"
 ```
 
-On Windows use `mvnw.cmd` in place of `./mvnw`. In the window: **Pause**/**Resume**,
-**Step** (one 0.01 s step), **Reset**, **Speed** (0.25x to 8x) and **Select drone**. In the 3D
-view drag to turn, right-drag to move, scroll to zoom, and tick **Follow selected drone** to
-follow it. The demo flies four quadcopters with the team's hover and waypoint
-controllers over a small town in seeded gusty wind; the same seed always gives the same flight.
+On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes around
+`"-Djavafx.args=..."`. `--wind=S` sets the steady wind in m/s (0 to 12).
+
+The demo flies four quadcopters with the team's hover and waypoint controllers over a small
+town in seeded gusty wind; the same seed and wind always give the same flight. All four reach
+their targets; to see a crash, select a drone and double-click the ground beyond a tower, so
+it flies through the tower at its height. The console mode prints the events as they happen and ends with the flight report.
+
+### The window
+
+The window has a cartoon block-game look. The 3D world is built from blocks: stepped ground
+with grass tops and earth sides, block water, cube trees, stair-step roofs, towers with rows of
+lit windows, blocky clouds and blocky drones. Each drone leaves a see-through ribbon
+that tapers off behind it, and each target is an open block frame over a dotted column. Far hills fade into a stepped haze under a soft blue sky.
+The 3D view is drawn at full resolution with smoothed edges, so the details stay clear; press
+**P** for a retro look, drawn at half the resolution and enlarged with hard edges under a
+dithered sky. The panels use square corners, hard shadows, a small retro palette and two
+bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License, see
+`src/main/resources/dronesimulation/view/fx/fonts/`).
+
+- **Top bar:** pause or resume, one 0.01 s step, start again, speed from 1/4x to 8x,
+  **Report**, **?** for help, a LIVE or PAUSED chip and the clock.
+- **3D view or Top and side views**, switched at the top left. Click a drone to select it,
+  double-click it to follow it, and double-click the ground to send the selected drone there
+  at its height. Drag to turn, right-drag to move and scroll to zoom the 3D camera.
+- **Side panel:** the **Scenario** card (five wind presets from calm to storm, the seed and a
+  dice button; changing them starts a new run), a live card per drone (state, height, speed,
+  distance to go, throttle; click to select, double-click to follow), a telemetry chart of the
+  last 30 s and the time-stamped event log (click an event to select its drone).
+- **Timeline** along the bottom: a mark for every event; click or drag to jump to any moment.
+  Jumping back replays the run with the orders you gave, so it is the same flight.
+- **Toasts** pop up for crashes, landings and targets reached. Hitting a building or another
+  drone is a crash (found by the `CollisionDetector`), and the wreck falls to the ground,
+  carried by the wind. The log and toasts show the simulation's own events, as the drones,
+  missions and collision detector publish them.
+- **Outcome card:** when every drone has come down, or after 60 s (`--report-at=S`), the run
+  pauses and shows targets reached, crashes, distance flown and flight time, and each drone's
+  outcome, with **Replay**.
+
+| Keys | |
+|---|---|
+| Space, S, R | pause or resume, one step, start again |
+| + and - | faster or slower |
+| Left and Right (Shift: 10 s), Home, End | move along the timeline |
+| 1 to 9, Tab | select a drone |
+| F, O, V | follow the selected drone, overview, switch 3D and 2D |
+| P | retro big pixels in the 3D view on or off |
+| H, Esc | help; close a card or clear the selection |
 
 ## Progress so Far
 
@@ -84,9 +128,9 @@ controllers over a small town in seeded gusty wind; the same seed always gives t
 | Maven MVC project layout | Complete | Model, controller and view packages |
 | `Vector3D` math class | Complete | Immutable, rejects NaN and infinite values |
 | FR3: Physics engine (gravity, thrust, drag) | In progress | Being built this phase |
-| FR13: Collision detection with obstacles | Partial | Box and sphere obstacles with collision checks done, drone to drone collisions not started |
+| FR13: Collision detection with obstacles | Complete | Drones that hit a building or each other crash |
 | FR1, FR9, FR10: Drones, flight controllers, missions | Not started | Planned for Phase 3 |
-| FR17, FR18: JavaFX 2D and 3D views, controls | Not started | Planned for Phase 3 |
+| FR17, FR18: JavaFX 2D and 3D views, controls | Complete | 3D view, top and side views, drone cards, telemetry, event log, timeline, outcome card; pause, step, reset, speed, send drones, wind and seed |
 
 ## Testing So Far
 

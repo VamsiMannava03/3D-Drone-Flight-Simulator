@@ -12,9 +12,10 @@ import java.util.List;
  * @param timeScale how many simulated seconds pass per real second
  * @param drones every drone, in the order the scenario lists them
  * @param obstacles the scenario's obstacles, such as buildings; they do not move
+ * @param events everything that has happened to the drones so far, oldest first
  */
 public record WorldSnapshot(double time, long steps, boolean paused, double timeScale,
-    List<DroneSnapshot> drones, List<Obstacle> obstacles) {
+    List<DroneSnapshot> drones, List<Obstacle> obstacles, List<FlightEvent> events) {
 
   /**
    * Copies the lists so the snapshot cannot change.
@@ -24,5 +25,21 @@ public record WorldSnapshot(double time, long steps, boolean paused, double time
   public WorldSnapshot {
     drones = List.copyOf(drones);
     obstacles = List.copyOf(obstacles);
+    events = List.copyOf(events);
+  }
+
+  /**
+   * A snapshot with no events yet.
+   *
+   * @param time the simulated time, in seconds
+   * @param steps how many fixed steps have run
+   * @param paused whether the simulation is paused
+   * @param timeScale how many simulated seconds pass per real second
+   * @param drones every drone
+   * @param obstacles the scenario's obstacles
+   */
+  public WorldSnapshot(double time, long steps, boolean paused, double timeScale,
+      List<DroneSnapshot> drones, List<Obstacle> obstacles) {
+    this(time, steps, paused, timeScale, drones, obstacles, List.of());
   }
 }

@@ -32,6 +32,16 @@ public final class DemoScenario {
   /** The seed used when none is given. */
   public static final long DEFAULT_SEED = 42;
 
+  /** The steady wind speed used when none is given, in m/s. */
+  public static final double DEFAULT_WIND = Math.hypot(2, 1);
+
+  /** The strongest wind the demo can be given, in m/s. */
+  public static final double MAX_WIND = 12;
+
+  private static final Vector3D WIND_DIRECTION = new Vector3D(2, 1, 0);
+  private static final double HORIZONTAL_GUSTS = 1.5;
+  private static final double VERTICAL_GUSTS = 0.5;
+
   private static final DragArea DRAG = new DragArea(0.02, 0.05);
 
   private DemoScenario() {
@@ -45,7 +55,23 @@ public final class DemoScenario {
    * @return a factory that builds a fresh demo every time it is called
    */
   public static Function<SimulationClock, Scenario> factory(long seed) {
-    return clock -> create(seed, clock);
+    return factory(seed, DEFAULT_WIND);
+  }
+
+  /**
+   * Returns the factory that builds the demo with a chosen wind, for a {@code SimulationEngine}.
+   *
+   * @param seed the wind's random seed
+   * @param wind the steady wind speed in m/s, from 0 to {@link #MAX_WIND}; the gusts grow with it
+   * @return a factory that builds a fresh demo every time it is called
+   * @throws IllegalArgumentException if the wind speed is out of range
+   */
+  public static Function<SimulationClock, Scenario> factory(long seed, double wind) {
+    if (!(wind >= 0 && wind <= MAX_WIND)) {
+      throw new IllegalArgumentException(
+          "Wind must be from 0 to " + MAX_WIND + " m/s but was " + wind);
+    }
+    return clock -> create(seed, wind, clock);
   }
 
   /**
@@ -56,12 +82,26 @@ public final class DemoScenario {
    * @return the scenario
    */
   public static Scenario create(long seed, SimulationClock clock) {
-    GustyWind wind = new GustyWind(new Vector3D(2, 1, 0), 1.5, 0.5, 2, seed, clock);
+    return create(seed, DEFAULT_WIND, clock);
+  }
+
+  /**
+   * Builds the demo with a chosen wind.
+   *
+   * @param seed the wind's random seed
+   * @param windSpeed the steady wind speed in m/s; the gusts grow with it
+   * @param clock the engine's clock, for the gusts
+   * @return the scenario
+   */
+  static Scenario create(long seed, double windSpeed, SimulationClock clock) {
+    double strength = windSpeed / DEFAULT_WIND;
+    GustyWind wind = new GustyWind(WIND_DIRECTION.scale(strength), HORIZONTAL_GUSTS * strength,
+        VERTICAL_GUSTS * strength, 2, seed, clock);
     List<Pilot> pilots = List.of(
         pilot("q1", new Vector3D(0, 0, 0), new HoverController(new Vector3D(10, 5, 15))),
         pilot("q2", new Vector3D(4, 0, 0), new WaypointController(new Vector3D(40, -28, 20))),
-        // q3 holds a point, not just a height: an altitude hold drifts with the gusts and,
-        // with no obstacle collision in the engine yet (FR13), flew through Tower A
+        // q3 holds a point, not just a height: an altitude hold drifted with the gusts into
+        // Tower A
         pilot("q3", new Vector3D(0, 4, 0), new HoverController(new Vector3D(0, 4, 10))),
         pilot("q4", new Vector3D(4, 4, 0), new WaypointController(new Vector3D(-26, 28, 18))));
     return new Scenario(List.of(new Gravity(), new AtmosphericDrag(new StandardAtmosphere(), wind)),

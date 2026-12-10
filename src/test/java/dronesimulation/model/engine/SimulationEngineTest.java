@@ -358,7 +358,8 @@ public class SimulationEngineTest {
 
   @Test
   public void theEngineDoesNotDriveTheLifecycle() {
-    Quadcopter idle = new Quadcopter("idle", 1.5, 30, 0.3, DRAG, Vector3D.ZERO);
+    // apart, since a drone that takes off into a parked one crashes both
+    Quadcopter idle = new Quadcopter("idle", 1.5, 30, 0.3, DRAG, new Vector3D(10, 0, 0));
     Quadcopter climbing = new Quadcopter("climbing", 1.5, 30, 0.3, DRAG, Vector3D.ZERO);
     climbing.takeOff();
     SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),

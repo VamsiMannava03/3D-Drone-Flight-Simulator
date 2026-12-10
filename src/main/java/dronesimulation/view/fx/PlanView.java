@@ -16,14 +16,15 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 
 /**
  * A 2D view of the world from above or from the south side, with a grid in metres. It fits
@@ -58,21 +59,23 @@ public final class PlanView extends Pane {
   }
 
   private static final int TRAIL_LENGTH = 800;
+  private static final double PICK_RADIUS = 16;
   private static final double MIN_SPAN = 10;
   private static final double PADDING = 0.08;
   private static final double LEFT = 52;
   private static final double RIGHT = 16;
   private static final double TOP = 34;
   private static final double BOTTOM = 40;
-  private static final Color BACKGROUND = Color.web("#F8FAFC");
-  private static final Color GRID = Color.web("#E2E8F0");
-  private static final Color AXIS_TEXT = Color.web("#64748B");
-  private static final Color GROUND = Color.web("#D9CBB0");
-  private static final Color GROUND_LINE = Color.web("#8B6F47");
-  private static final Color BUILDING = Color.web("#94A3B8");
-  private static final Color HOUSE_WALL = Color.web("#E4D6B8");
-  private static final Color HOUSE_ROOF = Color.web("#9C5A44");
-  private static final Color SHADOW = Color.rgb(0, 0, 0, 0.16);
+  // the window's pixel palette
+  private static final Color BACKGROUND = Color.web("#1A1C2C");
+  private static final Color GRID = Color.web("#29304A");
+  private static final Color AXIS_TEXT = Color.web("#94B0C2");
+  private static final Color GROUND = Color.web("#3D2C24");
+  private static final Color GROUND_LINE = Color.web("#5DB83F");
+  private static final Color BUILDING = Color.web("#566C86");
+  private static final Color HOUSE_WALL = Color.web("#C2A37A");
+  private static final Color HOUSE_ROOF = Color.web("#B13E53");
+  private static final Color SHADOW = Color.rgb(0, 0, 0, 0.35);
 
   private final Projection projection;
   private final DroneSelection selection;
@@ -81,6 +84,8 @@ public final class PlanView extends Pane {
   private final Map<String, Deque<Vector3D>> trails = new LinkedHashMap<>();
   private Bounds2D seen;
   private WorldSnapshot latest;
+  private Mapper shown;
+  private Consumer<Vector3D> onSend = point -> { };
 
   /**
    * Creates a 2D view.
@@ -99,6 +104,62 @@ public final class PlanView extends Pane {
     canvas.widthProperty().addListener(o -> paint());
     canvas.heightProperty().addListener(o -> paint());
     setMinSize(200, 150);
+    canvas.setOnMouseMoved(e -> setCursor(droneAt(e.getX(), e.getY()) != null
+        ? Cursor.HAND : Cursor.CROSSHAIR));
+    canvas.setOnMouseClicked(e -> {
+      if (e.getButton() != MouseButton.PRIMARY || shown == null) {
+        return;
+      }
+      String id = droneAt(e.getX(), e.getY());
+      if (id != null) {
+        selection.set(id);
+      } else if (e.getClickCount() == 2) {
+        Vector3D point = pointAt(e.getX(), e.getY());
+        if (point != null) {
+          onSend.accept(point);
+        }
+      }
+    });
+  }
+
+  /**
+   * Sets what happens when the view is double-clicked away from a drone: the point there is
+   * given to the selected drone. The top view keeps the drone's height and the side view its y.
+   *
+   * @param action gets the point, in metres
+   */
+  public void setOnSend(Consumer<Vector3D> action) {
+    onSend = action;
+  }
+
+  private String droneAt(double x, double y) {
+    if (shown == null || latest == null) {
+      return null;
+    }
+    String best = null;
+    double bestDistance = PICK_RADIUS;
+    for (DroneSnapshot d : latest.drones()) {
+      double distance = Math.hypot(shown.toX(projection.h(d.position())) - x,
+          shown.toY(projection.v(d.position())) - y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = d.id();
+      }
+    }
+    return best;
+  }
+
+  /** The world point under a pixel, filling the missing axis from the selected drone. */
+  private Vector3D pointAt(double x, double y) {
+    DroneSnapshot d = latest.drones().stream().filter(b -> b.id().equals(selection.get()))
+        .findFirst().orElse(null);
+    double h = shown.toH(x);
+    double v = shown.toV(y);
+    if (projection == Projection.TOP) {
+      double height = d != null && d.position().z() >= 2 ? d.position().z() : 15;
+      return new Vector3D(h, v, height);
+    }
+    return new Vector3D(h, d != null ? d.position().y() : 0, Math.max(2, v));
   }
 
   /**
@@ -165,12 +226,12 @@ public final class PlanView extends Pane {
     GraphicsContext g = canvas.getGraphicsContext2D();
     double w = canvas.getWidth();
     double h = canvas.getHeight();
-    g.setFill(Color.WHITE);
+    g.setFill(Color.web("#0E0F18"));
     g.fillRect(0, 0, w, h);
     double plotW = w - LEFT - RIGHT;
     double plotH = h - TOP - BOTTOM;
-    g.setFill(Color.web("#334155"));
-    g.setFont(Font.font("System", FontWeight.BOLD, 14));
+    g.setFill(Color.web("#FFCD75"));
+    g.setFont(PixelFonts.heading(12));
     g.fillText(projection.title, LEFT, 22);
     if (seen == null || latest == null || plotW <= 0 || plotH <= 0) {
       return;
@@ -183,6 +244,7 @@ public final class PlanView extends Pane {
         plotH / (fit.maxV() - fit.minV()));
     Mapper m = new Mapper(LEFT + plotW / 2.0, TOP + plotH / 2.0,
         (fit.minH() + fit.maxH()) / 2, (fit.minV() + fit.maxV()) / 2, scale);
+    shown = m;
     double minH = m.toH(LEFT);
     double maxH = m.toH(LEFT + plotW);
     double minV = m.toV(TOP + plotH);
@@ -221,17 +283,17 @@ public final class PlanView extends Pane {
     g.restore();
 
     g.setFill(AXIS_TEXT);
-    g.setFont(Font.font(11));
+    g.setFont(PixelFonts.body(16));
     for (double v = Math.ceil(minH / step) * step; v <= maxH; v += step) {
       g.fillText(format(v), m.toX(v) - 8, TOP + plotH + 16);
     }
     for (double v = Math.ceil(minV / step) * step; v <= maxV; v += step) {
       g.fillText(format(v), 8, m.toY(v) + 4);
     }
-    g.setStroke(GRID.darker());
+    g.setStroke(GRID.brighter());
     g.setLineWidth(1);
     g.strokeRect(LEFT + 0.5, TOP + 0.5, plotW, plotH);
-    g.setFont(Font.font(12));
+    g.setFont(PixelFonts.body(17));
     g.fillText(projection.hLabel, LEFT + plotW - 40, TOP + plotH + 34);
     g.fillText(projection.vLabel, 6, TOP - 8);
   }
@@ -249,7 +311,7 @@ public final class PlanView extends Pane {
       double[] r = rect(m, projection.h(min), projection.v(min), projection.h(max),
           projection.v(max));
       g.setFill(BUILDING);
-      g.setStroke(BUILDING.darker());
+      g.setStroke(BUILDING.brighter());
       if (o instanceof SphereObstacle) {
         g.fillOval(r[0], r[1], r[2], r[3]);
         g.strokeOval(r[0], r[1], r[2], r[3]);
@@ -301,7 +363,7 @@ public final class PlanView extends Pane {
 
   private void paintTrails(GraphicsContext g, Mapper m) {
     g.setLineWidth(2);
-    g.setLineCap(StrokeLineCap.ROUND);
+    g.setLineCap(StrokeLineCap.SQUARE);
     g.setLineJoin(StrokeLineJoin.ROUND);
     for (Map.Entry<String, Deque<Vector3D>> entry : trails.entrySet()) {
       Iterator<Vector3D> it = entry.getValue().iterator();
@@ -321,25 +383,26 @@ public final class PlanView extends Pane {
   }
 
   private void paintDrones(GraphicsContext g, Mapper m) {
-    g.setFont(Font.font("System", FontWeight.BOLD, 12));
+    g.setFont(PixelFonts.heading(10));
     for (DroneSnapshot body : latest.drones()) {
       double x = m.toX(projection.h(body.position()));
       double y = m.toY(projection.v(body.position()));
       if (projection == Projection.SIDE && body.position().z() > 0) {
         g.setFill(SHADOW);
-        g.fillOval(x - 7, m.toY(0) - 2.5, 14, 5);
+        g.fillRect(x - 7, m.toY(0) - 2, 14, 4);
       }
       Color c = colour(body.id());
+      // drones are square markers with a hard dark outline, for the pixel look
+      g.setFill(Color.web("#0E0F18"));
+      g.fillRect(x - 8, y - 8, 16, 16);
       g.setFill(c);
-      g.fillOval(x - 7, y - 7, 14, 14);
-      g.setStroke(Color.WHITE);
-      g.setLineWidth(2);
-      g.strokeOval(x - 7, y - 7, 14, 14);
+      g.fillRect(x - 6, y - 6, 12, 12);
       if (body.id().equals(selection.get())) {
         g.setStroke(c);
-        g.strokeOval(x - 12, y - 12, 24, 24);
+        g.setLineWidth(3);
+        g.strokeRect(x - 12, y - 12, 24, 24);
       }
-      g.setFill(c.darker());
+      g.setFill(c.brighter());
       g.fillText(body.id(), x + 10, y - 8);
     }
   }
