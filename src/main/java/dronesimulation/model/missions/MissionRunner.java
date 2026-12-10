@@ -52,7 +52,8 @@ public final class MissionRunner {
    * Runs the current step for one simulation step. Call it before {@link #getController()} each
    * step, even while the drone is inactive, since starting a take-off is done here. When a step
    * completes, the next one is started at once, so its controller is ready. The mission is
-   * aborted if the drone has crashed, or if a step cannot start; see {@link #getFailure()}. Does
+   * aborted if the drone has crashed, if a plane's launch has failed, or if a step cannot start;
+   * see {@link #getFailure()}. Does
    * nothing once the mission has ended.
    *
    * @param dt the time step in seconds, positive and finite
@@ -64,6 +65,9 @@ public final class MissionRunner {
     }
     if (isRunning() && drone.isCrashed()) {
       fail("The drone crashed");
+    }
+    if (isRunning() && Planes.launchFailed(drone)) {
+      fail("The launch failed: the plane is back on the ground");
     }
     if (!isRunning() || (!started && !startCurrent())) {
       return;

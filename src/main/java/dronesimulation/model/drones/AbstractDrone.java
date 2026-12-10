@@ -225,7 +225,8 @@ public abstract class AbstractDrone implements Drone {
 
   /**
    * Checks that the drone can leave the ground. Here its thrust must beat its weight; a type that
-   * takes off another way overrides this.
+   * takes off another way overrides this. Missions skip the thrust check for any drone with a
+   * wing, so a winged type that cannot lift itself must override this.
    *
    * @throws IllegalStateException if the drone is too heavy to lift
    */

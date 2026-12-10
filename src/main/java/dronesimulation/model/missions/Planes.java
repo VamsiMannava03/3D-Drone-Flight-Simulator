@@ -2,6 +2,7 @@ package dronesimulation.model.missions;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.FixedWingController;
+import dronesimulation.model.control.FixedWingGains;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.drones.Drone;
@@ -20,10 +21,24 @@ final class Planes {
     return drone.getWing().hasLift();
   }
 
-  /** A controller that keeps the drone at a point: a circle around it for a plane, else a hover. */
+  /**
+   * A controller that keeps the drone at a point: a hover, or for a plane a circle around it, at
+   * least as high as the launch height so a plane held just after launch does not skim the ground.
+   */
   static FlightController holdAt(Drone drone, Vector3D point) {
-    return isPlane(drone)
-        ? new FixedWingController(point, CIRCLE_RADIUS)
-        : new HoverController(point);
+    if (!isPlane(drone)) {
+      return new HoverController(point);
+    }
+    double height = Math.max(point.z(), FixedWingGains.DEFAULT.launchHeight());
+    return new FixedWingController(new Vector3D(point.x(), point.y(), height), CIRCLE_RADIUS);
+  }
+
+  /**
+   * Whether a plane's launch has failed: it is still taking off but back on the ground and nearly
+   * stopped, for example after a launch with the wind behind it.
+   */
+  static boolean launchFailed(Drone drone) {
+    return isPlane(drone) && drone.isTakingOff() && drone.getPosition().z() <= 0
+        && drone.getVelocity().magnitude() < 1;
   }
 }

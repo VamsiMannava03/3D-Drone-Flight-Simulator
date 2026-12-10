@@ -15,6 +15,8 @@ import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.drones.Payload;
 import dronesimulation.model.missions.MissionValidator.Problem;
 import dronesimulation.model.physics.AtmosphericDrag;
+import dronesimulation.model.physics.ConstantWind;
+import dronesimulation.model.physics.Force;
 import dronesimulation.model.physics.GroundContactEngine;
 import dronesimulation.model.physics.Gravity;
 import dronesimulation.model.physics.LiftForce;
@@ -66,8 +68,9 @@ public class PlaneMissionTest {
 
     GoToStep goTo = new GoToStep(new Vector3D(300, 0, 20));
     goTo.start(plane);
-    assertEquals(new Vector3D(300, 0, 20),
-        assertInstanceOf(FixedWingController.class, goTo.controller()).getCentre());
+    FixedWingController circle = assertInstanceOf(FixedWingController.class, goTo.controller());
+    assertEquals(new Vector3D(300, 0, 20), circle.getCentre());
+    assertEquals(50, circle.getRadius());
 
     DropPayloadStep drop = new DropPayloadStep();
     drop.start(plane);
@@ -90,28 +93,100 @@ public class PlaneMissionTest {
   }
 
   @Test
-  public void anAbortedPlaneCirclesInsteadOfHovering() {
-    MissionRunner runner = new MissionRunner(plan(new TakeOffStep(20)), plane);
+  public void itLandsAlongItsTrackNotItsNose() {
+    plane.takeOff();
+    plane.climbComplete();
+    plane.setVelocity(new Vector3D(0, 14, 0));
+    LandStep land = new LandStep();
+
+    land.start(plane);
+
+    assertEquals(new Vector3D(0, 1, 0),
+        assertInstanceOf(FixedWingLandingController.class, land.controller()).getDirection());
+  }
+
+  @Test
+  public void aPlaneIsDoneTakingOffOnceItIsHighEvenWhileStillClimbing() {
+    TakeOffStep takeOff = new TakeOffStep(20);
+    takeOff.start(plane);
+    plane.setPosition(new Vector3D(100, 0, 20));
+    plane.setVelocity(new Vector3D(13, 0, 3));
+
+    takeOff.execute(plane, DT);
+
+    assertTrue(takeOff.isComplete(plane));
+  }
+
+  @Test
+  public void anAbortedPlaneCirclesAtLeastAtTheLaunchHeight() {
+    MissionRunner runner = new MissionRunner(plan(new TakeOffStep(20), new LandStep()), plane);
     runner.update(DT);
 
     runner.abort();
 
-    assertInstanceOf(FixedWingController.class, runner.getController());
+    FixedWingController hold = assertInstanceOf(FixedWingController.class, runner.getController());
+    assertEquals(15, hold.getCentre().z(), "not just above the ground where it was");
+  }
+
+  @Test
+  public void aPlanePlanMustEndWithALanding() {
+    List<Problem> problems = MissionValidator.validate(
+        plan(new TakeOffStep(20), new GoToStep(new Vector3D(200, 0, 20))), plane);
+
+    assertEquals(1, problems.size());
+    assertEquals(1, problems.get(0).index());
+  }
+
+  @Test
+  public void aLaunchWithTheWindBehindFailsTheMissionInsteadOfHanging() {
+    StandardAtmosphere air = new StandardAtmosphere();
+    ConstantWind tailwind = new ConstantWind(new Vector3D(5, 0, 0));
+    MissionRunner runner = new MissionRunner(plan(new TakeOffStep(20), new LandStep()), plane);
+
+    fly(runner, List.of(new Gravity(), new AtmosphericDrag(air, tailwind),
+        new LiftForce(air, tailwind)), 3000);
+
+    assertTrue(runner.isAborted());
+    assertEquals("The launch failed: the plane is back on the ground",
+        runner.getFailure().orElseThrow());
+    assertFalse(plane.isTakingOff());
   }
 
   @Test
   public void aPlaneFliesAWholeMissionAndLandsSafely() {
     plane.attachPayload(new Payload(0.2));
-    MissionRunner runner = new MissionRunner(plan(new TakeOffStep(20),
-        new GoToStep(new Vector3D(300, 0, 20)), new DropPayloadStep(), new LandStep()), plane);
+    Vector3D target = new Vector3D(300, 0, 20);
+    MissionRunner runner = new MissionRunner(plan(new TakeOffStep(20), new GoToStep(target),
+        new DropPayloadStep(), new LandStep()), plane);
     StandardAtmosphere air = new StandardAtmosphere();
-    PhysicsEngine physics = new GroundContactEngine(new OwnPhysicsEngine(
-        List.of(new Gravity(), new AtmosphericDrag(air), new LiftForce(air))));
-    physics.addBody(plane);
-    double fastestTouchdown = 0;
 
-    for (int step = 0; step < 30_000 && !runner.isComplete() && !runner.isAborted(); step++) {
+    Flown flown = fly(runner,
+        List.of(new Gravity(), new AtmosphericDrag(air), new LiftForce(air)), 30_000);
+
+    assertTrue(runner.isComplete(), "failed: " + runner.getFailure());
+    assertTrue(plane.isLanded());
+    assertTrue(plane.getPayload().isEmpty());
+    double dropOff = Math.hypot(flown.dropped.x() - target.x(), flown.dropped.y() - target.y());
+    assertTrue(Math.abs(dropOff - Planes.CIRCLE_RADIUS) < 10,
+        "dropped on the circle around the target, " + dropOff + " m away");
+    assertTrue(flown.fastestTouchdown < 3, "touched down at " + flown.fastestTouchdown + " m/s");
+  }
+
+  /** Where the payload was dropped and the fastest touchdown of a flight. */
+  private record Flown(Vector3D dropped, double fastestTouchdown) {
+  }
+
+  /** Flies the runner's plane under the forces until the mission ends or the steps run out. */
+  private Flown fly(MissionRunner runner, List<Force> forces, int maxSteps) {
+    PhysicsEngine physics = new GroundContactEngine(new OwnPhysicsEngine(forces));
+    physics.addBody(plane);
+    Vector3D dropped = null;
+    double fastestTouchdown = 0;
+    for (int step = 0; step < maxSteps && !runner.isComplete() && !runner.isAborted(); step++) {
       runner.update(DT);
+      if (dropped == null && plane.getPayload().isEmpty()) {
+        dropped = plane.getPosition();
+      }
       ControlCommand command = runner.getController().decide(plane, DT);
       plane.setThrottle(command.throttle());
       plane.setThrustDirection(command.direction());
@@ -122,10 +197,6 @@ public class PlaneMissionTest {
         fastestTouchdown = Math.max(fastestTouchdown, downward);
       }
     }
-
-    assertTrue(runner.isComplete(), "failed: " + runner.getFailure());
-    assertTrue(plane.isLanded());
-    assertTrue(plane.getPayload().isEmpty());
-    assertTrue(fastestTouchdown < 3, "touched down at " + fastestTouchdown + " m/s");
+    return new Flown(dropped, fastestTouchdown);
   }
 }

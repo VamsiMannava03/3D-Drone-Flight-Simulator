@@ -12,7 +12,7 @@ import java.util.Objects;
  * Flies to a point and completes once the drone is there and has slowed down.
  *
  * <p>A fixed-wing drone flies to the point and circles it instead, and completes once it is on
- * the circle.
+ * the circle, about 50 m from the point; a payload dropped next is dropped there.
  */
 public final class GoToStep implements MissionStep {
 

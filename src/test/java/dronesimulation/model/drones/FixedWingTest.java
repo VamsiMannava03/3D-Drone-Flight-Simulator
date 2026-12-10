@@ -42,7 +42,7 @@ public class FixedWingTest {
     plane.takeOff();
 
     assertTrue(plane.isTakingOff());
-    assertEquals(EAST.scale(FixedWing.LAUNCH_SPEED), plane.getVelocity());
+    assertEquals(new Vector3D(15, 0, 0), plane.getVelocity(), "15 m/s, 1.56 stall speeds");
   }
 
   @Test

@@ -16,7 +16,8 @@ import dronesimulation.model.drones.Drone;
  *
  * <p>A fixed-wing drone glides in instead. It touches down
  * {@link FixedWingLandingController#APPROACH_DISTANCE} metres ahead, in the direction it is flying,
- * which works best into the wind.
+ * which works best into the wind. It does not look at the wind or at obstacles: pick where the
+ * step starts so that way is clear.
  */
 public final class LandStep implements MissionStep {
 
