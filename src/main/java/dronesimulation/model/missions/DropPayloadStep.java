@@ -1,5 +1,6 @@
 package dronesimulation.model.missions;
 
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Drone;
@@ -35,8 +36,20 @@ public final class DropPayloadStep implements MissionStep {
    */
   @Override
   public void start(Drone drone) {
+    start(drone, AirData.CALM);
+  }
+
+  /**
+   * Starts this step knowing the air: a plane's controller gets it, so it knows the wind.
+   *
+   * @param drone the drone to act on, not {@code null}
+   * @param air the atmosphere and wind the drone flies in, not {@code null}
+   * @throws IllegalStateException if the drone carries no payload or has crashed
+   */
+  @Override
+  public void start(Drone drone, AirData air) {
     drone.releasePayload();
-    controller = Planes.holdAt(drone, drone.getPosition());
+    controller = Planes.holdAt(drone, drone.getPosition(), air);
     done = true;
   }
 

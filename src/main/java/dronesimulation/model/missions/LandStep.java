@@ -1,6 +1,8 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.AirData;
+import dronesimulation.model.control.FixedWingGains;
 import dronesimulation.model.control.FixedWingLandingController;
 import dronesimulation.model.control.FlightController;
 import dronesimulation.model.control.HoverController;
@@ -43,6 +45,18 @@ public final class LandStep implements MissionStep {
    */
   @Override
   public void start(Drone drone) {
+    start(drone, AirData.CALM);
+  }
+
+  /**
+   * Starts this step knowing the air: a plane's controller gets it, so it knows the wind.
+   *
+   * @param drone the drone to act on, not {@code null}
+   * @param air the atmosphere and wind the drone flies in, not {@code null}
+   * @throws IllegalStateException if the drone cannot land in its current state
+   */
+  @Override
+  public void start(Drone drone, AirData air) {
     drone.land();
     Vector3D p = drone.getPosition();
     if (Planes.isPlane(drone)) {
@@ -54,7 +68,8 @@ public final class LandStep implements MissionStep {
       }
       heading = heading.magnitude() == 0 ? new Vector3D(1, 0, 0) : heading.normalize();
       Vector3D touchdown = p.add(heading.scale(FixedWingLandingController.APPROACH_DISTANCE));
-      controller = new FixedWingLandingController(touchdown, heading);
+      controller =
+          new FixedWingLandingController(touchdown, heading, FixedWingGains.DEFAULT, air);
     } else {
       controller = new HoverController(new Vector3D(p.x(), p.y(), -AIM_BELOW_GROUND));
     }

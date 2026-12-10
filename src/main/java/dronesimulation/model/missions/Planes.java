@@ -1,6 +1,7 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.control.AirData;
 import dronesimulation.model.control.FixedWingController;
 import dronesimulation.model.control.FixedWingGains;
 import dronesimulation.model.control.FlightController;
@@ -25,12 +26,26 @@ final class Planes {
    * A controller that keeps the drone at a point: a hover, or for a plane a circle around it, at
    * least as high as the launch height so a plane held just after launch does not skim the ground.
    */
-  static FlightController holdAt(Drone drone, Vector3D point) {
+  static FlightController holdAt(Drone drone, Vector3D point, AirData air) {
     if (!isPlane(drone)) {
       return new HoverController(point);
     }
     double height = Math.max(point.z(), FixedWingGains.DEFAULT.launchHeight());
-    return new FixedWingController(new Vector3D(point.x(), point.y(), height), CIRCLE_RADIUS);
+    return new FixedWingController(new Vector3D(point.x(), point.y(), height), CIRCLE_RADIUS,
+        FixedWingGains.DEFAULT, air);
+  }
+
+  /**
+   * Turns a plane on the ground into the wind, as a catapult is set up, so it leaves it with
+   * more airspeed, not less: launched with the wind behind it, it can sink back onto the ground.
+   * In calm air, or with only a vertical wind, it keeps its heading.
+   */
+  static void faceIntoTheWind(Drone drone, AirData air) {
+    Vector3D wind = air.wind().airVelocityAt(drone.getPosition());
+    Vector3D level = new Vector3D(-wind.x(), -wind.y(), 0);
+    if (level.magnitude() > 0) {
+      drone.setThrustDirection(level);
+    }
   }
 
   /**
