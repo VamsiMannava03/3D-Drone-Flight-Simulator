@@ -6,43 +6,49 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Lands a fixed-wing drone on a point, flying a straight final approach in a given direction,
- * best into the wind.
+ * Lands a fixed-wing drone on a point, flying a straight final approach in a given direction, best
+ * into the wind.
  *
  * <p>The flight has two phases. In {@link Phase#APPROACH} the drone flies straight to the approach
- * point, {@link #APPROACH_DISTANCE} before the touchdown point along the landing line, at the
- * glide path's height there. Within {@link #CAPTURE_DISTANCE} of it and at most
+ * point, {@link #APPROACH_DISTANCE} before the touchdown point along the landing line, at the glide
+ * path's height there. Within {@link #CAPTURE_DISTANCE} of it and at most
  * {@link #FINAL_HEIGHT_MARGIN} above it, or once it is already on final, it is in
- * {@link Phase#FINAL} and never goes back. Already on final means between the
- * approach point and the touchdown point, moving within 45 degrees of the landing direction, at
- * most {@link #FINAL_HEIGHT_MARGIN} above the glide path, and inside a corridor around the line
- * that is {@link #FINAL_WIDTH} wide on each side near touchdown and widens to
- * {@link #CAPTURE_DISTANCE} at the approach point; any other drone goes round to the approach
- * point first. On final it follows the landing line with the straight-line vector
- * field of Beard and McLain ({@code Small Unmanned Aircraft}, section 10.1, equation 10.8 with
+ * {@link Phase#FINAL}, and it only goes back to go around (see below). Already on final means
+ * between the approach point and the touchdown point, moving within 45 degrees of the landing
+ * direction, at most {@link #FINAL_HEIGHT_MARGIN} above the glide path, and inside a corridor
+ * around the line that is {@link #FINAL_WIDTH} wide on each side near touchdown and widens to
+ * {@link #CAPTURE_DISTANCE} at the approach point; any other drone goes round to the approach point
+ * first. On final it follows the landing line with the straight-line vector field of Beard and
+ * McLain ({@code Small Unmanned Aircraft}, section 10.1, equation 10.8 with
  * {@code chi_inf = pi/2}): {@code chi_line - atan(k e)} for a sideways error {@code e} to the left.
  * It comes down the glide path, {@link #GLIDE_SLOPE} metres of height per metre still to go, at
  * the approach speed of 1.43 stall speeds. The drone lands itself on touching the ground; the
- * controller never calls {@code land()}. Past the touchdown point it keeps sinking until it
- * touches down. There is no flare, and a touchdown in a bank is not modelled.
+ * controller never calls {@code land()}. Up to {@link #LANDING_TOLERANCE} past the touchdown point
+ * it keeps sinking until it touches down. A drone still flying beyond that goes around: it goes
+ * back to {@link Phase#APPROACH} and comes round to the approach point again. There is no flare,
+ * and a touchdown in a bank is not modelled.
  *
  * <p>A drone that arrives high keeps flying at the approach point, so it circles near it while
  * coming down at up to its maximum climb rate, and starts final once it is low enough: from 100 m
- * up at 300 m out it landed 1.2 m past the touchdown point. Once on final it does not go round
- * again. Flown on the real engine it touched down at about 1 m/s (0.95 to 1.01) in calm air from
- * 756 different starts, high ones included, and at most at 1.9 m/s in the steady tailwinds up to
- * 8 m/s that were tried; in 240 gusty runs, with gusts of 1.5 and 3 m/s standard deviation, it
- * never crashed and touched down below 2 m/s, the limit being 3. Land into the wind anyway: a
- * tailwind makes it touch down faster, and a drone that starts final high lands long in it, 47 m
- * long in an 8 m/s tailwind when 5 m above the glide path. It assumes the motor has power: with an
- * empty battery it glides and can land short. Without real {@link AirData} in a wind it can
- * stall, land far short or long, crash, or not land at all.
+ * up at 300 m out it landed 1.2 m past the touchdown point. Flown on the real engine it touched
+ * down at about 1 m/s (0.95 to 1.01) in calm air from 756 different starts, high ones included, and
+ * at most about 1.9 m/s in the steady tailwinds up to 8 m/s that were tried; in 240 gusty runs,
+ * with gusts of 1.5 and 3 m/s standard deviation, it never crashed and touched down below 2 m/s,
+ * the limit being 3. Land into the wind anyway: a tailwind makes it touch down faster, and a drone
+ * that starts final high floats past the touchdown point in it and has to go around; 5 m above the
+ * glide path in an 8 m/s tailwind it went around once and landed 1.8 m past the point. A go-around
+ * that starts just above the ground can still touch down, a few metres beyond the tolerance, and
+ * then the drone never arrives: of 756 starts in a steady 8 m/s tailwind, 39 went around and 6 of
+ * those touched down 11 to 13 m past the point. It assumes the motor has power: with an empty
+ * battery it glides and can land short. Without real {@link AirData} in a wind it can stall, land
+ * far short or long, crash, or not land at all.
  *
- * <p>A touchdown would not land a drone that is still taking off, so such a drone holds the
- * approach height or {@link #TAKE_OFF_MARGIN} above its launch height, whichever is higher, and
- * flies on past the touchdown point until its take-off ends. Launch with
- * {@link FixedWingController} instead: launched straight at a touchdown point 100 m ahead, a drone
- * starts on final at once and lands about 105 m long. Once landed it is not active and gets
+ * <p>A touchdown would not land a drone that is still taking off, so on final such a drone holds
+ * the approach height or {@link #TAKE_OFF_MARGIN} above its launch height, whichever is higher, and
+ * goes around each time it passes the touchdown point, circling the field until its take-off ends.
+ * Launch with {@link FixedWingController} instead: launched straight at a touchdown point 100 m
+ * ahead, a drone starts on final at once but climbs while it is still taking off, passes over the
+ * point, and only lands after a go-around. Once landed it is not active and gets
  * {@link ControlCommand#IDLE}. The controller remembers its phase, so use one per landing and call
  * {@link #reset()} before using it again. Not thread safe.
  */
@@ -205,7 +211,7 @@ public final class FixedWingLandingController implements FlightController {
    * Decides the next step.
    *
    * @throws IllegalArgumentException if {@code dt} is not positive and finite, or the drone is
-   *     active but has no wing
+   *     active and has no wing or the air density at it is zero
    */
   @Override
   public ControlCommand decide(Drone drone, double dt) {
@@ -223,6 +229,10 @@ public final class FixedWingLandingController implements FlightController {
     Vector3D position = drone.getPosition();
     Vector3D approachPoint = getApproachPoint();
     if (phase == null) {
+      phase = Phase.APPROACH;
+    }
+    if (phase == Phase.FINAL && overshot(position)) {
+      // past the touchdown point and still flying: go around and come back to the approach point
       phase = Phase.APPROACH;
     }
     if (phase == Phase.APPROACH
@@ -262,7 +272,10 @@ public final class FixedWingLandingController implements FlightController {
 
   /**
    * Returns whether the drone has landed near the touchdown point: landed and at most
-   * {@link #LANDING_TOLERANCE} from it.
+   * {@link #LANDING_TOLERANCE} from it. It looks only at where the drone is, not at the phase, as
+   * {@link ReturnToHomeController#hasArrived(Drone)} does, so a drone handed over already landed
+   * there counts as arrived. A drone that landed farther away, for example short with an empty
+   * battery, never arrives.
    *
    * @param drone the drone being controlled, not {@code null}
    * @return {@code true} when it has landed close enough
@@ -302,6 +315,11 @@ public final class FixedWingLandingController implements FlightController {
     boolean headingIn = velocity.dot(direction) > Math.abs(velocity.dot(left()));
     return toGo > 0 && toGo <= APPROACH_DISTANCE && sideways <= corridor && lowEnough
         && headingIn;
+  }
+
+  /** Whether the drone is more than {@link #LANDING_TOLERANCE} past the touchdown point. */
+  private boolean overshot(Vector3D position) {
+    return position.subtract(touchdown).dot(direction) > LANDING_TOLERANCE;
   }
 
   private Vector3D left() {

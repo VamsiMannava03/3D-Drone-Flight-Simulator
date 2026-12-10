@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.physics.ConstantWind;
 import dronesimulation.model.physics.GustyWind;
 import dronesimulation.model.physics.NoWind;
 import dronesimulation.model.physics.StepClock;
@@ -206,10 +207,34 @@ public class FixedWingLandingFlightTest {
     assertTrue(plane.isTakingOff() && plane.isActive());
     for (PlaneFlight.Sample sample : flight) {
       if (sample.time() > 20) {
-        assertEquals(16.17, sample.position().z(), 0.05,
-            "held 1 m above the 15 m launch height, plus 0.17 m measured");
+        // past the point it goes around: 14 m on the approach, 16.2 m on final, measured
+        assertTrue(sample.position().z() > 14 && sample.position().z() < 16.3,
+            "between the approach height and its hold: " + sample);
+        // at most 168 m from here, measured; without the go-around it flies on for kilometres
+        assertTrue(sample.distanceFrom(new Vector3D(400, 0, 0)) <= 200,
+            "it stays near the field: " + sample);
       }
     }
+  }
+
+  @Test
+  public void startingFinalHighInATailwindItGoesAroundAndLandsOnThePoint() {
+    // 4.9 m above the glide path in an 8 m/s tailwind: without a go-around it lands 47 m long
+    ConstantWind wind = new ConstantWind(new Vector3D(8, 0, 0));
+    FixedWingLandingController controller = new FixedWingLandingController(Vector3D.ZERO, EAST,
+        FixedWingGains.DEFAULT, new AirData(PlaneFlight.AIR, wind));
+    Vector3D start = new Vector3D(-140, 0, 0.07 * 140 + 4.9);
+    TestPlane plane = new TestPlane(start).flying(start, new Vector3D(23, 0, 0));
+
+    List<PlaneFlight.Sample> flight =
+        PlaneFlight.fly(controller, plane, wind, new StepClock(), 120);
+
+    assertTrue(flight.stream().anyMatch(s -> s.position().x() > 10 && s.active()),
+        "it passed the point still flying");
+    assertTrue(plane.isLanded(), plane.getState().name());
+    assertTrue(controller.hasArrived(plane),
+        "1.8 m past the point, measured: " + plane.getPosition());
+    assertTrue(lastInTheAir(flight).velocity().z() > -2, "1.57 m/s, measured");
   }
 
   @Test

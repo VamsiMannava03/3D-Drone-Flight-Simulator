@@ -16,8 +16,10 @@ import java.util.Optional;
  * <p>Holds the throttle, thrust direction and lifecycle state, and applies the landing rule.
  * {@link #ownForces()} is the template: it adds the thrust and the type's {@link #extraForces()}.
  * A fixed wing's lift is not one of them: it needs the air, so the engine's
- * {@link dronesimulation.model.physics.LiftForce} adds it from {@link #getWing()}. A new drone
- * starts idle and at rest, with the throttle off and pointing up.
+ * {@link dronesimulation.model.physics.LiftForce} adds it from {@link #getWing()}. The nose
+ * follows the thrust direction ({@link #getNoseDirection()}), so a fixed-wing type only needs to
+ * override {@link #getWing()}. A new drone starts idle and at rest, with the throttle off and
+ * pointing up.
  *
  * <p>It reports take-off, landing, crash, low battery, an empty battery and payload drops to its
  * {@link EventPublisher}, once each time they happen.
@@ -130,6 +132,17 @@ public abstract class AbstractDrone implements Drone {
       throw new IllegalArgumentException("Throttle must be from 0.0 to 1.0 but was " + throttle);
     }
     this.throttle = throttle;
+  }
+
+  /**
+   * Returns the direction the nose points in: the thrust direction, since a fixed-wing drone's
+   * propeller pushes along its nose. It only matters for a drone with a wing.
+   *
+   * @return the thrust direction
+   */
+  @Override
+  public Vector3D getNoseDirection() {
+    return getThrustDirection();
   }
 
   @Override

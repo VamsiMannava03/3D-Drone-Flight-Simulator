@@ -32,11 +32,6 @@ final class TestPlane extends AbstractDrone {
     return WING;
   }
 
-  @Override
-  public Vector3D getNoseDirection() {
-    return getThrustDirection();
-  }
-
   /**
    * Weighs nothing while it is being launched. {@link AbstractDrone#takeOff()} refuses a drone
    * heavier than its thrust, but a plane is thrown by a launcher and flies on its wing, so the
