@@ -14,9 +14,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * The panel beside the views: the scenario controls, a live card for each drone, a telemetry
- * chart and the
- * time-stamped event log.
+ * The panel beside the views: the scenario controls, a live card for each drone, the mission
+ * editor, a telemetry chart and the time-stamped event log.
  * Clicking a card or an event selects its drone. It only reads snapshots.
  */
 final class SidePanel extends VBox {
@@ -52,8 +51,9 @@ final class SidePanel extends VBox {
     VBox.setVgrow(log, Priority.ALWAYS);
     log.setMinHeight(LOG_MIN_HEIGHT);
     chart = new TelemetryChart(selection, palette);
-    getChildren().addAll(heading("SCENARIO"), scenario, heading("DRONES"), cards, heading("TELEMETRY \u00B7 LAST 30 S"), chart,
-        heading("EVENT LOG"), log);
+    getChildren().addAll(heading("SCENARIO"), scenario, heading("DRONES"), cards,
+        heading("MISSION"), new MissionEditorCard(selection),
+        heading("TELEMETRY \u00B7 LAST 30 S"), chart, heading("EVENT LOG"), log);
   }
 
   /**
