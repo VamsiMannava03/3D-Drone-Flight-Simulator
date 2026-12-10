@@ -40,9 +40,15 @@ public final class HoverStep implements MissionStep {
     return duration;
   }
 
+  /**
+   * Returns whether the drone can hover: a fixed-wing drone cannot.
+   *
+   * @param drone the drone, not {@code null}
+   * @return {@code false} for a drone with a wing
+   */
   @Override
   public boolean isValidFor(Drone drone) {
-    return true;
+    return !Planes.isPlane(drone);
   }
 
   /** Holds the position the drone is at when the step starts. */
