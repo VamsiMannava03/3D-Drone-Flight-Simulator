@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.ClosedLoop.Sample;
+import dronesimulation.model.drones.sensors.BiasedSensor;
+import dronesimulation.model.drones.sensors.Sensors;
 import dronesimulation.model.physics.ConstantWind;
 import dronesimulation.model.physics.NoWind;
 import dronesimulation.model.physics.PhysicsConstants;
@@ -101,5 +103,21 @@ public class HoverControllerTest {
     assertThrows(NullPointerException.class, () -> new HoverController(POINT, null));
     assertThrows(NullPointerException.class, () -> hover.decide(null, DT));
     assertThrows(IllegalArgumentException.class, () -> hover.decide(new TestDrone(POINT), 0));
+  }
+
+  @Test
+  public void itReadsTheDroneThroughItsSensors() {
+    assertSame(NavigationSensors.EXACT, new HoverController(POINT).getSensors());
+    NavigationSensors gps = new NavigationSensors(
+        new BiasedSensor(Sensors.POSITION, new Vector3D(1, 0, 0)), Sensors.VELOCITY);
+    HoverController biased = new HoverController(POINT, ControlGains.DEFAULT, gps);
+    assertSame(gps, biased.getSensors());
+    assertSame(ControlGains.DEFAULT, biased.getGains());
+
+    // a GPS reading 1 m east gives the command for a drone really 1 m east
+    assertEquals(new HoverController(POINT).decide(new TestDrone(new Vector3D(1, 0, 10)), DT),
+        biased.decide(new TestDrone(POINT), DT));
+    assertThrows(NullPointerException.class,
+        () -> new HoverController(POINT, ControlGains.DEFAULT, null));
   }
 }
