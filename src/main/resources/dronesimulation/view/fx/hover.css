@@ -300,6 +300,7 @@
 }
 .tiny { -fx-font-size: 15px; -fx-text-fill: -hv-muted; }
 .throttle { -fx-pref-height: 8; }
+.zone-badge { -fx-text-fill: #FFFFFF; -fx-background-color: #D81E3C; -fx-border-color: #FF6B7F; }
 .battery-text { -fx-min-width: 38; -fx-alignment: center-right; }
 .throttle > .track { -fx-background-color: -hv-ink; -fx-background-radius: 0; -fx-background-insets: 0; }
 .throttle > .bar { -fx-background-radius: 0; -fx-background-insets: 0; -fx-padding: 3; }

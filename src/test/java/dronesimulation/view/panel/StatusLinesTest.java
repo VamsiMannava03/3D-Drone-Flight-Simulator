@@ -7,6 +7,7 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.AbstractDrone;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
+import dronesimulation.model.world.NoFlyZone;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -87,5 +88,23 @@ public class StatusLinesTest {
     assertEquals("100 %", StatusLines.batteryPercent(1));
     assertEquals("42 %", StatusLines.batteryPercent(0.421));
     assertEquals("0 %", StatusLines.batteryPercent(-0.1));
+  }
+
+  @Test
+  public void aDroneInsideANoFlyZoneIsFlagged() {
+    List<NoFlyZone> zones = List.of(new NoFlyZone("hospital", 0, 0, 10, 30),
+        new NoFlyZone("school", 50, 0, 10, 30));
+    DroneSnapshot inside = drone(new Vector3D(3, 4, 20), false);
+    DroneSnapshot above = drone(new Vector3D(3, 4, 31), false);
+    DroneSnapshot crashed = drone(new Vector3D(3, 4, 0), true);
+
+    assertEquals(List.of("hospital"), StatusLines.zonesOf(inside, zones));
+    assertEquals(List.of(), StatusLines.zonesOf(above, zones));
+    assertEquals(List.of(), StatusLines.zonesOf(crashed, zones));
+  }
+
+  private static DroneSnapshot drone(Vector3D position, boolean crashed) {
+    return new DroneSnapshot("q1", "Quadcopter", crashed ? "CRASHED" : "FLYING", !crashed,
+        crashed, position, Vector3D.ZERO, Vector3D.ZERO, 0.5, 1, 0.3, 1.5, Vector3D.ZERO, null);
   }
 }

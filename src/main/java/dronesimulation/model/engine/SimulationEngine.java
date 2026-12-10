@@ -16,6 +16,7 @@ import dronesimulation.model.physics.PhysicsEngine;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StepClock;
 import dronesimulation.model.world.CollisionDetector;
+import dronesimulation.model.world.NoFlyZoneMonitor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -44,7 +45,9 @@ import java.util.function.Function;
  *
  * <p>The engine owns an {@link EventBus}. Drones, missions and the collision detector publish
  * to it during a step, and the events reach the listeners added with
- * {@link #subscribe(SimulationListener)} at the end of that step. The event log
+ * {@link #subscribe(SimulationListener)} at the end of that step. After the collisions, a
+ * {@link NoFlyZoneMonitor} reports drones entering and leaving the scenario's no-fly zones. The
+ * event log
  * ({@link #getEvents()}) is one of those listeners.
  */
 public final class SimulationEngine {
@@ -77,6 +80,7 @@ public final class SimulationEngine {
   private List<Vector3D> homes;
   private FlightRecorder recorder;
   private CollisionDetector collisions;
+  private NoFlyZoneMonitor zones;
   private List<Pilot> pilots;
   private final List<FlyTo> orders = new ArrayList<>();
   private boolean paused;
@@ -254,6 +258,7 @@ public final class SimulationEngine {
       clock.advance();
       furthestStep = Math.max(furthestStep, clock.getStepCount());
       stopCrashed(collisions.check(getDrones()));
+      zones.check(getDrones());
       recorder.afterStep(clock.now(), events.getTime(), pilots);
     } finally {
       events.deliver();
@@ -390,7 +395,7 @@ public final class SimulationEngine {
           pilot.flightController().target().orElse(null)));
     }
     return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
-        scenario.obstacles(), recorder.events());
+        scenario.obstacles(), recorder.events(), scenario.zones());
   }
 
   /**
@@ -502,6 +507,7 @@ public final class SimulationEngine {
     ObstacleField field = new ObstacleField();
     newScenario.obstacles().forEach(field::add);
     collisions = new CollisionDetector(field, events);
+    zones = new NoFlyZoneMonitor(newScenario.zones(), events);
     if (recorder != null) {
       events.unsubscribe(recorder);
     }

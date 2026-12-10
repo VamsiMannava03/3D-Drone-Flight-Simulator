@@ -5,8 +5,9 @@ import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.BoxObstacle;
 import dronesimulation.model.obstacles.Obstacle;
-import dronesimulation.model.obstacles.SphereObstacle;
 import dronesimulation.model.obstacles.Building;
+import dronesimulation.model.obstacles.SphereObstacle;
+import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.Bounds2D;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
@@ -72,6 +73,9 @@ public final class PlanView extends Pane {
   private static final Color AXIS_TEXT = Color.web("#94B0C2");
   private static final Color GROUND = Color.web("#3D2C24");
   private static final Color GROUND_LINE = Color.web("#5DB83F");
+  /** No-fly zones: a see-through red, with a brighter dashed edge. */
+  private static final Color ZONE_FILL = Color.web("#E04A5F", 0.18);
+  private static final Color ZONE_EDGE = Color.web("#FF6B7F");
   private static final Color BUILDING = Color.web("#566C86");
   private static final Color HOUSE_WALL = Color.web("#C2A37A");
   private static final Color HOUSE_ROOF = Color.web("#B13E53");
@@ -181,6 +185,11 @@ public final class PlanView extends Pane {
         include(new Vector3D(box[0], box[1], box[2]));
         include(new Vector3D(box[3], box[4], box[5]));
       }
+      for (NoFlyZone zone : snapshot.zones()) {
+        include(new Vector3D(zone.centreX() - zone.radius(), zone.centreY() - zone.radius(), 0));
+        include(new Vector3D(zone.centreX() + zone.radius(), zone.centreY() + zone.radius(),
+            zone.ceiling()));
+      }
     }
     latest = snapshot;
     for (DroneSnapshot drone : snapshot.drones()) {
@@ -272,6 +281,7 @@ public final class PlanView extends Pane {
       double y = Math.round(m.toY(v)) + 0.5;
       g.strokeLine(LEFT, y, LEFT + plotW, y);
     }
+    paintZones(g, m);
     paintObstacles(g, m);
     if (projection == Projection.SIDE) {
       g.setStroke(GROUND_LINE);
@@ -296,6 +306,36 @@ public final class PlanView extends Pane {
     g.setFont(PixelFonts.body(17));
     g.fillText(projection.hLabel, LEFT + plotW - 40, TOP + plotH + 34);
     g.fillText(projection.vLabel, 6, TOP - 8);
+  }
+
+  /**
+   * Paints each no-fly zone under the buildings and drones: a circle seen from above, and from
+   * the side a band from the ground up to its ceiling, with its name.
+   */
+  private void paintZones(GraphicsContext g, Mapper m) {
+    for (NoFlyZone zone : latest.zones()) {
+      Vector3D min = new Vector3D(zone.centreX() - zone.radius(), zone.centreY() - zone.radius(),
+          0);
+      Vector3D max = new Vector3D(zone.centreX() + zone.radius(), zone.centreY() + zone.radius(),
+          zone.ceiling());
+      double[] r = rect(m, projection.h(min), projection.v(min), projection.h(max),
+          projection.v(max));
+      g.setFill(ZONE_FILL);
+      g.setStroke(ZONE_EDGE);
+      g.setLineWidth(2);
+      g.setLineDashes(6, 4);
+      if (projection == Projection.TOP) {
+        g.fillOval(r[0], r[1], r[2], r[3]);
+        g.strokeOval(r[0], r[1], r[2], r[3]);
+      } else {
+        g.fillRect(r[0], r[1], r[2], r[3]);
+        g.strokeRect(r[0], r[1], r[2], r[3]);
+      }
+      g.setLineDashes();
+      g.setFill(ZONE_EDGE);
+      g.setFont(PixelFonts.heading(10));
+      g.fillText("NO FLY · " + zone.id().toUpperCase(Locale.ROOT), r[0] + 4, r[1] + 14);
+    }
   }
 
   private void paintObstacles(GraphicsContext g, Mapper m) {

@@ -4,6 +4,7 @@ import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.Obstacle;
+import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
 import java.util.HashMap;
@@ -82,6 +83,12 @@ public final class World3D extends StackPane {
   private static final double TRAIL_PER_WIDTH = 1.8;
   /** How opaque the lines (pad rings, thrust, selection) are. */
   private static final double LINE_OPACITY = 0.9;
+  /** The colour of no-fly zones. */
+  private static final int ZONE_COLOUR = 0xD81E3C;
+  /** How opaque a no-fly zone's walls are: enough to see, little enough to see through. */
+  private static final double ZONE_OPACITY = 0.38;
+  /** The width of the bands round a no-fly zone, in m. */
+  private static final double ZONE_BAND_WIDTH = 0.35;
   /** How opaque the trails and target beacons are, so they never hide a drone. */
   private static final double MARK_OPACITY = 0.45;
   /** Metres of thrust arrow per newton of thrust. */
@@ -115,6 +122,7 @@ public final class World3D extends StackPane {
   private final Group town = new Group();
   private final Group drones = new Group();
   private final Group lines = new Group();
+  private final Group zones = new Group();
   private final Pane labels = new Pane();
   private final PerspectiveCamera camera = new PerspectiveCamera(true);
   private final Affine cameraPlace = new Affine();
@@ -135,6 +143,7 @@ public final class World3D extends StackPane {
   private boolean skyPixelated;
   private final AnimationTimer timer;
   private List<Obstacle> builtFor;
+  private List<NoFlyZone> zonesBuiltFor;
   private WorldSnapshot latest;
   private double lastTime = -1;
   private boolean following;
@@ -154,7 +163,8 @@ public final class World3D extends StackPane {
     this.selection = Objects.requireNonNull(selection, "selection");
     this.palette = Objects.requireNonNull(palette, "palette");
     world.getTransforms().add(new Affine(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0));
-    world.getChildren().addAll(landscape(), town, drones, lines, lights(), camera);
+    // the see-through zones last, so what is behind them is already drawn
+    world.getChildren().addAll(landscape(), town, drones, lines, zones, lights(), camera);
     camera.setFieldOfView(FIELD_OF_VIEW);
     camera.setNearClip(0.3);
     camera.setFarClip(9000);
@@ -496,6 +506,10 @@ public final class World3D extends StackPane {
       builtFor = s.obstacles();
       rebuildTown(s.obstacles());
     }
+    if (!s.zones().equals(zonesBuiltFor)) {
+      zonesBuiltFor = s.zones();
+      rebuildZones(s.zones());
+    }
     Set<String> present = new HashSet<>();
     s.drones().forEach(d -> present.add(d.id()));
     removeDrones(present);
@@ -530,6 +544,20 @@ public final class World3D extends StackPane {
       }
       return gone;
     });
+  }
+
+  /** Builds the no-fly zones: see-through red columns with bright bands round them. */
+  private void rebuildZones(List<NoFlyZone> list) {
+    MeshBuilder walls = new MeshBuilder();
+    MeshBuilder bands = new MeshBuilder();
+    for (NoFlyZone z : list) {
+      ZoneShapes.walls(walls, z.centreX(), z.centreY(), z.radius(), z.ceiling());
+      ZoneShapes.bands(bands, z.centreX(), z.centreY(), z.radius(), z.ceiling(), ZONE_BAND_WIDTH);
+    }
+    MeshView wallView = FxMeshes.view(walls.toArray(), FxMeshes.rgb(ZONE_COLOUR, ZONE_OPACITY));
+    MeshView bandView = FxMeshes.view(bands.toArray(), FxMeshes.rgb(ZONE_COLOUR));
+    bandView.setMaterial(FxMeshes.glow(FxMeshes.rgb(ZONE_COLOUR, 0.85)));
+    zones.getChildren().setAll(bandView, wallView);
   }
 
   private void rebuildTown(List<Obstacle> obstacles) {
