@@ -10,6 +10,10 @@ import dronesimulation.controller.DemoScenario;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.NullFlightController;
 import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.missions.HoverStep;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.TakeOffStep;
+import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
 import java.util.List;
@@ -28,6 +32,19 @@ public class OrdersTest {
     for (int i = 0; i < steps; i++) {
       engine.step();
     }
+  }
+
+  /** A scenario with one drone already flying at 10 m and one tall building, Wall. */
+  private static SimulationEngine oneFlying() {
+    return new SimulationEngine(clock -> {
+      Quadcopter q1 = new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+          new Vector3D(0, 0, 10));
+      q1.takeOff();
+      q1.climbComplete();
+      return new Scenario(List.of(new Gravity()),
+          List.of(new Pilot(q1, NullFlightController.INSTANCE)),
+          List.of(Building.block("Wall", 10, 0, 2, 20, 20)));
+    });
   }
 
   private static DroneSnapshot drone(SimulationEngine engine, String id) {
@@ -156,6 +173,83 @@ public class OrdersTest {
     assertThrows(NullPointerException.class, () -> engine.flyTo("q1", null));
     assertThrows(IllegalArgumentException.class, () -> engine.seek(-1));
     assertThrows(IllegalArgumentException.class, () -> engine.seek(Double.NaN));
+  }
+
+  @Test
+  public void aDroneCanBeSentDownToTheLowestAltitude() {
+    SimulationEngine engine = oneFlying();
+
+    assertTrue(engine.flyTo("q1",
+        new Vector3D(-10, -10, SimulationEngine.MIN_ORDER_ALTITUDE)));
+    assertThrows(IllegalArgumentException.class, () -> engine.flyTo("q1",
+        new Vector3D(-10, -10, SimulationEngine.MIN_ORDER_ALTITUDE - 0.01)));
+  }
+
+  @Test
+  public void aPointTooCloseToABuildingIsRefusedToo() {
+    SimulationEngine engine = oneFlying();
+
+    // outside the wall, which starts at x = 9, but nearer than the drone's 0.3 m radius
+    assertThrows(IllegalArgumentException.class,
+        () -> engine.flyTo("q1", new Vector3D(8.8, 0, 10)));
+    assertTrue(engine.flyTo("q1", new Vector3D(8.6, 0, 10)));
+  }
+
+  @Test
+  public void sendingADroneOnAMissionAbortsTheMission() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(Pilot.onMission(new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+            Vector3D.ZERO), new MissionPlan(List.of(new TakeOffStep(30), new HoverStep(60)))))));
+    run(engine, 100); // taking off, still far below 30 m
+
+    assertTrue(engine.flyTo("q1", SPOT));
+    run(engine, 1500);
+
+    assertEquals("FLYING", drone(engine, "q1").state(), "the take-off was ended");
+    assertTrue(drone(engine, "q1").position().subtract(SPOT).magnitude() < 1);
+  }
+
+  @Test
+  public void seekingBackKeepsAnOrderGivenAtTheStart() {
+    SimulationEngine engine = oneFlying();
+    engine.flyTo("q1", SPOT);
+    run(engine, 200);
+
+    engine.seek(1);
+
+    assertEquals(SPOT, drone(engine, "q1").target());
+  }
+
+  @Test
+  public void aReplayedOrderIsLoggedAfterTheEventsOfItsStep() {
+    // the take-off comes through the event bus, at the end of the step it happens in
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(Pilot.onMission(new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+            Vector3D.ZERO), new MissionPlan(List.of(new TakeOffStep(30)))))));
+    while (engine.getEvents().isEmpty()) {
+      engine.step(); // until a step has an event, then order straight after it
+    }
+    assertEquals(FlightEvent.Kind.TAKE_OFF, engine.getEvents().get(0).kind());
+    assertTrue(engine.flyTo("q1", SPOT));
+    run(engine, 500);
+    List<FlightEvent> live = engine.getEvents();
+    double end = engine.getTime();
+
+    engine.seek(0);
+    engine.seek(end);
+
+    assertEquals(live, engine.getEvents(), "the same log, in the same order");
+    assertEquals(FlightEvent.Kind.ORDERED, live.get(1).kind(), "after the step's event");
+  }
+
+  @Test
+  public void seekingFarPastTheRunIsRefused() {
+    SimulationEngine engine = demo();
+    run(engine, 100);
+
+    assertThrows(IllegalArgumentException.class, () -> engine.seek(1e7));
+    engine.seek(1 + SimulationEngine.MAX_SEEK_AHEAD); // up to the limit is fine
+    assertEquals(1 + SimulationEngine.MAX_SEEK_AHEAD, engine.getTime(), 1e-9);
   }
 
   @Test

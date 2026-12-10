@@ -82,6 +82,19 @@ public class HoverFacadeTest {
   }
 
   @Test
+  public void listenersKeepHearingAfterANewRunIsLoaded() {
+    List<SimulationEvent> heard = new ArrayList<>();
+    hover.subscribe(heard::add);
+
+    hover.load(clock -> new Scenario(List.of(new Gravity()), List.of(Pilot.onMission(
+        new Quadcopter("q9", 1.5, 30, 0.3, new DragArea(0.02, 0.05), Vector3D.ZERO),
+        new MissionPlan(List.of(new TakeOffStep(5)))))));
+    hover.stepOnce();
+
+    assertEquals("q9", heard.get(0).droneId(), "the new run's take-off was heard");
+  }
+
+  @Test
   public void needsAnEngine() {
     assertThrows(NullPointerException.class, () -> new HoverFacade(null));
   }

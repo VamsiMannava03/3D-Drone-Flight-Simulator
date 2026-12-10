@@ -61,6 +61,12 @@ public final class SimulationEngine {
   /** The lowest point a drone can be sent to, in metres, so it is not flown into the ground. */
   public static final double MIN_ORDER_ALTITUDE = 2;
 
+  /**
+   * How far past the furthest moment reached so far {@link #seek(double)} may go, in seconds, so
+   * a mistyped time cannot freeze the caller while millions of steps run.
+   */
+  public static final double MAX_SEEK_AHEAD = 60;
+
   private static final double ROUNDING_ALLOWANCE = 1e-9;
 
   private final Function<SimulationClock, Scenario> scenarioFactory;
@@ -76,6 +82,7 @@ public final class SimulationEngine {
   private boolean paused;
   private double timeScale = 1;
   private double owed;
+  private long furthestStep;
   private final EventBus events = new EventBus();
 
   /**
@@ -101,8 +108,9 @@ public final class SimulationEngine {
    * @throws IllegalStateException if the scenario factory gives back a drone from the last run
    */
   public void reset() {
-    orders.clear();
     build();
+    orders.clear(); // only once the new run exists, so a failed reset keeps the orders
+    furthestStep = 0;
   }
 
   /**
@@ -110,10 +118,10 @@ public final class SimulationEngine {
    * holds it. The order is kept with the step it was given at, so {@link #seek(double)} gives it
    * again at the same moment and the run stays the same.
    *
-   * @param droneId the drone
    * <p>A drone flying a mission gives the mission up: it is aborted, so a take-off it was making
    * is ended and the drone counts as flying.
    *
+   * @param droneId the drone
    * @param point where to fly, at least {@link #MIN_ORDER_ALTITUDE} metres up and clear of every
    *     building, so the drone fits there
    * @return {@code true} if the drone took the order, {@code false} if it is not flying
@@ -155,14 +163,20 @@ public final class SimulationEngine {
    * hear them again, as after a {@link #reset()}.
    *
    * @param time the simulated time to go to, in seconds, not negative and finite; it is rounded
-   *     to a whole step
-   * @throws IllegalArgumentException if the time is negative or not finite
+   *     to a whole step, and at most {@link #MAX_SEEK_AHEAD} past the furthest time reached
+   * @throws IllegalArgumentException if the time is negative, not finite or too far ahead
    */
   public void seek(double time) {
     if (!Double.isFinite(time) || time < 0) {
       throw new IllegalArgumentException("time must be finite and not negative but was " + time);
     }
     long target = Math.round(time / dt);
+    long limit = Math.max(furthestStep, clock.getStepCount()) + Math.round(MAX_SEEK_AHEAD / dt);
+    if (target > limit) {
+      throw new IllegalArgumentException(String.format(Locale.ROOT,
+          "Can only seek up to %.2f s, %.0f s past the furthest point reached, not %s s",
+          limit * dt, MAX_SEEK_AHEAD, time));
+    }
     if (target < clock.getStepCount()) {
       build(); // going back: run it again from the start; going ahead just carries on
       giveOrdersFor(0);
@@ -238,13 +252,16 @@ public final class SimulationEngine {
       physics.step(dt);
       fallWrecks();
       clock.advance();
+      furthestStep = Math.max(furthestStep, clock.getStepCount());
       stopCrashed(collisions.check(getDrones()));
       recorder.afterStep(clock.now(), events.getTime(), pilots);
-      if (!orders.isEmpty() && orders.get(orders.size() - 1).step() >= clock.getStepCount()) {
-        giveOrdersFor(clock.getStepCount()); // replaying a run after seek()
-      }
     } finally {
       events.deliver();
+    }
+    // Replaying a run after seek(): orders come after the step's events, as they did when the
+    // user gave them between two steps, so the log reads the same.
+    if (!orders.isEmpty() && orders.get(orders.size() - 1).step() >= clock.getStepCount()) {
+      giveOrdersFor(clock.getStepCount());
     }
   }
 
@@ -406,7 +423,8 @@ public final class SimulationEngine {
   /**
    * Moves crashed drones that are still in the air under the scenario's forces (gravity, and
    * drag and wind if the scenario has them), with the same semi-implicit Euler step as the
-   * physics, until they lie on the ground or on a roof. The physics leaves crashed drones alone,
+   * physics, until they lie on the ground or on a roof. A wreck blown against a wall slides
+   * down it instead of stopping there. The physics leaves crashed drones alone,
    * since it assumes a drone only crashes on the ground.
    */
   private void fallWrecks() {
@@ -421,8 +439,13 @@ public final class SimulationEngine {
       Vector3D velocity = drone.getVelocity().add(force.scale(dt / drone.getMass()));
       Vector3D position = drone.getPosition().add(velocity.scale(dt));
       if (insideAnObstacle(position)) {
-        drone.setVelocity(Vector3D.ZERO); // it lies on the roof it fell onto
-        continue;
+        // against a wall: drop the sideways part and keep falling; on a roof: stop there
+        velocity = new Vector3D(0, 0, velocity.z());
+        position = new Vector3D(drone.getPosition().x(), drone.getPosition().y(), position.z());
+        if (insideAnObstacle(position)) {
+          drone.setVelocity(Vector3D.ZERO); // it lies on the roof it fell onto
+          continue;
+        }
       }
       if (position.z() <= 0) {
         position = new Vector3D(position.x(), position.y(), 0);
