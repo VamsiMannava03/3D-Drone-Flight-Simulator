@@ -197,7 +197,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1054 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1055 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Coverage (JaCoCo):** 99.8% of lines and 99.3% of branches in the model. The build fails
   below 80% line coverage; JavaFX classes are left out of the gate since they need a screen.
 - **CI:** GitHub Actions builds and tests every pull request on macOS and Windows.

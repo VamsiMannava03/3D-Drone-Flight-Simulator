@@ -58,7 +58,7 @@ public class TextView implements SimulationView {
         snapshot.paused() ? " (paused)" : "");
     for (DroneSnapshot d : snapshot.drones()) {
       out.printf(Locale.ROOT, "%-5s %-10s %-9s pos=(%.2f, %.2f, %.2f)  speed=%5.2f m/s  "
-              + "throttle=%3.0f%%  battery=%3.0f%%%n",
+              + "throttle=%3.0f%%  battery=%5.1f%%%n",
           d.id(), d.type(), d.state(), noNegativeZero(d.position().x()),
           noNegativeZero(d.position().y()), noNegativeZero(d.position().z()),
           d.velocity().magnitude(), d.throttle() * 100,
