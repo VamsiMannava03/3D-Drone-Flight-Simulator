@@ -25,8 +25,9 @@ import java.util.Optional;
  * the approach speed of 1.43 stall speeds. The drone lands itself on touching the ground; the
  * controller never calls {@code land()}. Up to {@link #LANDING_TOLERANCE} past the touchdown point
  * it keeps sinking until it touches down. A drone still flying beyond that goes around: it goes
- * back to {@link Phase#APPROACH} and comes round to the approach point again. There is no flare,
- * and a touchdown in a bank is not modelled.
+ * back to {@link Phase#APPROACH} and comes round to the approach point again. It goes around at
+ * most {@link #MAX_GO_AROUNDS} time; past the point again after that it keeps sinking and lands
+ * long. There is no flare, and a touchdown in a bank is not modelled.
  *
  * <p>A drone that arrives high keeps flying at the approach point, so it circles near it while
  * coming down at up to its maximum climb rate, and starts final once it is low enough: from 100 m
@@ -99,11 +100,19 @@ public final class FixedWingLandingController implements FlightController {
   /** How far above the launch height, in metres, a drone still taking off is held at least. */
   public static final double TAKE_OFF_MARGIN = 1;
 
+  /**
+   * How many times a landing goes around at most. Past the touchdown point again after that, the
+   * drone keeps sinking and lands long, so a landing that keeps floating past the point, for
+   * example in a wind its {@link AirData} does not know about, cannot go around for ever.
+   */
+  public static final int MAX_GO_AROUNDS = 1;
+
   private final Vector3D touchdown;
   private final Vector3D direction;
   private final FixedWingGains gains;
   private final AirData air;
   private Phase phase;
+  private int goArounds;
 
   /**
    * Creates a landing controller with the default gains, assuming calm air.
@@ -231,8 +240,13 @@ public final class FixedWingLandingController implements FlightController {
     if (phase == null) {
       phase = Phase.APPROACH;
     }
-    if (phase == Phase.FINAL && overshot(position)) {
-      // past the touchdown point and still flying: go around and come back to the approach point
+    if (phase == Phase.FINAL && overshot(position)
+        && (drone.isTakingOff() || goArounds < MAX_GO_AROUNDS)) {
+      // past the touchdown point and still flying: go around and come back to the approach point;
+      // a drone still taking off cannot land, so only real landings count
+      if (!drone.isTakingOff()) {
+        goArounds++;
+      }
       phase = Phase.APPROACH;
     }
     if (phase == Phase.APPROACH
@@ -288,10 +302,11 @@ public final class FixedWingLandingController implements FlightController {
         && flatDistance(drone.getPosition(), touchdown) <= LANDING_TOLERANCE;
   }
 
-  /** Forgets the phase, so the next step starts a new landing. */
+  /** Forgets the phase and the go-arounds, so the next step starts a new landing. */
   @Override
   public void reset() {
     phase = null;
+    goArounds = 0;
   }
 
   /** Whether the drone is within the capture distance of the approach point and low enough. */
