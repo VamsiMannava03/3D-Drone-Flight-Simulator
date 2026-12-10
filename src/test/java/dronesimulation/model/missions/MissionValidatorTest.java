@@ -77,6 +77,18 @@ public class MissionValidatorTest {
   }
 
   @Test
+  public void flagsATakeOffWithAnEmptyBattery() {
+    Drone empty = new DroneBuilder(DroneType.QUADCOPTER, "e").battery(1, 300).build();
+    empty.takeOff();
+    empty.setThrottle(1);
+    empty.update(20);
+    empty.climbComplete();
+    empty.onGroundContact(0.5);
+    List<Problem> problems = MissionValidator.validate(plan(new TakeOffStep(5)), empty);
+    assertEquals(List.of(new Problem(0, "TakeOffStep: the battery is empty")), problems);
+  }
+
+  @Test
   public void startsFromTheDronesCurrentState() {
     drone.takeOff();
     drone.climbComplete();

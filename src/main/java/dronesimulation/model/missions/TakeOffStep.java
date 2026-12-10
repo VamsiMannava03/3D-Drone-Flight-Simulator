@@ -93,7 +93,8 @@ public final class TakeOffStep implements MissionStep {
     Vector3D p = drone.getPosition();
     Vector3D above = new Vector3D(p.x(), p.y(), altitude);
     controller = Planes.isPlane(drone)
-        ? new FixedWingController(above, Planes.CIRCLE_RADIUS, FixedWingGains.DEFAULT, air)
+        ? new FixedWingController(above, Planes.circleRadius(above, air),
+            FixedWingGains.DEFAULT, air)
         : new HoverController(above);
   }
 

@@ -1,44 +1,256 @@
 package dronesimulation.view.fx;
 
+import dronesimulation.model.missions.MissionFile;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.MissionStep;
+import dronesimulation.model.missions.MissionValidator.Problem;
 import dronesimulation.view.panel.DroneSelection;
+import dronesimulation.view.panel.MissionDraft;
+import java.io.File;
+import java.io.IOException;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 
 /**
- * The mission editor in the side panel, where a mission for the selected drone is built step
- * by step, checked, saved and loaded.
- *
- * <p>For now it only says which drone a mission would be planned for. The editing itself is to
- * be built here: keep the steps and their checks in a plain class in
- * {@code dronesimulation.view.panel} (using the team's {@code MissionStep},
- * {@code MissionValidator} and {@code MissionFile}), so it can be unit tested, and keep this
- * card to showing it. The side panel already shows this card, under the drones.
+ * The mission editor in the side panel (FR10, FR11): builds a mission for the selected drone step
+ * by step, flags the steps that drone cannot fly, saves and loads mission files, and flies it.
+ * The steps live in a {@link MissionDraft}; this card only shows them and passes the user's
+ * clicks on.
  */
 final class MissionEditorCard extends VBox {
 
+  /**
+   * What the card asks the simulation for.
+   *
+   * @param check finds the steps a drone cannot fly, given its id and the plan
+   * @param fly gives a drone the plan to fly; throws {@link IllegalArgumentException} with the
+   *     reason if it cannot
+   */
+  record Actions(BiFunction<String, MissionPlan, List<Problem>> check,
+      BiConsumer<String, MissionPlan> fly) {
+
+    Actions {
+      Objects.requireNonNull(check, "check");
+      Objects.requireNonNull(fly, "fly");
+    }
+  }
+
+  private final DroneSelection selection;
+  private final Actions actions;
+  private final MissionDraft draft = new MissionDraft();
   private final Label target = new Label();
+  private final VBox rows = new VBox(2);
+  private final ChoiceBox<String> kind = new ChoiceBox<>();
+  private final TextField numbers = new TextField();
+  private final Button fly = new Button("Fly");
+  private final Label message = new Label();
+  private List<Problem> problems = List.of();
 
   /**
    * Creates the card.
    *
    * @param selection the selected drone, whose mission is edited
+   * @param actions how to check and fly a mission
    */
-  MissionEditorCard(DroneSelection selection) {
-    Objects.requireNonNull(selection, "selection");
+  MissionEditorCard(DroneSelection selection, Actions actions) {
+    super(6);
+    this.selection = Objects.requireNonNull(selection, "selection");
+    this.actions = Objects.requireNonNull(actions, "actions");
     getStyleClass().add("card");
     target.getStyleClass().add("muted");
     target.setWrapText(true);
-    Label soon = new Label("The mission editor is coming soon.");
-    soon.getStyleClass().add("tiny");
-    getChildren().addAll(target, soon);
-    show(selection.get());
-    selection.onChange(this::show);
+    message.getStyleClass().add("tiny");
+    message.setWrapText(true);
+
+    kind.getItems().setAll(MissionDraft.KINDS);
+    kind.valueProperty().addListener((seen, was, now) -> showHint(now));
+    kind.setValue(MissionDraft.KINDS.get(0));
+    numbers.setPrefColumnCount(8);
+    numbers.setOnAction(e -> addStep());
+    HBox.setHgrow(numbers, Priority.ALWAYS);
+    Button add = new Button("Add");
+    add.setTooltip(new Tooltip("Add the step at the end (Enter)"));
+    add.setOnAction(e -> addStep());
+    HBox addRow = new HBox(6, kind, numbers, add);
+    addRow.setAlignment(Pos.CENTER_LEFT);
+
+    Button load = small("Load", "Load a mission file", this::load);
+    Button save = small("Save", "Save the mission to a file", this::save);
+    Button clear = small("Clear", "Remove every step", draft::clear);
+    fly.getStyleClass().add("primary");
+    fly.setTooltip(new Tooltip("Give the mission to the selected drone"));
+    fly.setOnAction(e -> flyIt());
+    Region gap = new Region();
+    HBox.setHgrow(gap, Priority.ALWAYS);
+    HBox fileRow = new HBox(6, load, save, clear, gap, fly);
+    fileRow.setAlignment(Pos.CENTER_LEFT);
+
+    getChildren().addAll(target, rows, addRow, fileRow, message);
+    draft.onChange(this::recheck);
+    selection.onChange(id -> recheck());
+    recheck();
   }
 
-  /** Says which drone a mission would be planned for. */
-  private void show(String droneId) {
-    target.setText(droneId == null ? "Pick a drone to plan its mission"
-        : "Mission for " + droneId);
+  /** Checks the mission again against the selected drone, as it is now; call once a frame. */
+  void refresh() {
+    List<Problem> now = check();
+    if (!now.equals(problems)) {
+      problems = now;
+      showSteps();
+    }
+  }
+
+  private void recheck() {
+    target.setText(selection.get() == null ? "Pick a drone to plan its mission"
+        : "Mission for " + selection.get());
+    problems = check();
+    showSteps();
+  }
+
+  private List<Problem> check() {
+    String id = selection.get();
+    if (id == null || draft.isEmpty()) {
+      return List.of();
+    }
+    try {
+      return actions.check().apply(id, draft.toPlan());
+    } catch (IllegalArgumentException gone) { // the drone is not in this run
+      return List.of(new Problem(0, gone.getMessage()));
+    }
+  }
+
+  private void showSteps() {
+    rows.getChildren().clear();
+    List<MissionStep> steps = draft.steps();
+    if (steps.isEmpty()) {
+      Label none = new Label("No steps yet: pick one below and add it");
+      none.getStyleClass().add("tiny");
+      rows.getChildren().add(none);
+    }
+    for (int i = 0; i < steps.size(); i++) {
+      rows.getChildren().add(row(i, steps.get(i)));
+      for (Problem problem : problems) {
+        if (problem.index() == i) {
+          Label flag = new Label("  " + problem.message());
+          flag.getStyleClass().addAll("tiny", "crash-text");
+          flag.setWrapText(true);
+          rows.getChildren().add(flag);
+        }
+      }
+    }
+    fly.setDisable(selection.get() == null || steps.isEmpty() || !problems.isEmpty());
+  }
+
+  private HBox row(int index, MissionStep step) {
+    Label text = new Label((index + 1) + ". " + MissionDraft.describe(step));
+    text.getStyleClass().add("mono");
+    Region gap = new Region();
+    HBox.setHgrow(gap, Priority.ALWAYS);
+    HBox row = new HBox(2, text, gap, icon(Icons.UP, "Move up", () -> draft.moveUp(index)),
+        icon(Icons.DOWN, "Move down", () -> draft.moveDown(index)),
+        icon(Icons.CROSS, "Remove", () -> draft.remove(index)));
+    row.setAlignment(Pos.CENTER_LEFT);
+    return row;
+  }
+
+  private void addStep() {
+    try {
+      draft.add(kind.getValue(), numbers.getText());
+      numbers.clear();
+      say("");
+    } catch (IllegalArgumentException wrong) {
+      say(wrong.getMessage());
+    }
+  }
+
+  private void showHint(String chosen) {
+    String hint = MissionDraft.hint(chosen);
+    numbers.setPromptText(hint);
+    numbers.setDisable(hint.isEmpty());
+    if (hint.isEmpty()) {
+      numbers.clear();
+    }
+  }
+
+  private void flyIt() {
+    String id = selection.get();
+    try {
+      actions.fly().accept(id, draft.toPlan());
+      say(id + " is flying the mission");
+    } catch (IllegalArgumentException | IllegalStateException refused) {
+      say(refused.getMessage());
+    }
+  }
+
+  private void load() {
+    File file = chooser().showOpenDialog(getScene().getWindow());
+    if (file == null) {
+      return;
+    }
+    try {
+      draft.load(MissionFile.load(file.toPath()));
+      say("Loaded " + file.getName());
+    } catch (IOException | IllegalArgumentException e) {
+      say("Could not load " + file.getName() + ": " + e.getMessage());
+    }
+  }
+
+  private void save() {
+    if (draft.isEmpty()) {
+      say("Add a step before saving");
+      return;
+    }
+    File file = chooser().showSaveDialog(getScene().getWindow());
+    if (file == null) {
+      return;
+    }
+    try {
+      MissionFile.save(draft.toPlan(), file.toPath());
+      say("Saved " + file.getName());
+    } catch (IOException e) {
+      say("Could not save " + file.getName() + ": " + e.getMessage());
+    }
+  }
+
+  private static FileChooser chooser() {
+    FileChooser chooser = new FileChooser();
+    chooser.setTitle("Mission file");
+    chooser.getExtensionFilters().addAll(
+        new FileChooser.ExtensionFilter("Mission files", "*.mission", "*.txt"),
+        new FileChooser.ExtensionFilter("All files", "*.*"));
+    return chooser;
+  }
+
+  private void say(String text) {
+    message.setText(text);
+  }
+
+  private static Button small(String text, String tip, Runnable action) {
+    Button button = new Button(text);
+    button.getStyleClass().add("ghost");
+    button.setTooltip(new Tooltip(tip));
+    button.setOnAction(e -> action.run());
+    return button;
+  }
+
+  private static Button icon(String path, String tip, Runnable action) {
+    Button button = new Button(null, Icons.of(path));
+    button.getStyleClass().addAll("icon-button", "ghost");
+    button.setTooltip(new Tooltip(tip));
+    button.setOnAction(e -> action.run());
+    return button;
   }
 }

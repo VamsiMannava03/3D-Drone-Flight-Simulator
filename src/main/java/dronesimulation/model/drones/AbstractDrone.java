@@ -219,6 +219,9 @@ public abstract class AbstractDrone implements Drone {
 
   @Override
   public void takeOff() {
+    if (battery.isEmpty()) {
+      throw new IllegalStateException("Drone " + id + " cannot take off: its battery is empty");
+    }
     checkCanTakeOff();
     state = state.takeOff();
     publish(SimulationEventType.TOOK_OFF, "");

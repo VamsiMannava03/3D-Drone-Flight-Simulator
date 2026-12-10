@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Quadcopter;
+import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.Pilot;
 import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.events.SimulationEvent;
 import dronesimulation.model.events.SimulationEventType;
+import dronesimulation.model.missions.GoToStep;
 import dronesimulation.model.missions.MissionPlan;
 import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.physics.DragArea;
@@ -117,6 +119,20 @@ public class HoverFacadeTest {
 
     assertEquals(50, back.steps());
     assertEquals(new Vector3D(0, 0, 20), hover.seek(2).drones().get(0).target());
+  }
+
+  @Test
+  public void missionsAreCheckedAndFlownThroughTheEngine() {
+    // the demo's drones start in the air, so they cannot take off
+    assertEquals(1, hover.checkMission("q1", new MissionPlan(List.of(new TakeOffStep(5)))).size());
+    MissionPlan goThere = new MissionPlan(List.of(new GoToStep(new Vector3D(0, 0, 20))));
+    assertEquals(List.of(), hover.checkMission("q1", goThere));
+
+    hover.flyMission("q1", goThere);
+
+    assertEquals(FlightEvent.Kind.ORDERED, hover.advance(0.1).events().get(0).kind());
+    assertThrows(IllegalArgumentException.class,
+        () -> hover.flyMission("q1", new MissionPlan(List.of(new TakeOffStep(5)))));
   }
 
   @Test

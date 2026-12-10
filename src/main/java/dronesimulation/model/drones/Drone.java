@@ -105,8 +105,8 @@ public interface Drone extends PhysicsBody {
   /**
    * Starts a take-off.
    *
-   * @throws IllegalStateException if the drone cannot take off in its current state, or is too
-   *     heavy for its thrust to lift
+   * @throws IllegalStateException if the drone cannot take off in its current state, its battery
+   *     is empty, or it is too heavy for its thrust to lift
    */
   void takeOff();
 

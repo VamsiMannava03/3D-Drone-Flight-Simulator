@@ -6,6 +6,8 @@ import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.events.SimulationListener;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.MissionValidator;
 import dronesimulation.model.physics.SimulationClock;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,6 +134,30 @@ public final class HoverFacade {
    */
   public boolean flyTo(String droneId, Vector3D point) {
     return engine.flyTo(droneId, point);
+  }
+
+  /**
+   * Checks a mission against a drone as it is now, for the mission editor.
+   *
+   * @param droneId the drone
+   * @param plan the mission
+   * @return the steps the drone cannot fly, in order; empty if it can fly them all
+   * @throws IllegalArgumentException if no drone has that id
+   */
+  public List<MissionValidator.Problem> checkMission(String droneId, MissionPlan plan) {
+    return engine.checkMission(droneId, plan);
+  }
+
+  /**
+   * Gives a drone a mission to fly from now on, as the user asked.
+   *
+   * @param droneId the drone
+   * @param plan the mission
+   * @throws IllegalArgumentException if no drone has that id, or the drone cannot fly the
+   *     mission; the message says why
+   */
+  public void flyMission(String droneId, MissionPlan plan) {
+    engine.flyMission(droneId, plan);
   }
 
   /**

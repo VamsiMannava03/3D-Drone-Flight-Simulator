@@ -22,6 +22,7 @@ import dronesimulation.model.physics.AtmosphericDrag;
 import dronesimulation.model.physics.ConstantWind;
 import dronesimulation.model.physics.Force;
 import dronesimulation.model.physics.GroundContactEngine;
+import dronesimulation.model.physics.GustyWind;
 import dronesimulation.model.physics.Gravity;
 import dronesimulation.model.physics.LiftForce;
 import dronesimulation.model.physics.OwnPhysicsEngine;
@@ -40,6 +41,23 @@ public class PlaneMissionTest {
 
   private static MissionPlan plan(MissionStep... steps) {
     return new MissionPlan(List.of(steps));
+  }
+
+  @Test
+  public void aStrongWindWidensTheCircle() {
+    Vector3D centre = new Vector3D(0, 0, 20);
+    assertEquals(Planes.CIRCLE_RADIUS, Planes.circleRadius(centre, AirData.CALM), "calm air");
+    AirData light = new AirData(new StandardAtmosphere(), new ConstantWind(new Vector3D(3, 4, 0)));
+    assertEquals(Planes.CIRCLE_RADIUS, Planes.circleRadius(centre, light), "5 m/s still fits");
+    AirData strong = new AirData(new StandardAtmosphere(), new ConstantWind(new Vector3D(0, 8, 2)));
+    // (15 + 8)^2 / g at a 45 degree bank, 15 percent more: the vertical wind does not count
+    assertEquals(1.15 * 23 * 23 / PhysicsConstants.GRAVITY, Planes.circleRadius(centre, strong),
+        1e-9);
+    AirData gusty = new AirData(new StandardAtmosphere(),
+        new GustyWind(new Vector3D(3, 4, 0), 1.5, 0.5, 2, 42, () -> 0));
+    // 5 m/s and twice 1.5 m/s of gusts: 8 m/s whichever way the gust blows right now
+    assertEquals(1.15 * 23 * 23 / PhysicsConstants.GRAVITY, Planes.circleRadius(centre, gusty),
+        1e-9);
   }
 
   @Test
@@ -94,10 +112,11 @@ public class PlaneMissionTest {
 
     DropPayloadStep drop = new DropPayloadStep();
     drop.start(plane, air);
-    FixedWingController knowing = new FixedWingController(new Vector3D(0, 0, 20),
-        Planes.CIRCLE_RADIUS, FixedWingGains.DEFAULT, air);
+    Vector3D centre = new Vector3D(0, 0, 20);
+    FixedWingController knowing = new FixedWingController(centre,
+        Planes.circleRadius(centre, air), FixedWingGains.DEFAULT, air);
     assertEquals(knowing.decide(plane, DT), drop.controller().decide(plane, DT), "the drop hold");
-    assertNotEquals(new FixedWingController(new Vector3D(0, 0, 20), Planes.CIRCLE_RADIUS)
+    assertNotEquals(new FixedWingController(centre, Planes.circleRadius(centre, air))
         .decide(plane, DT), knowing.decide(plane, DT), "the wind changes the command");
 
     LandStep land = new LandStep();
@@ -111,8 +130,9 @@ public class PlaneMissionTest {
     MissionRunner runner = new MissionRunner(plan(new TakeOffStep(20), new LandStep()), other, air);
     runner.update(DT);
     runner.abort();
-    FixedWingController hold = new FixedWingController(new Vector3D(other.getPosition().x(),
-        other.getPosition().y(), 15), Planes.CIRCLE_RADIUS, FixedWingGains.DEFAULT, air);
+    Vector3D holdAt = new Vector3D(other.getPosition().x(), other.getPosition().y(), 15);
+    FixedWingController hold = new FixedWingController(holdAt, Planes.circleRadius(holdAt, air),
+        FixedWingGains.DEFAULT, air);
     assertEquals(hold.decide(other, DT), runner.getController().decide(other, DT),
         "the abort hold");
   }
