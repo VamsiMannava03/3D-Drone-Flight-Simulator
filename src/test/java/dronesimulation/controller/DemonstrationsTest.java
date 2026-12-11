@@ -200,4 +200,29 @@ public class DemonstrationsTest {
     assertThrows(NullPointerException.class,
         () -> new Demonstration("t", "p", one, "o", 0, 1, none).progress(null));
   }
+
+  @Test
+  public void theRouteRoundTheZoneStaysOnItsNorthSide() {
+    NoFlyZone zone = DemoScenario.zones().get(0);
+    List<Vector3D> route = Demonstrations.roundTheNorth(zone, Demonstrations.ZONE_MARGIN, 15);
+    assertTrue(route.stream().allMatch(p -> p.y() >= zone.centreY() - 1e-9), route.toString());
+  }
+
+  @Test
+  public void theMiddleOfTheRouteIsDueNorthOfTheZone() {
+    NoFlyZone zone = DemoScenario.zones().get(0);
+    List<Vector3D> route = Demonstrations.roundTheNorth(zone, Demonstrations.ZONE_MARGIN, 15);
+    assertEquals(zone.centreX(), route.get(route.size() / 2).x(), 1e-9);
+  }
+
+  @Test
+  public void theDeliveryReachesItsOutcomeOnlyOnceTheDroneIsHomeAfterTheSixtySecondMark() {
+    SimulationEngine engine = new SimulationEngine(Demonstrations.DELIVERY.factory(
+        Demonstrations.DELIVERY.seed(), Demonstrations.DELIVERY.wind()));
+    while (!Demonstrations.DELIVERY.outcomeReached(engine.snapshot())
+        && engine.snapshot().time() < 120) {
+      engine.step();
+    }
+    assertEquals(76.4, engine.snapshot().time(), 1.0);
+  }
 }

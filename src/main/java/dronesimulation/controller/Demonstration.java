@@ -158,4 +158,16 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
   public boolean finished(WorldSnapshot snapshot) {
     return progress(snapshot).stream().noneMatch(Boolean.FALSE::equals);
   }
+
+  /**
+   * Tells whether the run has reached the outcome the demonstration promises, so the flight
+   * report can be shown: every step it can check has happened. A demonstration with no step to
+   * check, such as free flight, never reaches it by itself.
+   *
+   * @param snapshot the snapshot
+   * @return {@code true} once a demonstration with checkable steps has finished
+   */
+  public boolean outcomeReached(WorldSnapshot snapshot) {
+    return steps.stream().anyMatch(Step::checkable) && finished(snapshot);
+  }
 }

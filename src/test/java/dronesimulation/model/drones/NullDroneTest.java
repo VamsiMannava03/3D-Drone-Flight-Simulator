@@ -62,4 +62,10 @@ public class NullDroneTest {
     assertSame(NullDroneState.INSTANCE, drone.getState());
     assertTrue(drone.getPayload().isEmpty());
   }
+
+  @Test
+  public void ignoresANullPublisher() {
+    NullDrone.INSTANCE.setEvents(null);
+    assertFalse(NullDrone.INSTANCE.isActive());
+  }
 }

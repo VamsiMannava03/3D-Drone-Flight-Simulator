@@ -563,4 +563,25 @@ public class SimulationEngineTest {
 
     assertEquals(destination, engine.snapshot().drones().get(0).target());
   }
+
+  @Test
+  public void theSlowestSpeedIsAllowed() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+    engine.setTimeScale(SimulationEngine.MIN_TIME_SCALE);
+    assertEquals(SimulationEngine.MIN_TIME_SCALE, engine.getTimeScale());
+  }
+
+  @Test
+  public void theFastestSpeedIsAllowed() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+    engine.setTimeScale(SimulationEngine.MAX_TIME_SCALE);
+    assertEquals(SimulationEngine.MAX_TIME_SCALE, engine.getTimeScale());
+  }
+
+  @Test
+  public void exactlyTheMostStepsKeepsThePartOfAStepLeftOver() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+    engine.advance(SimulationEngine.MAX_STEPS_PER_ADVANCE * 0.01 + 0.005); // 1000.5 steps owed
+    assertEquals(1, engine.advance(0.005), "the half step left over and this one make a step");
+  }
 }

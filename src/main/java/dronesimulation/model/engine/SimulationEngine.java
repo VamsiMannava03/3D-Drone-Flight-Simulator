@@ -150,14 +150,14 @@ public final class SimulationEngine {
    * push it off course and watch it find its way back. A take-off it was making is ended and the
    * drone counts as flying. A drone whose mission has ended just flies to the point and holds it. A plane circles no lower than the height it climbs
    * to after a launch ({@link FixedWingGains#launchHeight()}, 15 m by default), so a lower point
-   * is raised to it. A plane that is landing does not take the order: a drone cannot go from
+   * is raised to it. A drone that is landing does not take the order: a drone cannot go from
    * landing back to flying.
    *
    * @param droneId the drone
    * @param point where to fly, at least {@link #MIN_ORDER_ALTITUDE} metres up and clear of every
    *     building, so the drone fits there
-   * @return {@code true} if the drone took the order, {@code false} if it is not flying, or is a
-   *     plane that is landing
+   * @return {@code true} if the drone took the order, {@code false} if it is not flying, or is
+   *     landing
    * @throws NullPointerException if the id or the point is {@code null}
    * @throws IllegalArgumentException if no drone has that id, or the point is too low or inside
    *     or touching a building
@@ -180,7 +180,7 @@ public final class SimulationEngine {
         throw new IllegalArgumentException("A drone cannot be sent into " + obstacle.getId());
       }
     }
-    if (!drone.isActive() || (plane && "LANDING".equals(drone.getState().name()))) {
+    if (!drone.isActive() || "LANDING".equals(drone.getState().name())) {
       return false;
     }
     order(new Order(clock.getStepCount(), index, goal, null));
@@ -281,6 +281,9 @@ public final class SimulationEngine {
       GoToStep go = new GoToStep(order.point()); // a waypoint controller, or a plane's circle
       go.start(drone, air());
       pilots.set(order.pilot(), new Pilot(drone, go.controller()));
+      if (returnHome != null) {
+        returnHome.unwatch(drone.getId()); // its mission is over: nothing to send home
+      }
       what = where;
     } else {
       Pilot onMission = Pilot.onMission(drone, order.plan(), air());
@@ -304,11 +307,22 @@ public final class SimulationEngine {
   }
 
   private void giveOrdersFor(long stepCount) {
+    for (Order order : ordersFor(stepCount)) {
+      give(order);
+    }
+  }
+
+  private List<Order> ordersFor(long stepCount) {
+    if (orders.isEmpty() || orders.get(orders.size() - 1).step() < stepCount) {
+      return List.of(); // the usual case: no order waits to be given again
+    }
+    List<Order> due = new ArrayList<>();
     for (Order order : orders) {
       if (order.step() == stepCount) {
-        give(order);
+        due.add(order);
       }
     }
+    return due;
   }
 
   private int indexOf(String droneId) {
@@ -337,6 +351,7 @@ public final class SimulationEngine {
    */
   public void step() {
     events.setTime(clock.now());
+    List<Order> due;
     try {
       for (Pilot pilot : pilots) {
         pilot.mission().ifPresent(runner -> runner.update(dt));
@@ -364,13 +379,18 @@ public final class SimulationEngine {
       stopCrashed(collisions.check(getDrones()));
       zones.check(getDrones());
       recorder.afterStep(clock.now(), events.getTime(), pilots);
+      // orders to give again after a seek(), taken before the events go out: an order a
+      // listener gives while hearing them is given once, by order(), and not again here
+      due = ordersFor(clock.getStepCount());
     } finally {
       events.deliver();
     }
     // Replaying a run after seek(): orders come after the step's events, as they did when the
     // user gave them between two steps, so the log reads the same.
-    if (!orders.isEmpty() && orders.get(orders.size() - 1).step() >= clock.getStepCount()) {
-      giveOrdersFor(clock.getStepCount());
+    for (Order order : due) {
+      if (orders.contains(order)) { // unless a listener's new order replaced it
+        give(order);
+      }
     }
   }
 

@@ -20,8 +20,11 @@ import dronesimulation.model.missions.MissionPlan;
 import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.physics.SimulationClock;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import dronesimulation.model.obstacles.BoxObstacle;
+import dronesimulation.model.obstacles.Obstacle;
 
 /** Tests for {@link FleetEdits}. */
 public class FleetEditsTest {
@@ -130,5 +133,76 @@ public class FleetEditsTest {
     assertThrows(NullPointerException.class, () -> FleetEdits.NONE.add(null));
     assertThrows(NullPointerException.class, () -> FleetEdits.NONE.remove(null));
     assertThrows(NullPointerException.class, () -> FleetEdits.NONE.apply(null));
+  }
+
+  private static final double QUAD = DroneType.QUADCOPTER.radius();
+
+  /** A run with one drone, radius 0.5 m, whose pad is at the given point, and the obstacles. */
+  private static WorldSnapshot padAt(double x, double y, List<Obstacle> obstacles) {
+    DroneSnapshot other = new DroneSnapshot("q1", "Quadcopter", "IDLE", false, false,
+        new Vector3D(x, y, 0), Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.5, 1.5,
+        new Vector3D(x, y, 0), null);
+    return new WorldSnapshot(0, 0, true, 1, List.of(other), obstacles, List.of(), List.of());
+  }
+
+  @Test
+  public void addedListsTheDroneJustAdded() {
+    Added u1 = new Added(DroneType.QUADCOPTER, "u1", -10, 5, 0);
+    assertEquals(List.of(u1), FleetEdits.NONE.add(u1).added());
+  }
+
+  @Test
+  public void removedListsTheDemonstrationDroneTakenAway() {
+    assertEquals(Set.of("q1"), FleetEdits.NONE.remove("q1").removed());
+  }
+
+  @Test
+  public void theNextIdSkipsOneADroneInTheRunHas() {
+    DroneSnapshot u1 = new DroneSnapshot("u1", "Quadcopter", "IDLE", false, false,
+        Vector3D.ZERO, Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.3, 1.5, Vector3D.ZERO, null);
+    WorldSnapshot now = new WorldSnapshot(0, 0, true, 1, List.of(u1), List.of(), List.of(),
+        List.of());
+    assertEquals("u2", FleetEdits.NONE.nextId(now));
+  }
+
+  @Test
+  public void theNextIdSkipsOneAlreadyAddedButNotYetFlying() {
+    FleetEdits edits = FleetEdits.NONE.add(new Added(DroneType.QUADCOPTER, "u1", -10, 5, 0));
+    assertEquals("u2", edits.nextId(start(MISSION)));
+  }
+
+  @Test
+  public void aPadExactlyFarEnoughFromAnotherIsAllowed() {
+    WorldSnapshot now = padAt(QUAD + 0.5 + 1, 0, List.of());
+    assertEquals("", FleetEdits.NONE.problem(new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0), now));
+  }
+
+  @Test
+  public void aPadHalfAMetreEastOfAnotherIsTooClose() {
+    WorldSnapshot now = padAt(10.5, 10, List.of());
+    assertTrue(FleetEdits.NONE.problem(new Added(DroneType.QUADCOPTER, "u1", 10, 10, 0), now)
+        .startsWith("Too close to q1"));
+  }
+
+  @Test
+  public void aPadHalfAMetreNorthOfAnotherIsTooClose() {
+    WorldSnapshot now = padAt(10, 10.5, List.of());
+    assertTrue(FleetEdits.NONE.problem(new Added(DroneType.QUADCOPTER, "u1", 10, 10, 0), now)
+        .startsWith("Too close to q1"));
+  }
+
+  @Test
+  public void aPadExactlyFarEnoughFromABuildingIsAllowed() {
+    BoxObstacle wall = new BoxObstacle("Wall", new Vector3D(QUAD + 1, -5, 0),
+        new Vector3D(QUAD + 3, 5, 10));
+    WorldSnapshot now = padAt(50, 50, List.of(wall));
+    assertEquals("", FleetEdits.NONE.problem(new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0), now));
+  }
+
+  @Test
+  public void aPadJustInsideTheClearanceIsTooClose() {
+    WorldSnapshot now = padAt(QUAD + 0.5 + 0.9, 0, List.of());
+    assertTrue(FleetEdits.NONE.problem(new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0), now)
+        .startsWith("Too close to q1"));
   }
 }

@@ -102,8 +102,9 @@ final class FlightRecorder implements SimulationListener {
   /**
    * Reports how every drone's flight has gone so far.
    *
-   * <p>The run is finished once at least one drone has flown and none is flying any more. A run
-   * whose drones are all still parked, for example at the start, is not finished.
+   * <p>The run is finished once at least one drone has flown, none is flying any more and every
+   * wreck has stopped falling. A run whose drones are all still parked, for example at the start,
+   * is not finished.
    *
    * @param time the simulated time now, in seconds
    * @param pilots the scenario's drones, in order
@@ -120,7 +121,9 @@ final class FlightRecorder implements SimulationListener {
       String cause = drone.isCrashed() ? crashCauses.getOrDefault(id, UNKNOWN_CAUSE) : "";
       drones.add(new DroneReport(id, drone.getState().name(), track.distance,
           track.maxAltitude, track.airTime, reached.containsKey(id), cause));
-      anyFlying |= drone.isActive();
+      // a wreck still falling is not done either: the run ends when everything is at rest
+      anyFlying |= drone.isActive()
+          || (drone.isCrashed() && !drone.getVelocity().equals(Vector3D.ZERO));
       anyFlown |= track.flown || drone.isActive();
     }
     return new FlightReport(time, drones, anyFlown && !anyFlying);

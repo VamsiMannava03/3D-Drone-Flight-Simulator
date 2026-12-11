@@ -62,4 +62,35 @@ class BuildingTest {
     assertNotEquals(a, "H");
     assertTrue(a.toString().contains("HOUSE"));
   }
+
+  @Test
+  public void aHouseRoofIsFourTenthsOfItsShorterSide() {
+    // 10 m by 20 m, 30 m tall: 0.4 * 10 = 4 is less than half the height
+    Building house = new Building("h1", Vector3D.ZERO, new Vector3D(10, 20, 30),
+        Building.Style.HOUSE);
+    assertEquals(4, house.roofHeight(), 1e-12);
+  }
+
+  @Test
+  public void aLowHouseRoofIsHalfItsHeight() {
+    // 10 m by 20 m, 6 m tall: half the height (3) is less than 0.4 * 10
+    Building house = new Building("h1", Vector3D.ZERO, new Vector3D(10, 20, 6),
+        Building.Style.HOUSE);
+    assertEquals(3, house.roofHeight(), 1e-12);
+  }
+
+  @Test
+  public void aHouseRoofUsesTheShorterSideWhenItRunsAlongY() {
+    Building house = new Building("h1", Vector3D.ZERO, new Vector3D(20, 10, 30),
+        Building.Style.HOUSE);
+    assertEquals(4, house.roofHeight(), 1e-12);
+  }
+
+  @Test
+  public void aLowHouseStandingOnSomethingHasARoofHalfItsOwnHeight() {
+    // walls from 2 m to 8 m: half of its own 6 m (3) is less than 0.4 * 10
+    Building house = new Building("h1", new Vector3D(0, 0, 2), new Vector3D(10, 20, 8),
+        Building.Style.HOUSE);
+    assertEquals(3, house.roofHeight(), 1e-12);
+  }
 }

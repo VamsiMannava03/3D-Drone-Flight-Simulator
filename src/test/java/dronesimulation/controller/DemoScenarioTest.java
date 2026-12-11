@@ -14,6 +14,9 @@ import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.obstacles.Obstacle;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** Tests for {@link DemoScenario}. */
@@ -155,5 +158,60 @@ public class DemoScenarioTest {
         }
       }
     }
+  }
+
+  /** Each Elm St house's ridge height and width, from the town. */
+  private static Map<String, List<Double>> elmStreet() {
+    Map<String, List<Double>> houses = new LinkedHashMap<>();
+    for (var obstacle : DemoScenario.town()) {
+      if (obstacle instanceof Building house && house.name().startsWith("Elm St")) {
+        houses.put(house.name(), List.of(house.max().z(), house.max().x() - house.min().x()));
+      }
+    }
+    return houses;
+  }
+
+  @Test
+  public void elmStreetAlternatesTallWideHousesAndLowNarrowOnes() {
+    Map<String, List<Double>> expected = new LinkedHashMap<>();
+    expected.put("Elm St 1", List.of(8.5, 10.0));
+    expected.put("Elm St 2", List.of(6.5, 9.0));
+    expected.put("Elm St 3", List.of(6.5, 9.0));
+    expected.put("Elm St 4", List.of(8.5, 10.0));
+    expected.put("Elm St 5", List.of(8.5, 10.0));
+    expected.put("Elm St 6", List.of(6.5, 9.0));
+    expected.put("Elm St 7", List.of(6.5, 9.0));
+    expected.put("Elm St 8", List.of(8.5, 10.0));
+    expected.put("Elm St 9", List.of(8.5, 10.0));
+    expected.put("Elm St 10", List.of(6.5, 9.0));
+    assertEquals(expected, elmStreet());
+  }
+
+  @Test
+  public void calmAirIsAllowed() {
+    SimulationEngine engine =
+        new SimulationEngine(DemoScenario.factory(DemoScenario.DEFAULT_SEED, 0));
+    assertEquals(0, engine.snapshot().time());
+  }
+
+  @Test
+  public void theStrongestWindIsAllowed() {
+    SimulationEngine engine =
+        new SimulationEngine(DemoScenario.factory(DemoScenario.DEFAULT_SEED,
+            DemoScenario.MAX_WIND));
+    assertEquals(0, engine.snapshot().time());
+  }
+
+  @Test
+  public void theDemoWithoutAWindGivenHasTheDefaultWind() {
+    SimulationEngine byDefault = new SimulationEngine(
+        clock -> DemoScenario.create(DemoScenario.DEFAULT_SEED, clock));
+    SimulationEngine named = new SimulationEngine(
+        DemoScenario.factory(DemoScenario.DEFAULT_SEED, DemoScenario.DEFAULT_WIND));
+    for (int i = 0; i < 300; i++) {
+      byDefault.step();
+      named.step();
+    }
+    assertEquals(named.snapshot().drones(), byDefault.snapshot().drones());
   }
 }

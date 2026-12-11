@@ -22,6 +22,7 @@ import dronesimulation.model.physics.Gravity;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import dronesimulation.model.control.NullFlightController;
 
 /** Tests for {@link HoverFacade}. */
 public class HoverFacadeTest {
@@ -146,5 +147,13 @@ public class HoverFacadeTest {
     assertEquals(0, fresh.steps());
     assertEquals(2, fresh.timeScale());
     assertTrue(fresh.paused());
+  }
+
+  @Test
+  public void aParkedDroneCannotBeSentSomewhere() {
+    HoverFacade parked = new HoverFacade(new SimulationEngine(clock -> new Scenario(
+        List.of(new Gravity()), List.of(new Pilot(new Quadcopter("q1", 1.5, 30, 0.3,
+            new DragArea(0.02, 0.05), Vector3D.ZERO), NullFlightController.INSTANCE)))));
+    assertFalse(parked.flyTo("q1", new Vector3D(5, 5, 10)));
   }
 }

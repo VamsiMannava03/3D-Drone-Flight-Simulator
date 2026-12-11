@@ -1,6 +1,7 @@
 package dronesimulation.model.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,7 @@ import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import dronesimulation.controller.Demonstrations;
 
 /** Tests for {@link FlightRecorder} and the event log the engine keeps. */
 public class FlightRecorderTest {
@@ -149,5 +151,28 @@ public class FlightRecorderTest {
 
     assertThrows(UnsupportedOperationException.class, () -> engine.getEvents().clear());
     assertThrows(UnsupportedOperationException.class, () -> engine.snapshot().events().clear());
+  }
+
+  /** Runs the collisions demonstration until every drone has crashed. */
+  private static SimulationEngine allCrashed() {
+    SimulationEngine engine = new SimulationEngine(Demonstrations.COLLISIONS.factory(42, 0));
+    while (engine.snapshot().drones().stream().anyMatch(d -> !d.crashed())) {
+      engine.step();
+    }
+    return engine;
+  }
+
+  @Test
+  public void aRunIsNotFinishedWhileAWreckIsStillFalling() {
+    assertFalse(allCrashed().report().finished());
+  }
+
+  @Test
+  public void aRunIsFinishedOnceEveryWreckHasComeToRest() {
+    SimulationEngine engine = allCrashed();
+    for (int i = 0; i < 500; i++) {
+      engine.step();
+    }
+    assertTrue(engine.report().finished());
   }
 }

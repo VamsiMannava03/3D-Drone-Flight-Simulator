@@ -236,4 +236,37 @@ public class GustyWindTest {
     }
     return sum / (values.length - lag) / variance;
   }
+
+  @Test
+  public void sidewaysGustsHaveTheHorizontalStrength() {
+    GustyWind wind = wind(SEED, NEVER);
+    int samples = 200_000;
+    double[] y = new double[samples];
+    for (int i = 0; i < samples; i++) {
+      y[i] = wind.gustAt(i * DT).y();
+    }
+    assertEquals(SIGMA_H, standardDeviation(y), SIGMA_H * 0.1);
+  }
+
+  @Test
+  public void theFirstGustAlongXHasFullStrengthWithNoWarmUp() {
+    // well-spread seeds: java.util.Random's first numbers for neighbouring seeds are alike
+    java.util.Random seeds = new java.util.Random(1);
+    double[] x = new double[4000];
+    for (int i = 0; i < x.length; i++) {
+      x[i] = wind(seeds.nextLong(), NEVER).gustAt(0).x();
+    }
+    assertEquals(SIGMA_H, standardDeviation(x), SIGMA_H * 0.1);
+  }
+
+  @Test
+  public void theFirstGustAlongYHasFullStrengthWithNoWarmUp() {
+    // well-spread seeds: java.util.Random's first numbers for neighbouring seeds are alike
+    java.util.Random seeds = new java.util.Random(1);
+    double[] y = new double[4000];
+    for (int i = 0; i < y.length; i++) {
+      y[i] = wind(seeds.nextLong(), NEVER).gustAt(0).y();
+    }
+    assertEquals(SIGMA_H, standardDeviation(y), SIGMA_H * 0.1);
+  }
 }

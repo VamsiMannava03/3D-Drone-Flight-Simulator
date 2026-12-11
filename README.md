@@ -108,7 +108,8 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
   drone is a crash (found by the `CollisionDetector`), and the wreck falls to the ground,
   carried by the wind. The log and toasts show the simulation's own events, as the drones,
   missions and collision detector publish them.
-- **Outcome card:** when every drone has come down, or after 60 s (`--report-at=S`), the run
+- **Outcome card:** when the demonstration reaches its outcome (every step it can check has
+  ticked), when every drone has come down, or after 120 s (`--report-at=S`), the run
   pauses and shows targets reached, crashes, distance flown and flight time, and each drone's
   outcome, with **Replay**.
 
@@ -197,7 +198,11 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1055 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1168 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **Mutation testing (PIT):** `./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`
+  changes one line of the model, controller and panel code at a time (a comparison, a return
+  value, a calculation) and checks that a test fails; the report is in `target/pit-reports/`.
+  It is not part of `verify`, as a full run takes several minutes.
 - **Coverage (JaCoCo):** 99.8% of lines and 99.3% of branches in the model. The build fails
   below 80% line coverage; JavaFX classes are left out of the gate since they need a screen.
 - **CI:** GitHub Actions builds and tests every pull request on macOS and Windows.

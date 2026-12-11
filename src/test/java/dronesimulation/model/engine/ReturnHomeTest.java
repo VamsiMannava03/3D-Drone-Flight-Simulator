@@ -189,4 +189,15 @@ public class ReturnHomeTest {
       return new FlyFarAwayStep();
     }
   }
+
+  @Test
+  public void afterAResetADroneIsSentHomeOnce() {
+    SimulationEngine engine = engine(10, FAR_AND_LONG);
+    run(engine, 100);
+    engine.reset();
+
+    run(engine, 20_000);
+
+    assertEquals(1, kinds(engine).stream().filter(k -> k == FlightEvent.Kind.RETURN_HOME).count());
+  }
 }

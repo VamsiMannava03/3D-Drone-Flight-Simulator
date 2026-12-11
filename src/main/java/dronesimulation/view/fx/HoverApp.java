@@ -82,9 +82,10 @@ public final class HoverApp extends Application implements SimulationView {
    *
    * @param hover the simulation
    * @param screenshot if not {@code null}, save pictures of the views here and close
-   * @param screenshotAt how many simulated seconds to wait before the pictures
+   * @param screenshotAt how many simulated seconds to wait before the pictures; they are taken
+   *     earlier if the outcome card stops the run first
    * @param reportAt after how many simulated seconds to pause and show the outcome card, if the
-   *     drones have not all come down before
+   *     drones have not all come down, and the demonstration has not reached its outcome, before
    * @param seed the seed of the demo's gusts
    * @param wind the demo's steady wind speed, in m/s
    * @param demo the demonstration to start on, from 1, or 0 to choose from the seed and wind
@@ -634,11 +635,14 @@ public final class HoverApp extends Application implements SimulationView {
     side.update(snapshot);
     panel.update(snapshot);
     if (!reported && !card.showing()
-        && (snapshot.time() >= setup.reportAt() || hover.report().finished())) {
+        && (snapshot.time() >= setup.reportAt() || hover.report().finished()
+            || demonstration.outcomeReached(snapshot))) {
       reported = true;
       showReport();
     }
-    if (setup.screenshot() != null && !shooting && snapshot.time() >= setup.screenshotAt()) {
+    // the outcome card pauses the run, so time stops: take the pictures then if not yet taken
+    if (setup.screenshot() != null && !shooting
+        && (snapshot.time() >= setup.screenshotAt() || reported)) {
       shooting = true;
       takeScreenshots();
     }

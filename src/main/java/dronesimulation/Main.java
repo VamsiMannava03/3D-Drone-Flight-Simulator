@@ -18,7 +18,8 @@ import java.nio.file.Path;
  * <p>Opens the JavaFX window by default. {@code text} runs the same demo in the console instead.
  * Options: {@code --seed=N} for the wind, {@code --screenshot=file.png} to save pictures of the
  * views and close, {@code --screenshot-at=S} for when to take them, and {@code --report-at=S}
- * for when to stop and show the outcome (60 s unless every drone comes down first),
+ * for when to stop and show the outcome (120 s, unless every drone comes down or the
+ * demonstration reaches its outcome first),
  * {@code --wind=S} for the steady wind speed in m/s (0 to 12), and {@code --demo=N} to start on
  * demonstration N (1 for the first) instead of the town.
  */
@@ -30,7 +31,7 @@ public final class Main {
   private static final double CONSOLE_SPEED = 4;
 
   /** When the outcome is shown if the drones have not all come down before, in seconds. */
-  static final double DEFAULT_REPORT_AT = 60;
+  static final double DEFAULT_REPORT_AT = 120;
 
   private Main() {
     // entry point only
@@ -55,7 +56,8 @@ public final class Main {
     }
     TextView view = new TextView();
     WorldSnapshot snapshot = hover.snapshot();
-    while (snapshot.time() < options.reportAt() && !hover.report().finished()) {
+    while (snapshot.time() < options.reportAt() && !hover.report().finished()
+        && (options.demo() == 0 || !options.demonstration().outcomeReached(snapshot))) {
       snapshot = hover.advance(FRAME_SECONDS * CONSOLE_SPEED);
       view.render(snapshot);
       Thread.sleep((long) (FRAME_SECONDS * 1000));

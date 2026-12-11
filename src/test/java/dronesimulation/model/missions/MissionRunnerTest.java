@@ -13,6 +13,7 @@ import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.drones.NullDrone;
+import dronesimulation.model.drones.Payload;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -196,6 +197,20 @@ public class MissionRunnerTest {
   }
 
   @Test
+  public void aDetourJustAfterAPayloadWasDroppedDoesNotDropItAgain() {
+    Drone carrier = new DroneBuilder(DroneType.QUADCOPTER, "d1").build();
+    carrier.attachPayload(new Payload(0.5));
+    MissionRunner delivery = new MissionRunner(
+        new MissionPlan(List.of(new CountingStep(1), new DropPayloadStep(), second)), carrier);
+    delivery.update(DT); // the first step completes and the drop starts: the parcel is gone
+
+    delivery.detour(new CountingStep(1));
+    delivery.update(DT);
+
+    assertFalse(delivery.isAborted(), String.valueOf(delivery.getFailure()));
+  }
+
+  @Test
   public void rejectsAnInvalidTimeStep() {
     assertThrows(IllegalArgumentException.class, () -> runner.update(0));
     assertThrows(IllegalArgumentException.class, () -> runner.update(Double.NaN));
@@ -208,5 +223,33 @@ public class MissionRunnerTest {
     assertThrows(NullPointerException.class, () -> new MissionRunner(plan, null));
     assertThrows(NullPointerException.class,
         () -> new MissionRunner(plan, NullDrone.INSTANCE, null));
+  }
+
+  @Test
+  public void aStepThatCannotStartIsNeverRun() {
+    CountingStep broken = new CountingStep(1) {
+      @Override
+      public void start(Drone drone) {
+        throw new IllegalStateException("no");
+      }
+    };
+    MissionRunner failing = new MissionRunner(new MissionPlan(List.of(broken)), NullDrone.INSTANCE);
+    failing.update(DT);
+    assertEquals(0, broken.executions());
+  }
+
+  @Test
+  public void aDetourJustAfterAPayloadWasDroppedGoesOnToTheStepAfterTheDrop() {
+    Drone carrier = new DroneBuilder(DroneType.QUADCOPTER, "d1").build();
+    carrier.attachPayload(new Payload(0.5));
+    CountingStep before = new CountingStep(1);
+    MissionRunner delivery = new MissionRunner(
+        new MissionPlan(List.of(before, new DropPayloadStep(), second)), carrier);
+    delivery.update(DT); // the first step completes and the drop starts: the parcel is gone
+
+    delivery.detour(new CountingStep(1));
+    delivery.update(DT);
+
+    assertSame(second, delivery.getCurrentStep());
   }
 }

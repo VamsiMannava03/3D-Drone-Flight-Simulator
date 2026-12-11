@@ -8,7 +8,8 @@ import java.util.Locale;
  *
  * @param time the simulated time of the report, in seconds
  * @param drones one report per drone, in the scenario's order
- * @param finished whether every drone has stopped flying, so nothing more can happen
+ * @param finished whether every drone has stopped flying and every wreck lies still, so nothing
+ *     more can happen
  */
 public record FlightReport(double time, List<DroneReport> drones, boolean finished) {
 

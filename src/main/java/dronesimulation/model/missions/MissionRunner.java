@@ -147,7 +147,8 @@ public final class MissionRunner {
   /**
    * Sends the drone on a detour and then back to its mission: the given step is run first, and
    * then the step the drone was on and every step after it, so the mission picks up where it left
-   * off. The step it was on starts again from the beginning (a hover waits its full time again).
+   * off. The step it was on starts again from the beginning (a hover waits its full time again),
+   * unless it is already done, as a payload drop is as soon as it starts.
    * The drone is flying once the detour starts, so take-offs before the mission's next landing are
    * left out. A take-off in progress is ended first, as with {@link #divert(MissionPlan)}.
    *
@@ -163,8 +164,10 @@ public final class MissionRunner {
     }
     List<MissionStep> next = new ArrayList<>();
     next.add(first);
+    // a step that is already done (a drop happens as it starts) is not done again
+    int from = started && steps.get(current).isComplete(drone) ? current + 1 : current;
     boolean landed = false;
-    for (MissionStep step : steps.subList(current, steps.size())) {
+    for (MissionStep step : steps.subList(from, steps.size())) {
       landed |= step instanceof LandStep;
       if (landed || !(step instanceof TakeOffStep)) {
         next.add(step);

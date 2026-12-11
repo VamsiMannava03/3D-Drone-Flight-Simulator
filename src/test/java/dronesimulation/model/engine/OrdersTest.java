@@ -18,6 +18,8 @@ import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import dronesimulation.model.missions.LandStep;
+import java.util.ArrayList;
 
 /** Tests for {@link SimulationEngine#flyTo} and {@link SimulationEngine#seek}. */
 public class OrdersTest {
@@ -325,5 +327,74 @@ public class OrdersTest {
 
     assertEquals(jumped.snapshot(), replayed.snapshot());
     assertNotEquals(straight.snapshot(), jumped.snapshot(), "the order changed the flight");
+  }
+
+  @Test
+  public void aResetForgetsTheOrdersOfTheLastRun() {
+    SimulationEngine engine = oneFlying();
+    run(engine, 100);
+    engine.flyTo("q1", SPOT);
+    engine.reset();
+
+    run(engine, 200);
+
+    assertNotEquals(SPOT, drone(engine, "q1").target());
+  }
+
+  @Test
+  public void twoOrdersGivenAtOneStepAreBothGivenAgainAfterASeek() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+            Vector3D.ZERO), NullFlightController.INSTANCE))));
+    run(engine, 10);
+    MissionPlan hop = new MissionPlan(List.of(new TakeOffStep(5), new HoverStep(1),
+        new LandStep()));
+    engine.flyMission("q1", hop);
+    engine.flyMission("q1", new MissionPlan(List.of(new TakeOffStep(8), new LandStep())));
+    run(engine, 100);
+    List<FlightEvent> before = engine.getEvents();
+
+    engine.seek(0);
+    engine.seek(1.1);
+
+    assertEquals(before, engine.getEvents());
+  }
+
+  @Test
+  public void seekingToNowRepeatsNoEvents() {
+    SimulationEngine engine = demo();
+    run(engine, 300);
+    List<Object> heard = new ArrayList<>();
+    engine.subscribe(heard::add);
+
+    engine.seek(engine.getTime());
+
+    assertEquals(List.of(), heard);
+  }
+
+  @Test
+  public void aDroneInAScenarioWithoutAirDragCanBeGivenAMission() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+            Vector3D.ZERO), NullFlightController.INSTANCE))));
+    engine.flyMission("q1", new MissionPlan(List.of(new TakeOffStep(5), new LandStep())));
+    run(engine, 100);
+    assertEquals("TAKING_OFF", drone(engine, "q1").state());
+  }
+
+  @Test
+  public void aWreckThatFallsOntoARoofLiesStillThere() {
+    // q1 hovers above Wall's 20 m roof with no controller, so it drops onto it and crashes
+    SimulationEngine engine = new SimulationEngine(clock -> {
+      Quadcopter q1 = new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+          new Vector3D(10, 0, 23));
+      q1.takeOff();
+      q1.climbComplete();
+      return new Scenario(List.of(new Gravity()),
+          List.of(new Pilot(q1, NullFlightController.INSTANCE)),
+          List.of(Building.block("Wall", 10, 0, 2, 20, 20)));
+    });
+    run(engine, 300);
+    assertEquals(Vector3D.ZERO, drone(engine, "q1").velocity());
   }
 }
