@@ -432,4 +432,13 @@ class ReturnHomePolicyTest {
     assertThrows(NullPointerException.class, () -> policy.unwatch(null));
     assertThrows(NullPointerException.class, () -> policy.isGoingHome(null));
   }
+
+  @Test
+  void rejectsHomesExactlyTwoRadiiApart() {
+    Drone q1 = drone("q1", Vector3D.ZERO);
+    Drone q2 = drone("q2", new Vector3D(10, 0, 0));
+    policy.watch(q1, longHover(q1), Vector3D.ZERO);
+    Vector3D touching = new Vector3D(q1.getRadius() + q2.getRadius(), 0, 0);
+    assertThrows(IllegalArgumentException.class, () -> policy.watch(q2, longHover(q2), touching));
+  }
 }

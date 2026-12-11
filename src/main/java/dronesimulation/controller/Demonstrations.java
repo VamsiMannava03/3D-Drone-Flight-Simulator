@@ -6,11 +6,13 @@ import dronesimulation.model.control.WaypointController;
 import dronesimulation.model.drones.Drone;
 import dronesimulation.model.drones.DroneBuilder;
 import dronesimulation.model.drones.DroneType;
+import dronesimulation.model.drones.Payload;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.Pilot;
 import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.missions.DropPayloadStep;
 import dronesimulation.model.missions.GoToStep;
 import dronesimulation.model.missions.HoverStep;
 import dronesimulation.model.missions.LandStep;
@@ -21,6 +23,8 @@ import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.world.NoFlyZone;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * The demonstrations the window offers, one for each thing the simulator does: flying a mission,
@@ -34,6 +38,27 @@ public final class Demonstrations {
 
   /** How many points z1's route round the zone has, from its west to its east side. */
   static final int DETOUR_POINTS = 5;
+
+  /** The delivery drone's battery, in Wh: small enough to run low before the trip ends. */
+  static final double DELIVERY_BATTERY = 4;
+
+  /**
+   * How high the delivery drone flies home, in m: its cruising height, above the houses; its way
+   * home from the drop point passes no tower.
+   */
+  static final double DELIVERY_SAFE_HEIGHT = 15;
+
+  /** How long the delivery drone hovers after the drop, in s. */
+  static final double DELIVERY_HOVER = 20;
+
+  /** The delivery's first waypoint, far out over the fields south-west of town. */
+  static final Vector3D FAR_POINT = new Vector3D(-80, -60, 15);
+
+  /** Where the parcel is dropped, at the edge of town just south of the pad. */
+  static final Vector3D DROP_POINT = new Vector3D(4, -12, 15);
+
+  /** The parcel the delivery drone carries, in kg. */
+  static final double PARCEL = 0.5;
 
   /** The drones in the wind demonstration. */
   private static final List<String> PATROL = List.of("q1", "q2", "q3", "q4");
@@ -60,6 +85,34 @@ public final class Demonstrations {
           + " and how high it flew.",
       0, DemoScenario.DEFAULT_SEED, Demonstrations::mission);
 
+  /** The delivery from the requirements' use case: a payload drop, then home on low battery. */
+  public static final Demonstration DELIVERY = new Demonstration("Delivery and return home",
+      "A quadcopter carries a 0.5 kg parcel through a 5 m/s wind: take off, fly out over the"
+          + " fields, drop the parcel at the edge of town, hover 20 s, come back and land. Its"
+          + " battery is small: when it drops below 20 % the drone abandons the rest of the"
+          + " mission and flies home by itself.",
+      List.of(
+          new Step("d1 takes off carrying the 0.5 kg parcel",
+              s -> happened(s, "d1", FlightEvent.Kind.TAKE_OFF)),
+          new Step("It flies out over the fields to the far waypoint, fighting the wind",
+              s -> count(s, "d1", FlightEvent.Kind.MISSION_STEP_DONE) >= 2),
+          new Step("It comes back to the edge of town and drops the parcel: 0.5 kg lighter, it"
+              + " needs less thrust to hover",
+              s -> happened(s, "d1", FlightEvent.Kind.PAYLOAD_DROPPED)),
+          new Step("The battery falls below 20 % and it warns",
+              s -> happened(s, "d1", FlightEvent.Kind.LOW_BATTERY)),
+          new Step("It abandons the rest of the mission and heads home",
+              s -> happened(s, "d1", FlightEvent.Kind.RETURN_HOME)),
+          new Step("It lands safely on its pad",
+              s -> happened(s, "d1", FlightEvent.Kind.RETURN_HOME)
+                  && happened(s, "d1", FlightEvent.Kind.LANDED)
+                  && drone(s, "d1").map(d -> !d.crashed()).orElse(false)),
+          Step.tryThis("Watch d1's card: the mass drops from 2.00 to 1.50 kg at the drop"),
+          Step.tryThis("Try Storm: it still gets home, and the report shows what it cost")),
+      "The parcel is delivered, the low battery is caught in time, and d1 lands home; the log"
+          + " shows the drop, the warning, the return-home decision and the landing.",
+      5, DemoScenario.DEFAULT_SEED, deliveryWith(Demonstrations.DELIVERY_BATTERY));
+
   /** Wind and repeatability: four drones fly patrol loops round the town in gusty wind. */
   public static final Demonstration WIND = new Demonstration("Wind and repeatability",
       "Four drones fly patrol loops round the town in gusty wind from a seeded generator. The"
@@ -84,16 +137,17 @@ public final class Demonstrations {
 
   /** Collisions: a drone into a tower and two drones head-on. */
   public static final Demonstration COLLISIONS = new Demonstration("Collisions",
-      "Any contact is a crash: one drone flies into Tower A, and two others fly head-on at each"
-          + " other. The wrecks stop where they hit and fall.",
+      "Any contact is a crash: two drones fly head-on at each other, and another flies into"
+          + " Tower A. The wrecks stop where they hit and fall.",
       List.of(
-          new Step("c1 hits Tower A and crashes",
-              s -> happened(s, "c1", FlightEvent.Kind.CRASHED)),
           new Step("c2 and c3 meet head-on and both crash",
               s -> happened(s, "c2", FlightEvent.Kind.CRASHED)
                   && happened(s, "c3", FlightEvent.Kind.CRASHED)),
+          new Step("c1 hits Tower A and crashes",
+              s -> happened(s, "c1", FlightEvent.Kind.CRASHED)),
           new Step("The three wrecks fall to the ground",
-              s -> s.drones().stream().allMatch(d -> d.crashed() && d.position().z() <= 0)),
+              s -> Stream.of("c1", "c2", "c3").allMatch(id -> drone(s, id)
+                  .map(d -> d.crashed() && d.position().z() <= 0).orElse(false))),
           Step.tryThis("Open the report: each crash is listed with what it hit")),
       "Three crashes, each in the log with its cause, and three wrecks on the ground.",
       0, DemoScenario.DEFAULT_SEED, Demonstrations::collisions);
@@ -108,11 +162,11 @@ public final class Demonstrations {
                   && happened(s, "b2", FlightEvent.Kind.TAKE_OFF)),
           new Step("b1 drops below 20 % and reports a low battery",
               s -> happened(s, "b1", FlightEvent.Kind.LOW_BATTERY)),
-          new Step("b1 runs flat: its motors stop and it falls",
-              s -> happened(s, "b1", FlightEvent.Kind.BATTERY_DEPLETED)),
+          new Step("b1 runs flat: its motors stop, it falls and crashes",
+              s -> happened(s, "b1", FlightEvent.Kind.CRASHED)),
           new Step("b2, with a full-size battery, keeps hovering",
               s -> happened(s, "b1", FlightEvent.Kind.BATTERY_DEPLETED)
-                  && drone(s, "b2").active() && !drone(s, "b2").crashed()),
+                  && drone(s, "b2").map(d -> d.active() && !d.crashed()).orElse(false)),
           Step.tryThis("Watch the battery bars on the cards turn amber, then red")),
       "b1 warns at 20 %, runs flat and falls; b2 hovers on with most of its battery left.",
       0, DemoScenario.DEFAULT_SEED, Demonstrations::battery);
@@ -159,7 +213,7 @@ public final class Demonstrations {
 
   /** Every demonstration, in the order the window lists them. */
   public static final List<Demonstration> ALL =
-      List.of(MISSION, WIND, COLLISIONS, BATTERY, ZONES, FREE);
+      List.of(MISSION, DELIVERY, WIND, COLLISIONS, BATTERY, ZONES, FREE);
 
   /** A battery so small that hovering empties it in about 20 s, in Wh. */
   static final double TINY_BATTERY = 0.8;
@@ -177,6 +231,27 @@ public final class Demonstrations {
             new GoToStep(new Vector3D(4, 0, 20)), new LandStep()));
     return new Scenario(DemoScenario.forces(seed, wind, clock), pilots, DemoScenario.town(),
         DemoScenario.zones());
+  }
+
+  /** The delivery, with a battery of the given capacity in Wh. */
+  static Demonstration.Builder deliveryWith(double capacity) {
+    return deliveryWith(capacity, DELIVERY_HOVER);
+  }
+
+  /** The delivery, with a battery of the given capacity in Wh and a hover of the given time. */
+  static Demonstration.Builder deliveryWith(double capacity, double hover) {
+    return (seed, wind, clock) -> {
+      Vector3D pad = new Vector3D(0, 0, 0);
+      Drone d1 = new DroneBuilder(DroneType.QUADCOPTER, "d1").position(pad)
+          .battery(capacity, DroneType.QUADCOPTER.fullThrottlePower()).build();
+      d1.attachPayload(new Payload(PARCEL));
+      Pilot pilot = onMission(d1, new TakeOffStep(15),
+          new GoToStep(FAR_POINT), new GoToStep(DROP_POINT),
+          new DropPayloadStep(), new HoverStep(hover), new GoToStep(new Vector3D(0, 0, 15)),
+          new LandStep());
+      return new Scenario(DemoScenario.forces(seed, wind, clock), List.of(pilot),
+          DemoScenario.town(), DemoScenario.zones(), DELIVERY_SAFE_HEIGHT);
+    };
   }
 
   private static Scenario patrol(long seed, double wind, SimulationClock clock) {
@@ -286,7 +361,8 @@ public final class Demonstrations {
     return s.events().stream().filter(e -> e.droneId().equals(id) && e.kind() == kind).count();
   }
 
-  private static DroneSnapshot drone(WorldSnapshot s, String id) {
-    return s.drones().stream().filter(d -> d.id().equals(id)).findFirst().orElseThrow();
+  /** The drone with this id, or nothing if the user took it away. */
+  private static Optional<DroneSnapshot> drone(WorldSnapshot s, String id) {
+    return s.drones().stream().filter(d -> d.id().equals(id)).findFirst();
   }
 }

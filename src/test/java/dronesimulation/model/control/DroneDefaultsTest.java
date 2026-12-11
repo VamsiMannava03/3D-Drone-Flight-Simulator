@@ -3,6 +3,7 @@ package dronesimulation.model.control;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.drones.Drone;
@@ -36,5 +37,15 @@ public class DroneDefaultsTest {
     assertFalse(drone.isTakingOff());
     assertFalse(drone.isLanded());
     assertFalse(drone.isCrashed());
+  }
+
+  @Test
+  public void isNotFlyingByDefault() {
+    assertFalse(drone.isFlying());
+  }
+
+  @Test
+  public void itsThrustIsItsOwnForcesByDefault() {
+    assertEquals(drone.ownForces(), drone.getThrust());
   }
 }

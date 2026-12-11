@@ -127,7 +127,8 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
   }
 
   /**
-   * Tells which steps have happened in a snapshot of a run.
+   * Tells which steps have happened in a snapshot of a run. The steps are a sequence: a step
+   * counts as done only once every step before it is done, so they tick off in order on screen.
    *
    * @param snapshot the snapshot
    * @return for each step, {@code true} if it has happened, {@code false} if not yet, and
@@ -136,8 +137,14 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
   public List<Boolean> progress(WorldSnapshot snapshot) {
     Objects.requireNonNull(snapshot, "snapshot must not be null");
     List<Boolean> done = new ArrayList<>();
+    boolean before = true;
     for (Step step : steps) {
-      done.add(step.checkable() ? step.check().test(snapshot) : null);
+      if (step.checkable()) {
+        before = before && step.check().test(snapshot);
+        done.add(before);
+      } else {
+        done.add(null);
+      }
     }
     return done;
   }
@@ -150,5 +157,17 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
    */
   public boolean finished(WorldSnapshot snapshot) {
     return progress(snapshot).stream().noneMatch(Boolean.FALSE::equals);
+  }
+
+  /**
+   * Tells whether the run has reached the outcome the demonstration promises, so the flight
+   * report can be shown: every step it can check has happened. A demonstration with no step to
+   * check, such as free flight, never reaches it by itself.
+   *
+   * @param snapshot the snapshot
+   * @return {@code true} once a demonstration with checkable steps has finished
+   */
+  public boolean outcomeReached(WorldSnapshot snapshot) {
+    return steps.stream().anyMatch(Step::checkable) && finished(snapshot);
   }
 }

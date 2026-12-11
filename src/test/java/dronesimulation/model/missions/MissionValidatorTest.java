@@ -12,6 +12,7 @@ import dronesimulation.model.drones.Payload;
 import dronesimulation.model.missions.MissionValidator.Problem;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import dronesimulation.model.drones.ExactWeight;
 
 /**
  * Tests for {@link MissionValidator}.
@@ -149,5 +150,11 @@ public class MissionValidatorTest {
     MissionPlan plan = plan(new TakeOffStep(5));
     assertThrows(NullPointerException.class, () -> MissionValidator.validate(null, drone));
     assertThrows(NullPointerException.class, () -> MissionValidator.validate(plan, null));
+  }
+
+  @Test
+  public void flagsATakeOffWhenTheDroneWeighsExactlyItsThrust() {
+    MissionPlan plan = new MissionPlan(List.of(new TakeOffStep(5)));
+    assertEquals(1, MissionValidator.validate(plan, ExactWeight.quadAsHeavyAsItsThrust()).size());
   }
 }

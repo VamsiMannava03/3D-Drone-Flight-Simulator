@@ -14,7 +14,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * The panel beside the views: the scenario controls, a live card for each drone, the mission
+ * The panel beside the views: the scenario controls, a live card for each drone with the controls
+ * to add and remove drones, the mission
  * editor, a telemetry chart and the time-stamped event log.
  * Clicking a card or an event selects its drone. It only reads snapshots.
  */
@@ -37,10 +38,12 @@ final class SidePanel extends VBox {
    * @param follow called with a drone's id when its card is double-clicked
    * @param demo the demonstration picker, shown at the top
    * @param scenario the wind and seed controls, shown under it to adjust the run
+   * @param fleet the controls that add and remove drones, under the drones' cards
    * @param missionActions how the mission editor checks and flies a mission
    */
   SidePanel(DroneSelection selection, DronePalette palette, Consumer<String> follow,
-      DemonstrationCard demo, ScenarioCard scenario, MissionEditorCard.Actions missionActions) {
+      DemonstrationCard demo, ScenarioCard scenario, FleetCard fleet,
+      MissionEditorCard.Actions missionActions) {
     this.demo = demo;
     getStyleClass().add("side-panel");
     setPrefWidth(340);
@@ -58,7 +61,7 @@ final class SidePanel extends VBox {
     chart = new TelemetryChart(selection, palette);
     missions = new MissionEditorCard(selection, missionActions);
     getChildren().addAll(heading("DEMONSTRATION"), demo, heading("ADJUST"), scenario,
-        heading("DRONES"), cards,
+        heading("DRONES"), cards, fleet,
         heading("MISSION"), missions,
         heading("TELEMETRY \u00B7 LAST 30 S"), chart, heading("EVENT LOG"), log);
   }
@@ -72,7 +75,7 @@ final class SidePanel extends VBox {
     demo.update(snapshot);
     cards.update(snapshot.drones(), snapshot.zones());
     chart.update(snapshot);
-    missions.refresh(); // the drone moved on, so a step may have become possible or not
+    missions.refresh(snapshot); // the drone moved on, so a step may have become possible or not
     List<FlightEvent> events = snapshot.events();
     List<FlightEvent> shown = log.getItems();
     boolean rewritten = events.size() < shown.size()

@@ -39,4 +39,10 @@ public class TimelineScaleTest {
     assertThrows(IllegalArgumentException.class, () -> new TimelineScale(0, 10, 0));
     assertThrows(IllegalArgumentException.class, () -> new TimelineScale(0, 10, Double.NaN));
   }
+
+  @Test
+  public void anEventExactlyAtTheEdgeOfTheReachIsFound() {
+    FlightEvent landed = new FlightEvent(10, "q1", FlightEvent.Kind.LANDED, ""); // drawn at x 200
+    assertEquals(landed, SCALE.eventNear(List.of(landed), 205, 5));
+  }
 }

@@ -99,4 +99,16 @@ class SimulationEventTest {
     assertThrows(IllegalArgumentException.class,
         () -> new SimulationEvent(SimulationEventType.CRASHED, 1, "q\n1"));
   }
+
+  @Test
+  public void rejectsADroneIdThatStartsWithANewline() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new SimulationEvent(SimulationEventType.LANDED, 0, "\nq1"));
+  }
+
+  @Test
+  public void rejectsDetailsThatStartWithACarriageReturn() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new SimulationEvent(SimulationEventType.LANDED, 0, "q1", "\rhit"));
+  }
 }

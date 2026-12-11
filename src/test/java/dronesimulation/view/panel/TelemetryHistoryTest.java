@@ -76,4 +76,20 @@ public class TelemetryHistoryTest {
 
     assertEquals(0, history.of("q1").get(0).altitude());
   }
+
+  @Test
+  public void theSameMomentTwiceIsSampledOnce() {
+    TelemetryHistory history = new TelemetryHistory();
+    history.add(at(1, 10, "q1"));
+    history.add(at(1, 10, "q1"));
+    assertEquals(1, history.of("q1").size());
+  }
+
+  @Test
+  public void aSampleExactlyAWindowOldIsKept() {
+    TelemetryHistory history = new TelemetryHistory();
+    history.add(at(0, 10, "q1"));
+    history.add(at(TelemetryHistory.WINDOW, 10, "q1"));
+    assertEquals(0, history.of("q1").get(0).time());
+  }
 }

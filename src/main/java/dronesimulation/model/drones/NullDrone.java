@@ -1,6 +1,7 @@
 package dronesimulation.model.drones;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.events.EventPublisher;
 import java.util.Optional;
 
 /**
@@ -97,6 +98,11 @@ public final class NullDrone implements Drone {
   @Override
   public Optional<Payload> getPayload() {
     return Optional.empty();
+  }
+
+  @Override
+  public void setEvents(EventPublisher events) {
+    // ignored
   }
 
   @Override

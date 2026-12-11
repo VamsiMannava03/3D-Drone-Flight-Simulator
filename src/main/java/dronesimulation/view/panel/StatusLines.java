@@ -39,8 +39,31 @@ public final class StatusLines {
         List.of("Altitude", String.format(Locale.ROOT, "%.1f m", drone.position().z())),
         List.of("Speed", String.format(Locale.ROOT, "%.1f m/s", drone.velocity().magnitude())),
         List.of("Throttle", String.format(Locale.ROOT, "%.0f %%", drone.throttle() * 100)),
-        List.of("Battery", String.format(Locale.ROOT, "%.0f %%", drone.batteryLevel() * 100)),
-        List.of("Target", target));
+        List.of("Battery", batteryPercent(drone.batteryLevel()) + batteryUse(drone)),
+        List.of("Target", target),
+        List.of("Mission step", missionStep(drone)));
+  }
+
+  /**
+   * Returns the mission step a drone is flying, for people.
+   *
+   * @param drone the drone, not {@code null}
+   * @return the step, such as {@code "goto 10.0 5.0 15.0"}, or {@code "no mission"}
+   */
+  public static String missionStep(DroneSnapshot drone) {
+    return drone.missionStep().isEmpty() ? "no mission" : drone.missionStep();
+  }
+
+  /**
+   * Returns the line under a drone's numbers on its card: its mass, which drops with a payload,
+   * and the mission step it is flying.
+   *
+   * @param drone the drone, not {@code null}
+   * @return a line such as {@code "2.00 kg, step: goto 10.0 5.0 15.0"}
+   */
+  public static String massAndStep(DroneSnapshot drone) {
+    String step = drone.missionStep().isEmpty() ? "no mission" : "step: " + drone.missionStep();
+    return String.format(Locale.ROOT, "%.2f kg  ·  %s", drone.mass(), step);
   }
 
   /**
@@ -116,13 +139,36 @@ public final class StatusLines {
   }
 
   /**
-   * Returns a battery level as a whole percentage, such as {@code "42 %"}.
+   * Returns a battery level as a percentage to one decimal, such as {@code "42.1 %"}, so the
+   * level is seen going down while a drone flies: a hovering quadcopter uses about a tenth of a
+   * percent a second.
    *
    * @param level the battery level, from 0 to 1
    * @return the percentage
    */
   public static String batteryPercent(double level) {
-    return String.format(Locale.ROOT, "%.0f %%", Math.max(0, Math.min(1, level)) * 100);
+    return String.format(Locale.ROOT, "%.1f %%", Math.max(0, Math.min(1, level)) * 100);
+  }
+
+  /**
+   * Says whether a drone's battery is being used: it drains with the throttle while the drone
+   * flies, and not at all on the ground or after a crash.
+   *
+   * @param drone the drone, not {@code null}
+   * @return such as {@code " (draining at 49 % throttle)"} or {@code " (not draining: on the
+   *     ground)"}
+   */
+  public static String batteryUse(DroneSnapshot drone) {
+    if (drone.crashed()) {
+      return " (not draining: crashed)";
+    }
+    if (drone.batteryLevel() <= 0) {
+      return " (empty)";
+    }
+    if (!drone.active()) {
+      return " (not draining: on the ground)";
+    }
+    return String.format(Locale.ROOT, " (draining at %.0f %% throttle)", drone.throttle() * 100);
   }
 
   /**

@@ -1,5 +1,6 @@
 package dronesimulation.view.fx;
 
+import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.missions.MissionFile;
 import dronesimulation.model.missions.MissionPlan;
 import dronesimulation.model.missions.MissionStep;
@@ -29,6 +30,10 @@ import javafx.stage.FileChooser;
  * by step, flags the steps that drone cannot fly, saves and loads mission files, and flies it.
  * The steps live in a {@link MissionDraft}; this card only shows them and passes the user's
  * clicks on.
+ *
+ * <p>It says whether the drone is in the air or on the ground and starts the step list on the
+ * step that fits (a goto for a flying drone, a take-off for a parked one), says in plain words
+ * why a step cannot be flown, and accepts numbers separated by commas as well as spaces.
  */
 final class MissionEditorCard extends VBox {
 
@@ -57,7 +62,12 @@ final class MissionEditorCard extends VBox {
   private final TextField numbers = new TextField();
   private final Button fly = new Button("Fly");
   private final Label message = new Label();
+  /** Says why Fly is off, when it is. */
+  private final Label status = new Label();
   private List<Problem> problems = List.of();
+  /** The selected drone's state in the latest snapshot, or {@code null} if it is not known. */
+  private String state;
+  private WorldSnapshot latest;
 
   /**
    * Creates the card.
@@ -71,14 +81,17 @@ final class MissionEditorCard extends VBox {
     this.actions = Objects.requireNonNull(actions, "actions");
     getStyleClass().add("card");
     target.getStyleClass().add("muted");
-    target.setWrapText(true);
+    wrap(target);
     message.getStyleClass().add("tiny");
-    message.setWrapText(true);
+    wrap(message);
+    status.getStyleClass().addAll("tiny", "crash-text");
+    wrap(status);
 
     kind.getItems().setAll(MissionDraft.KINDS);
     kind.valueProperty().addListener((seen, was, now) -> showHint(now));
     kind.setValue(MissionDraft.KINDS.get(0));
     numbers.setPrefColumnCount(8);
+    numbers.setTooltip(new Tooltip("Numbers separated by spaces or commas, e.g. 10, -5, 15"));
     numbers.setOnAction(e -> addStep());
     HBox.setHgrow(numbers, Priority.ALWAYS);
     Button add = new Button("Add");
@@ -98,13 +111,28 @@ final class MissionEditorCard extends VBox {
     HBox fileRow = new HBox(6, load, save, clear, gap, fly);
     fileRow.setAlignment(Pos.CENTER_LEFT);
 
-    getChildren().addAll(target, rows, addRow, fileRow, message);
+    getChildren().addAll(target, rows, addRow, fileRow, status, message);
     draft.onChange(this::recheck);
     selection.onChange(id -> recheck());
     recheck();
   }
 
-  /** Checks the mission again against the selected drone, as it is now; call once a frame. */
+  /**
+   * Checks the mission again against the selected drone, as it is now; call once a frame.
+   *
+   * @param snapshot the latest snapshot, for the drone's state
+   */
+  void refresh(WorldSnapshot snapshot) {
+    latest = snapshot;
+    String now = stateOf(selection.get());
+    if (!Objects.equals(now, state)) {
+      state = now;
+      showTarget();
+    }
+    refresh();
+  }
+
+  /** Checks the mission again against the selected drone, as it is now. */
   void refresh() {
     List<Problem> now = check();
     if (!now.equals(problems)) {
@@ -114,10 +142,83 @@ final class MissionEditorCard extends VBox {
   }
 
   private void recheck() {
-    target.setText(selection.get() == null ? "Pick a drone to plan its mission"
-        : "Mission for " + selection.get());
+    state = stateOf(selection.get());
+    showTarget();
     problems = check();
     showSteps();
+  }
+
+  /** Names the drone and says how its mission must start, and picks that step if none yet. */
+  private void showTarget() {
+    String id = selection.get();
+    if (id == null) {
+      target.setText("Pick a drone (click it, or its card) to plan its mission");
+      return;
+    }
+    String advice = advice(state);
+    target.setText("Mission for " + id + (advice.isEmpty() ? "" : ": " + advice));
+    if (draft.isEmpty() && state != null) {
+      kind.setValue(airborne(state) ? "goto" : "takeoff");
+    }
+  }
+
+  private String stateOf(String id) {
+    if (id == null || latest == null) {
+      return null;
+    }
+    return latest.drones().stream().filter(d -> d.id().equals(id)).findFirst()
+        .map(d -> d.crashed() ? "CRASHED" : d.state()).orElse(null);
+  }
+
+  private static boolean airborne(String state) {
+    return !("LANDED".equals(state) || "IDLE".equals(state) || "CRASHED".equals(state));
+  }
+
+  /**
+   * What the user needs to know about a drone in this state before planning its mission.
+   *
+   * @param state the drone's state, or {@code null} if not known
+   * @return a short piece of advice, or an empty string
+   */
+  static String advice(String state) {
+    if (state == null) {
+      return "";
+    }
+    return switch (state) {
+      case "CRASHED" -> "it has crashed and cannot fly";
+      case "LANDING" -> "it is landing; wait until it is down";
+      case "LANDED", "IDLE" -> "on the ground, so start with takeoff";
+      default -> "in the air, so start with goto (no takeoff)";
+    };
+  }
+
+  /**
+   * Puts a problem the validator found into plain words for the user.
+   *
+   * @param message the validator's message
+   * @return what to tell the user
+   */
+  static String explain(String message) {
+    if (message.endsWith("already in the air")) {
+      return "Already in the air: remove this takeoff and start with a goto";
+    }
+    if (message.endsWith("must take off first")) {
+      return "On the ground here: add a takeoff before this step";
+    }
+    if (message.endsWith("no payload to drop")) {
+      return "This drone carries no payload, so there is nothing to drop";
+    }
+    return message;
+  }
+
+  /**
+   * Reads the numbers the user typed, allowing commas, semicolons and brackets between them.
+   *
+   * @param typed what the user typed
+   * @return the numbers separated by single spaces
+   */
+  static String numbersOf(String typed) {
+    return typed.replaceAll("[,;()\\[\\]]", " ").strip().replaceAll("\\s+", " ");
   }
 
   private List<Problem> check() {
@@ -144,14 +245,47 @@ final class MissionEditorCard extends VBox {
       rows.getChildren().add(row(i, steps.get(i)));
       for (Problem problem : problems) {
         if (problem.index() == i) {
-          Label flag = new Label("  " + problem.message());
+          Label flag = new Label("  " + explain(problem.message()));
           flag.getStyleClass().addAll("tiny", "crash-text");
-          flag.setWrapText(true);
+          wrap(flag);
           rows.getChildren().add(flag);
         }
       }
     }
     fly.setDisable(selection.get() == null || steps.isEmpty() || !problems.isEmpty());
+    String why = whyNoFly(selection.get(), steps.size(), problems.size());
+    status.setText(why);
+    status.setManaged(!why.isEmpty());
+    status.setVisible(!why.isEmpty());
+  }
+
+  /**
+   * Says why the Fly button is off, in plain words.
+   *
+   * @param drone the selected drone, or {@code null}
+   * @param steps how many steps the mission has
+   * @param problems how many steps the drone cannot fly
+   * @return the reason, or an empty string if Fly is on (or there are no steps yet)
+   */
+  static String whyNoFly(String drone, int steps, int problems) {
+    if (steps == 0) {
+      return "";
+    }
+    if (drone == null) {
+      return "Fly is off: pick the drone to fly this mission (click it, or its card)";
+    }
+    if (problems > 0) {
+      return "Fly is off: " + drone + " cannot fly the " + (problems == 1 ? "step" : "steps")
+          + " marked in red. Change them, or pick another drone: the steps stay.";
+    }
+    return "";
+  }
+
+  /** Lets a label wrap onto more lines instead of cutting its text off with dots. */
+  private static void wrap(Label label) {
+    label.setWrapText(true);
+    label.setMaxWidth(Double.MAX_VALUE);
+    label.setMinHeight(Region.USE_PREF_SIZE);
   }
 
   private HBox row(int index, MissionStep step) {
@@ -168,7 +302,7 @@ final class MissionEditorCard extends VBox {
 
   private void addStep() {
     try {
-      draft.add(kind.getValue(), numbers.getText());
+      draft.add(kind.getValue(), numbersOf(numbers.getText()));
       numbers.clear();
       say("");
     } catch (IllegalArgumentException wrong) {

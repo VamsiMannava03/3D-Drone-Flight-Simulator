@@ -3,6 +3,7 @@ package dronesimulation.view.fx;
 import dronesimulation.controller.DemoScenario;
 import dronesimulation.controller.Demonstration;
 import dronesimulation.controller.Demonstrations;
+import dronesimulation.controller.FleetEdits;
 import dronesimulation.controller.HoverFacade;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.DroneSnapshot;
@@ -21,6 +22,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import javafx.animation.AnimationTimer;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
@@ -80,14 +82,16 @@ public final class HoverApp extends Application implements SimulationView {
    *
    * @param hover the simulation
    * @param screenshot if not {@code null}, save pictures of the views here and close
-   * @param screenshotAt how many simulated seconds to wait before the pictures
+   * @param screenshotAt how many simulated seconds to wait before the pictures; they are taken
+   *     earlier if the outcome card stops the run first
    * @param reportAt after how many simulated seconds to pause and show the outcome card, if the
-   *     drones have not all come down before
+   *     drones have not all come down, and the demonstration has not reached its outcome, before
    * @param seed the seed of the demo's gusts
    * @param wind the demo's steady wind speed, in m/s
+   * @param demo the demonstration to start on, from 1, or 0 to choose from the seed and wind
    */
   public record Setup(HoverFacade hover, Path screenshot, double screenshotAt, double reportAt,
-      long seed, double wind) {
+      long seed, double wind, int demo) {
 
     /**
      * Checks the setup.
@@ -115,6 +119,10 @@ public final class HoverApp extends Application implements SimulationView {
   private SidePanel panel;
   private ScenarioCard scenario;
   private Demonstration demonstration;
+  /** The drones the user added to the demonstration or took away. */
+  private FleetEdits fleet = FleetEdits.NONE;
+  private long runSeed;
+  private double runWind;
   private OutcomeCard card;
   private Label clock;
   private Label status;
@@ -161,18 +169,27 @@ public final class HoverApp extends Application implements SimulationView {
     twoD.setPadding(new Insets(52, 0, 0, 0)); // room for the view switcher
     plans = twoD;
     viewArea = new StackPane(pane3d);
-    // A seed or wind given on the command line is for the town: start in free flight with it.
-    // Otherwise start on the first demonstration.
+    // A demonstration asked for on the command line starts with the seed and wind given.
+    // Otherwise a seed or wind given is for the town: start in free flight with it; and with
+    // neither, start on the first demonstration.
     boolean custom = setup.seed() != DemoScenario.DEFAULT_SEED
         || Math.abs(setup.wind() - DemoScenario.DEFAULT_WIND) > 1e-9;
-    demonstration = custom ? Demonstrations.FREE : Demonstrations.ALL.get(0);
+    if (setup.demo() > 0) {
+      demonstration = Demonstrations.ALL.get(setup.demo() - 1);
+      custom = true;
+    } else {
+      demonstration = custom ? Demonstrations.FREE : Demonstrations.ALL.get(0);
+    }
     long seed = custom ? setup.seed() : demonstration.seed();
     double wind = custom ? setup.wind() : demonstration.wind();
+    runSeed = seed;
+    runWind = wind;
     hover.load(demonstration.factory(seed, wind));
     scenario = new ScenarioCard(seed, wind, this::newRun);
     DemonstrationCard demos = new DemonstrationCard(Demonstrations.ALL, demonstration,
         this::pickDemonstration);
-    panel = new SidePanel(selection, palette, this::follow, demos, scenario,
+    FleetCard fleetCard = new FleetCard(selection, this::addDrone, this::removeDrone);
+    panel = new SidePanel(selection, palette, this::follow, demos, scenario, fleetCard,
         new MissionEditorCard.Actions(hover::checkMission, hover::flyMission));
     card = new OutcomeCard(this::replay);
     toasts = new Toasts();
@@ -349,10 +366,14 @@ public final class HoverApp extends Application implements SimulationView {
     if (sent) {
       WorldSnapshot now = hover.snapshot();
       // the drone's own target: a plane circles no lower than 15 m, so the point may be raised
-      Vector3D to = now.drones().stream().filter(d -> d.id().equals(id)).findFirst()
-          .map(DroneSnapshot::target).orElse(target);
-      toasts.show(String.format(Locale.ROOT, "%s sent to (%.0f, %.0f, %.0f)", id, to.x(), to.y(),
-          to.z()), StatusLines.colourOf(FlightEvent.Kind.ORDERED));
+      Optional<DroneSnapshot> drone = now.drones().stream().filter(d -> d.id().equals(id))
+          .findFirst();
+      Vector3D to = drone.map(DroneSnapshot::target).orElse(target);
+      // a drone on a mission takes the point as a detour and then goes back to its mission
+      String then = drone.filter(d -> !d.missionStep().isEmpty()).isPresent()
+          ? ", then back to its mission" : "";
+      toasts.show(String.format(Locale.ROOT, "%s sent to (%.0f, %.0f, %.0f)%s", id, to.x(),
+          to.y(), to.z(), then), StatusLines.colourOf(FlightEvent.Kind.ORDERED));
       show(now);
     } else {
       toasts.show(id + " cannot be sent: it is not flying, or it is a plane that is landing",
@@ -524,25 +545,57 @@ public final class HoverApp extends Application implements SimulationView {
   /** Starts the demonstration the user picked, with its own seed and wind. */
   private void pickDemonstration(Demonstration picked) {
     demonstration = picked;
+    fleet = FleetEdits.NONE; // drones added to the last demonstration do not carry over
     scenario.show(picked.seed(), picked.wind());
-    WorldSnapshot start = hover.load(picked.factory(picked.seed(), picked.wind()));
-    furthest = 0;
-    knownEvents = List.of();
-    eventsSeen = 0;
     selection.set(null);
-    show(start);
+    startRun(picked.seed(), picked.wind());
     toasts.show("Demonstration: " + picked.title(), "#FFCD75");
   }
 
   /** Starts a new run of the current demonstration with another seed or wind. */
   private void newRun(long seed, double wind) {
-    WorldSnapshot start = hover.load(demonstration.factory(seed, wind));
+    startRun(seed, wind);
+    toasts.show(String.format(Locale.ROOT, "New run: seed %d, wind %.1f m/s", seed, wind),
+        "#38BDF8");
+  }
+
+  /** Starts the current demonstration from the beginning, with the user's drones. */
+  private void startRun(long seed, double wind) {
+    runSeed = seed;
+    runWind = wind;
+    WorldSnapshot start = hover.load(fleet.apply(demonstration.factory(seed, wind)));
     furthest = 0;
     knownEvents = List.of();
     eventsSeen = 0;
     show(start);
-    toasts.show(String.format(Locale.ROOT, "New run: seed %d, wind %.1f m/s", seed, wind),
-        "#38BDF8");
+  }
+
+  /**
+   * Adds a drone the user asked for, with the next free id, and starts the run again.
+   *
+   * @param asked the drone, whose id is replaced
+   * @return why it cannot be added, or an empty string if it was
+   */
+  private String addDrone(FleetEdits.Added asked) {
+    FleetEdits.Added drone = new FleetEdits.Added(asked.type(), fleet.nextId(latest), asked.x(),
+        asked.y(), asked.payload());
+    String problem = fleet.problem(drone, latest);
+    if (!problem.isEmpty()) {
+      return problem;
+    }
+    fleet = fleet.add(drone);
+    startRun(runSeed, runWind);
+    selection.set(drone.id());
+    toasts.show(drone.id() + " added: the run starts again", "#38BDF8");
+    return "";
+  }
+
+  /** Takes a drone away and starts the run again without it. */
+  private void removeDrone(String id) {
+    fleet = fleet.remove(id);
+    selection.set(null);
+    startRun(runSeed, runWind);
+    toasts.show(id + " removed: the run starts again", "#38BDF8");
   }
 
   /** Jumps to a moment of the run, replaying it exactly. */
@@ -582,11 +635,14 @@ public final class HoverApp extends Application implements SimulationView {
     side.update(snapshot);
     panel.update(snapshot);
     if (!reported && !card.showing()
-        && (snapshot.time() >= setup.reportAt() || hover.report().finished())) {
+        && (snapshot.time() >= setup.reportAt() || hover.report().finished()
+            || demonstration.outcomeReached(snapshot))) {
       reported = true;
       showReport();
     }
-    if (setup.screenshot() != null && !shooting && snapshot.time() >= setup.screenshotAt()) {
+    // the outcome card pauses the run, so time stops: take the pictures then if not yet taken
+    if (setup.screenshot() != null && !shooting
+        && (snapshot.time() >= setup.screenshotAt() || reported)) {
       shooting = true;
       takeScreenshots();
     }

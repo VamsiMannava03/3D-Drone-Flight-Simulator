@@ -72,6 +72,49 @@ public class DemonstrationsTest {
   }
 
   @Test
+  public void theDeliveryDropsItsParcelAndComesHomeOnLowBatteryInAnyWind() {
+    for (double wind : new double[] {0, Demonstrations.DELIVERY.wind(), DemoScenario.MAX_WIND}) {
+      Demonstration demo = Demonstrations.DELIVERY;
+      SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), wind));
+      double before = engine.snapshot().drones().get(0).mass();
+      for (int step = 0; step < 12_000 && !demo.finished(engine.snapshot()); step++) {
+        engine.step();
+      }
+      WorldSnapshot end = engine.snapshot();
+      DroneSnapshot d1 = end.drones().get(0);
+      assertTrue(demo.finished(end), "wind " + wind + ": " + demo.progress(end));
+      assertEquals(before - Demonstrations.PARCEL, d1.mass(), 1e-9);
+      assertEquals("LANDED", d1.state(), "wind " + wind);
+      assertTrue(d1.position().subtract(d1.home()).magnitude() < 1.5, "landed at " + d1.position());
+      List<FlightEvent.Kind> kinds = end.events().stream().map(FlightEvent::kind).toList();
+      int low = kinds.indexOf(FlightEvent.Kind.LOW_BATTERY);
+      assertTrue(kinds.indexOf(FlightEvent.Kind.PAYLOAD_DROPPED) < low, kinds.toString());
+      assertEquals(FlightEvent.Kind.RETURN_HOME, kinds.get(low + 1), kinds.toString());
+    }
+  }
+
+  @Test
+  public void stepsTickOffInOrder() {
+    for (Demonstration demo : Demonstrations.ALL) {
+      SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), demo.wind()));
+      for (int step = 0; step < 12_000 && !demo.finished(engine.snapshot()); step++) {
+        engine.step();
+        if (step % 25 == 0) {
+          List<Boolean> progress = demo.progress(engine.snapshot());
+          boolean open = false;
+          for (Boolean done : progress) {
+            if (Boolean.FALSE.equals(done)) {
+              open = true;
+            } else if (Boolean.TRUE.equals(done)) {
+              assertFalse(open, demo.title() + " ticked a step after an open one: " + progress);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   public void noStepIsDoneAtTheStart() {
     for (Demonstration demo : Demonstrations.ALL) {
       WorldSnapshot start =
@@ -156,5 +199,30 @@ public class DemonstrationsTest {
         () -> new Demonstration("t", "p", one, "o", 0, 1, none).factory(1, 99));
     assertThrows(NullPointerException.class,
         () -> new Demonstration("t", "p", one, "o", 0, 1, none).progress(null));
+  }
+
+  @Test
+  public void theRouteRoundTheZoneStaysOnItsNorthSide() {
+    NoFlyZone zone = DemoScenario.zones().get(0);
+    List<Vector3D> route = Demonstrations.roundTheNorth(zone, Demonstrations.ZONE_MARGIN, 15);
+    assertTrue(route.stream().allMatch(p -> p.y() >= zone.centreY() - 1e-9), route.toString());
+  }
+
+  @Test
+  public void theMiddleOfTheRouteIsDueNorthOfTheZone() {
+    NoFlyZone zone = DemoScenario.zones().get(0);
+    List<Vector3D> route = Demonstrations.roundTheNorth(zone, Demonstrations.ZONE_MARGIN, 15);
+    assertEquals(zone.centreX(), route.get(route.size() / 2).x(), 1e-9);
+  }
+
+  @Test
+  public void theDeliveryReachesItsOutcomeOnlyOnceTheDroneIsHomeAfterTheSixtySecondMark() {
+    SimulationEngine engine = new SimulationEngine(Demonstrations.DELIVERY.factory(
+        Demonstrations.DELIVERY.seed(), Demonstrations.DELIVERY.wind()));
+    while (!Demonstrations.DELIVERY.outcomeReached(engine.snapshot())
+        && engine.snapshot().time() < 120) {
+      engine.step();
+    }
+    assertEquals(76.4, engine.snapshot().time(), 1.0);
   }
 }

@@ -18,6 +18,8 @@ import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import dronesimulation.model.missions.LandStep;
+import java.util.ArrayList;
 
 /** Tests for {@link SimulationEngine#flyTo} and {@link SimulationEngine#seek}. */
 public class OrdersTest {
@@ -126,34 +128,43 @@ public class OrdersTest {
   }
 
   @Test
-  public void aPlaneSentWhileTakingOffCirclesThePointInsteadOfCrashing() {
+  public void aPlaneSentWhileTakingOffFliesThereThenFinishesItsMission() {
     SimulationEngine engine = demo();
     run(engine, 500);
     assertEquals("TAKING_OFF", drone(engine, "p1").state());
 
     assertTrue(engine.flyTo("p1", new Vector3D(-150, -150, 30)));
-    run(engine, 6000);
+    assertEquals(new Vector3D(-150, -150, 30), drone(engine, "p1").target());
+    double closest = closestTo(engine, "p1", -150, -150, 20000);
 
+    assertTrue(closest < 60, "it reached the point: " + closest + " m");
     DroneSnapshot plane = drone(engine, "p1");
-    assertEquals("FLYING", plane.state());
-    assertEquals(new Vector3D(-150, -150, 30), plane.target());
-    double fromCentre = Math.hypot(plane.position().x() + 150, plane.position().y() + 150);
-    assertEquals(50, fromCentre, 5, "on its 50 m circle: " + plane.position());
-    assertEquals(30, plane.position().z(), 2);
+    assertEquals("LANDED", plane.state(), "then it went back to its mission and landed");
+    assertFalse(plane.crashed());
   }
 
   @Test
-  public void aPlaneSentLowCirclesAtItsLaunchHeight() {
+  public void aPlaneSentLowGoesAtItsLaunchHeight() {
     SimulationEngine engine = demo();
     run(engine, 1500); // it flies its mission at 30 m
 
     assertTrue(engine.flyTo("p1", new Vector3D(-200, -100, 4)));
-    run(engine, 6000);
 
-    DroneSnapshot plane = drone(engine, "p1");
-    assertEquals("FLYING", plane.state());
-    assertEquals(new Vector3D(-200, -100, 15), plane.target());
-    assertEquals(15, plane.position().z(), 2);
+    assertEquals(new Vector3D(-200, -100, 15), drone(engine, "p1").target());
+    assertTrue(engine.getEvents().getLast().detail().endsWith("then back to its mission"),
+        engine.getEvents().getLast().detail());
+  }
+
+  /** Runs the engine and returns how close the drone came to (x, y) across the ground. */
+  private static double closestTo(SimulationEngine engine, String id, double x, double y,
+      int steps) {
+    double closest = Double.MAX_VALUE;
+    for (int i = 0; i < steps; i++) {
+      engine.step();
+      Vector3D p = drone(engine, id).position();
+      closest = Math.min(closest, Math.hypot(p.x() - x, p.y() - y));
+    }
+    return closest;
   }
 
   @Test
@@ -316,5 +327,74 @@ public class OrdersTest {
 
     assertEquals(jumped.snapshot(), replayed.snapshot());
     assertNotEquals(straight.snapshot(), jumped.snapshot(), "the order changed the flight");
+  }
+
+  @Test
+  public void aResetForgetsTheOrdersOfTheLastRun() {
+    SimulationEngine engine = oneFlying();
+    run(engine, 100);
+    engine.flyTo("q1", SPOT);
+    engine.reset();
+
+    run(engine, 200);
+
+    assertNotEquals(SPOT, drone(engine, "q1").target());
+  }
+
+  @Test
+  public void twoOrdersGivenAtOneStepAreBothGivenAgainAfterASeek() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+            Vector3D.ZERO), NullFlightController.INSTANCE))));
+    run(engine, 10);
+    MissionPlan hop = new MissionPlan(List.of(new TakeOffStep(5), new HoverStep(1),
+        new LandStep()));
+    engine.flyMission("q1", hop);
+    engine.flyMission("q1", new MissionPlan(List.of(new TakeOffStep(8), new LandStep())));
+    run(engine, 100);
+    List<FlightEvent> before = engine.getEvents();
+
+    engine.seek(0);
+    engine.seek(1.1);
+
+    assertEquals(before, engine.getEvents());
+  }
+
+  @Test
+  public void seekingToNowRepeatsNoEvents() {
+    SimulationEngine engine = demo();
+    run(engine, 300);
+    List<Object> heard = new ArrayList<>();
+    engine.subscribe(heard::add);
+
+    engine.seek(engine.getTime());
+
+    assertEquals(List.of(), heard);
+  }
+
+  @Test
+  public void aDroneInAScenarioWithoutAirDragCanBeGivenAMission() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
+        List.of(new Pilot(new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+            Vector3D.ZERO), NullFlightController.INSTANCE))));
+    engine.flyMission("q1", new MissionPlan(List.of(new TakeOffStep(5), new LandStep())));
+    run(engine, 100);
+    assertEquals("TAKING_OFF", drone(engine, "q1").state());
+  }
+
+  @Test
+  public void aWreckThatFallsOntoARoofLiesStillThere() {
+    // q1 hovers above Wall's 20 m roof with no controller, so it drops onto it and crashes
+    SimulationEngine engine = new SimulationEngine(clock -> {
+      Quadcopter q1 = new Quadcopter("q1", 1.5, 30, 0.3, new DragArea(0.02, 0.05),
+          new Vector3D(10, 0, 23));
+      q1.takeOff();
+      q1.climbComplete();
+      return new Scenario(List.of(new Gravity()),
+          List.of(new Pilot(q1, NullFlightController.INSTANCE)),
+          List.of(Building.block("Wall", 10, 0, 2, 20, 20)));
+    });
+    run(engine, 300);
+    assertEquals(Vector3D.ZERO, drone(engine, "q1").velocity());
   }
 }
