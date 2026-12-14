@@ -72,9 +72,22 @@ public final class HoverFacade {
   }
 
   /**
-   * Starts the scenario again from the beginning.
+   * Runs the same run again from the beginning: the same drones, wind and seed, with the
+   * user's orders (missions and points) given again at the moments they were first given, so
+   * the run is identical (FR19).
    *
-   * @return the snapshot of the fresh start
+   * @return the snapshot at the start
+   */
+  public WorldSnapshot rerun() {
+    engine.seek(0);
+    return engine.snapshot();
+  }
+
+  /**
+   * Starts the run again from the beginning and forgets the orders given to its drones, so it
+   * plays as the scenario alone would.
+   *
+   * @return the snapshot of the fresh run
    */
   public WorldSnapshot reset() {
     engine.reset();

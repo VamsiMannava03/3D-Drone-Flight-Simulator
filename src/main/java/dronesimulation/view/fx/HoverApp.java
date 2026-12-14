@@ -254,7 +254,9 @@ public final class HoverApp extends Application implements SimulationView {
 
     play = iconButton(Icons.PAUSE, "Pause or resume (Space)", this::togglePause);
     Button step = iconButton(Icons.STEP, "One 0.01 s step (S)", () -> show(hover.stepOnce()));
-    Button reset = iconButton(Icons.RESET, "Start the run again (R)", this::restart);
+    Button reset = iconButton(Icons.RESET,
+        "Run it again from the start, with your orders: it plays exactly the same (R)",
+        this::restart);
     HBox transport = group(play, step, reset);
 
     Label speedName = new Label("Speed");
@@ -534,12 +536,12 @@ public final class HoverApp extends Application implements SimulationView {
     show(hover.snapshot());
   }
 
-  /** Throws the run away, with its orders and its timeline, and starts it again. */
+  /**
+   * Runs the same run again from the start: the same drones, wind and the user's orders, so it
+   * plays exactly as before. Picking a demonstration again starts afresh without the orders.
+   */
   private void restart() {
-    WorldSnapshot start = hover.reset();
-    furthest = 0;
-    knownEvents = List.of();
-    show(start);
+    show(hover.rerun());
   }
 
   /** Starts the demonstration the user picked, with its own seed and wind. */

@@ -87,7 +87,8 @@ dithered sky. The panels use square corners, hard shadows, a small retro palette
 bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License, see
 `src/main/resources/dronesimulation/view/fx/fonts/`).
 
-- **Top bar:** pause or resume, one 0.01 s step, start again, speed from 1/4x to 8x,
+- **Top bar:** pause or resume, one 0.01 s step, run again (from the start, with your missions
+  and orders, so it plays exactly the same), speed from 1/4x to 8x,
   **Report**, **?** for help, a LIVE or PAUSED chip and the clock.
 - **3D view or Top and side views**, switched at the top left. Click a drone to select it,
   double-click it to follow it, and double-click the ground to send the selected drone there
@@ -115,7 +116,7 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
 
 | Keys | |
 |---|---|
-| Space, S, R | pause or resume, one step, start again |
+| Space, S, R | pause or resume, one step, run again with your orders |
 | + and - | faster or slower |
 | Left and Right (Shift: 10 s), Home, End | move along the timeline |
 | 1 to 9, Tab | select a drone |

@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.missions.LandStep;
 
 /** Tests for {@link HoverFacade}. */
 public class HoverFacadeTest {
@@ -155,5 +156,37 @@ public class HoverFacadeTest {
         List.of(new Gravity()), List.of(new Pilot(new Quadcopter("q1", 1.5, 30, 0.3,
             new DragArea(0.02, 0.05), Vector3D.ZERO), NullFlightController.INSTANCE)))));
     assertFalse(parked.flyTo("q1", new Vector3D(5, 5, 10)));
+  }
+
+  /** A parked quadcopter, sent on a hop at 0.5 s, run to 6 s. */
+  private static HoverFacade hopAtHalfASecond() {
+    HoverFacade parked = new HoverFacade(new SimulationEngine(clock -> new Scenario(
+        List.of(new Gravity()), List.of(new Pilot(new Quadcopter("q1", 1.5, 30, 0.3,
+            new DragArea(0.02, 0.05), Vector3D.ZERO), NullFlightController.INSTANCE)))));
+    for (int i = 0; i < 50; i++) {
+      parked.stepOnce();
+    }
+    parked.flyMission("q1", new MissionPlan(List.of(new TakeOffStep(5), new LandStep())));
+    for (int i = 0; i < 550; i++) {
+      parked.stepOnce();
+    }
+    return parked;
+  }
+
+  @Test
+  public void aRerunGoesBackToTheStart() {
+    HoverFacade hover = hopAtHalfASecond();
+    assertEquals(0, hover.rerun().time());
+  }
+
+  @Test
+  public void aRerunGivesTheUsersOrdersAgainSoTheRunIsTheSame() {
+    HoverFacade hover = hopAtHalfASecond();
+    List<FlightEvent> first = hover.snapshot().events();
+    hover.rerun();
+    for (int i = 0; i < 600; i++) {
+      hover.stepOnce();
+    }
+    assertEquals(first, hover.snapshot().events());
   }
 }
