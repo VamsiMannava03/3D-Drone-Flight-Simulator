@@ -2,6 +2,7 @@ package dronesimulation.view.fx;
 
 import dronesimulation.model.engine.DroneReport;
 import dronesimulation.model.engine.FlightReport;
+import dronesimulation.view.panel.MissionSummary;
 import dronesimulation.view.panel.OutcomeLines;
 import java.util.List;
 import java.util.Locale;
@@ -20,13 +21,18 @@ import javafx.scene.paint.Color;
 import javafx.util.Duration;
 
 /**
- * The card shown over the views at the end of a run: the headline outcome, stat tiles, and a
- * table of how each drone's flight went, with buttons to replay the run or close the card. It
- * pops in with a short animation and only reads the report it is given.
+ * The card shown over the views at the end of a run: the mission's verdict and its goals ticked
+ * or missed, the headline outcome, stat tiles, a table of how each drone's flight went and one of
+ * what each achieved (parcel, sent home, battery, crash, no-fly zones), with buttons to replay
+ * the run or close the card. It pops in with a short animation and only reads what it is given.
  */
 final class OutcomeCard extends VBox {
 
   private final Label title = new Label();
+  private final Label verdict = new Label();
+  private final Label reason = new Label();
+  private final VBox goals = new VBox(3);
+  private final GridPane mission = new GridPane();
   private final Label headline = new Label();
   private final HBox tiles = new HBox(10);
   private final GridPane table = new GridPane();
@@ -45,6 +51,12 @@ final class OutcomeCard extends VBox {
     headline.getStyleClass().add("outcome-headline");
     table.setHgap(22);
     table.setVgap(6);
+    mission.setHgap(22);
+    mission.setVgap(6);
+    verdict.getStyleClass().add("verdict");
+    reason.getStyleClass().add("verdict-reason");
+    reason.setWrapText(true);
+    reason.setMaxWidth(640);
     Button again = new Button("Replay", Icons.of(Icons.RESET));
     again.getStyleClass().add("primary");
     again.setDefaultButton(true);
@@ -58,17 +70,42 @@ final class OutcomeCard extends VBox {
     close.setOnAction(e -> hide());
     HBox buttons = new HBox(8, close, again);
     buttons.setAlignment(Pos.CENTER_RIGHT);
-    getChildren().addAll(title, headline, tiles, table, buttons);
+    getChildren().addAll(title, verdict, reason, goals, headline, tiles, table, mission,
+        buttons);
     hide();
   }
 
   /**
-   * Fills the card with a report and shows it.
+   * Fills the card with a report and what the mission achieved, and shows it.
    *
    * @param report the report
+   * @param summary the mission's verdict, goals and per-drone results
    */
-  void show(FlightReport report) {
+  void show(FlightReport report, MissionSummary summary) {
     title.setText(OutcomeLines.title(report));
+    verdict.setText(summary.verdict().headline());
+    verdict.getStyleClass().removeAll("good", "bad", "open");
+    verdict.getStyleClass().add(switch (summary.verdict()) {
+      case SUCCESS -> "good";
+      case FAILED -> "bad";
+      case OPEN -> "open";
+    });
+    reason.setText(summary.reason());
+    goals.getChildren().clear();
+    for (MissionSummary.Goal goal : summary.goals()) {
+      Label mark = new Label(goal.met() ? "OK" : "NO");
+      mark.getStyleClass().addAll("goal-mark", goal.met() ? "met" : "missed");
+      Label text = new Label(goal.text());
+      text.getStyleClass().add("goal-text");
+      text.setWrapText(true);
+      text.setMaxWidth(600);
+      HBox line = new HBox(8, mark, text);
+      line.setAlignment(Pos.CENTER_LEFT);
+      goals.getChildren().add(line);
+    }
+    goals.setVisible(!summary.goals().isEmpty());
+    goals.setManaged(!summary.goals().isEmpty());
+    fillMission(summary);
     headline.setText(report.headline());
     headline.getStyleClass().removeAll("good", "bad");
     headline.getStyleClass().add(report.crashes() == 0 ? "good" : "bad");
@@ -101,6 +138,36 @@ final class OutcomeCard extends VBox {
     setManaged(true);
     if (!wasShowing) {
       popIn();
+    }
+  }
+
+  private void fillMission(MissionSummary summary) {
+    mission.getChildren().clear();
+    for (int c = 0; c < MissionSummary.COLUMNS.size(); c++) {
+      Label heading = new Label(MissionSummary.COLUMNS.get(c).toUpperCase(Locale.ROOT));
+      heading.getStyleClass().add("table-head");
+      mission.add(heading, c, 0);
+    }
+    List<MissionSummary.DroneOutcome> drones = summary.drones();
+    for (int r = 0; r < drones.size(); r++) {
+      MissionSummary.DroneOutcome d = drones.get(r);
+      List<String> row = d.row();
+      for (int c = 0; c < row.size(); c++) {
+        Label cell = new Label(row.get(c));
+        cell.getStyleClass().add(c == 0 ? "mission-id" : "mono");
+        boolean bad = (c == 1 && d.parcel() == MissionSummary.ParcelFate.REFUSED)
+            || (c == 3 && d.battery() < 0.2) || (c == 4 && d.crashed())
+            || (c == 5 && d.zoneEntries() > 0);
+        boolean good = c == 1 && d.parcel() == MissionSummary.ParcelFate.DELIVERED;
+        if (bad) {
+          cell.getStyleClass().add("crash-text");
+        } else if (good) {
+          cell.getStyleClass().add("good-text");
+        } else if (c == 2 && d.sentHome()) {
+          cell.getStyleClass().add("home-text");
+        }
+        mission.add(cell, c, r + 1);
+      }
     }
   }
 

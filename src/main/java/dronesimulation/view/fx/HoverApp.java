@@ -16,6 +16,7 @@ import dronesimulation.view.SimulationView;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
 import dronesimulation.view.panel.EventAlerts;
+import dronesimulation.view.panel.MissionSummary;
 import dronesimulation.view.panel.StatusLines;
 import dronesimulation.view.scene.World3D;
 import java.awt.image.BufferedImage;
@@ -573,8 +574,11 @@ public final class HoverApp extends Application implements SimulationView {
     if (!hover.snapshot().paused()) {
       hover.togglePause();
     }
-    card.show(hover.report());
-    show(hover.snapshot());
+    WorldSnapshot now = hover.snapshot();
+    card.show(hover.report(), MissionSummary.of(now,
+        demonstration.steps().stream().map(Demonstration.Step::text).toList(),
+        demonstration.progress(now)));
+    show(now);
   }
 
   /** Starts the run again from the beginning and lets it play. */
