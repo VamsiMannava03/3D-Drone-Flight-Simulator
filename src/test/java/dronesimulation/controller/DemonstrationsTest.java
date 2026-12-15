@@ -13,6 +13,7 @@ import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.physics.Compass;
 import dronesimulation.model.world.NoFlyZone;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -73,7 +74,10 @@ public class DemonstrationsTest {
 
   @Test
   public void theDeliveryDropsItsParcelAndComesHomeOnLowBatteryInAnyWind() {
-    for (double wind : new double[] {0, Demonstrations.DELIVERY.wind().speed(), DemoScenario.MAX_WIND}) {
+    Wind usual = Demonstrations.DELIVERY_WIND;
+    for (Wind wind : List.of(Wind.CALM, usual, usual.withSpeed(DemoScenario.MAX_WIND),
+        usual.withFrom(Compass.EAST), usual.withFrom(Compass.NORTH),
+        usual.withFrom(Compass.SOUTH_EAST).withGusts(Wind.Gusts.STRONG))) {
       Demonstration demo = Demonstrations.DELIVERY;
       SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), wind));
       double before = engine.snapshot().drones().get(0).mass();
@@ -223,6 +227,6 @@ public class DemonstrationsTest {
         && engine.snapshot().time() < 120) {
       engine.step();
     }
-    assertEquals(76.4, engine.snapshot().time(), 1.0);
+    assertEquals(75.1, engine.snapshot().time(), 1.0);
   }
 }

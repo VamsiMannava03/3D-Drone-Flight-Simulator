@@ -50,7 +50,7 @@ public final class Demonstrations {
   static final double DELIVERY_SAFE_HEIGHT = 15;
 
   /** How long the delivery drone hovers after the drop, in s. */
-  static final double DELIVERY_HOVER = 20;
+  static final double DELIVERY_HOVER = 10;
 
   /** The delivery's first waypoint, far out over the fields south-west of town. */
   static final Vector3D FAR_POINT = new Vector3D(-80, -60, 15);
@@ -92,7 +92,7 @@ public final class Demonstrations {
   /** The delivery from the requirements' use case: a payload drop, then home on low battery. */
   public static final Demonstration DELIVERY = new Demonstration("Delivery and return home",
       "A quadcopter carries a 0.5 kg parcel through a 5 m/s wind: take off, fly out over the"
-          + " fields, drop the parcel at the edge of town, hover 20 s, come back and land. Its"
+          + " fields, drop the parcel at the edge of town, hover 10 s, come back and land. Its"
           + " battery is small: when it drops below 20 % the drone abandons the rest of the"
           + " mission and flies home by itself.",
       List.of(
