@@ -40,6 +40,13 @@ public interface Drone extends PhysicsBody {
   double getBatteryLevel();
 
   /**
+   * Returns how much energy the battery holds when full.
+   *
+   * @return the capacity in watt-hours
+   */
+  double getBatteryCapacity();
+
+  /**
    * Returns the maximum thrust the drone can produce.
    *
    * @return the thrust in newtons

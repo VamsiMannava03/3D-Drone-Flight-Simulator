@@ -20,6 +20,7 @@ public class NullDroneTest {
     assertEquals("none", drone.getId());
     assertEquals(0, drone.getBatteryLevel(), 0);
     assertEquals(0, drone.getMaxThrust(), 0);
+    assertEquals(0, drone.getBatteryCapacity(), 0);
     assertEquals(0, drone.getRadius(), 0);
     assertEquals(0, drone.getThrottle(), 0);
     assertEquals(Vector3D.UP, drone.getThrustDirection());

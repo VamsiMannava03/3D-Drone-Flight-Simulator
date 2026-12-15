@@ -40,6 +40,7 @@ public class DroneBuilderTest {
     assertInstanceOf(Quadcopter.class, drone);
     assertEquals(2, drone.getMass(), 0);
     assertEquals(40, drone.getMaxThrust(), 0);
+    assertEquals(1, drone.getBatteryCapacity(), 0);
     assertEquals(0.5, drone.getRadius(), 0);
     assertSame(drag, drone.getDragArea());
     assertEquals(new Vector3D(1, 2, 3), drone.getPosition());

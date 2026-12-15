@@ -111,7 +111,8 @@ public final class Demonstrations {
               s -> happened(s, "d1", FlightEvent.Kind.RETURN_HOME)
                   && happened(s, "d1", FlightEvent.Kind.LANDED)
                   && drone(s, "d1").map(d -> !d.crashed()).orElse(false)),
-          Step.tryThis("Watch d1's card: the mass drops from 2.00 to 1.50 kg at the drop"),
+          Step.tryThis("Watch d1's card: at the drop its mass falls from 2.00 to 1.50 kg, and the"
+              + " throttle it needs to hover falls with it"),
           Step.tryThis("Try Storm: it still gets home, and the report shows what it cost")),
       "The parcel is delivered, the low battery is caught in time, and d1 lands home; the log"
           + " shows the drop, the warning, the return-home decision and the landing.",

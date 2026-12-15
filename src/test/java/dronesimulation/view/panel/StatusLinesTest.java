@@ -137,4 +137,48 @@ public class StatusLinesTest {
     assertEquals("1.50 kg  ·  no mission", StatusLines.massAndStep(free));
     assertEquals("no mission", StatusLines.missionStep(free));
   }
+
+  private static DroneSnapshot specced(double mass, double maxThrust, double capacity) {
+    return new DroneSnapshot("q1", "Quadcopter", "FLYING", true, false, Vector3D.ZERO,
+        Vector3D.ZERO, Vector3D.UP, 0.5, 1, 0.3, mass, Vector3D.ZERO, null, "", maxThrust,
+        capacity);
+  }
+
+  @Test
+  public void theSpecsLineShowsThrustBatteryAndTheThrottleToHover() {
+    // 2 kg * 9.81 / 40 N = 49 %
+    assertEquals("max 40.0 N  \u00B7  50.0 Wh  \u00B7  hovers at 49 %",
+        StatusLines.specs(specced(2, 40, 50)));
+  }
+
+  @Test
+  public void droppingAPayloadLowersTheThrottleToHover() {
+    assertEquals("49 %", StatusLines.hoverThrottle(specced(2, 40, 50)));
+    assertEquals("37 %", StatusLines.hoverThrottle(specced(1.5, 40, 50)));
+  }
+
+  @Test
+  public void aDroneHeavierThanItsThrustCannotHover() {
+    assertEquals("100 %", StatusLines.hoverThrottle(specced(40 / 9.81, 40, 50)));
+    assertEquals("too heavy to hover", StatusLines.hoverThrottle(specced(4.1, 40, 50)));
+  }
+
+  @Test
+  public void withoutSpecsThereIsNoSpecsLine() {
+    DroneSnapshot unknown = drone(1, true, false);
+    assertEquals("", StatusLines.specs(unknown));
+    assertEquals("unknown", StatusLines.hoverThrottle(unknown));
+    assertEquals(9, StatusLines.of(unknown).size());
+  }
+
+  @Test
+  public void theDetailsListTheSpecsAfterTheMass() {
+    List<List<String>> rows = StatusLines.of(specced(2, 40, 50));
+    assertEquals(12, rows.size());
+    assertEquals(List.of("Mass", "2.00 kg"), rows.get(2));
+    assertEquals(List.of("Max thrust", "40.0 N"), rows.get(3));
+    assertEquals(List.of("Battery capacity", "50.0 Wh"), rows.get(4));
+    assertEquals(List.of("Hover throttle", "49 %"), rows.get(5));
+    assertEquals("Altitude", rows.get(6).get(0));
+  }
 }

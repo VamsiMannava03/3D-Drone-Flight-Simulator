@@ -104,7 +104,8 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
   **Adjust** card (five wind speeds from calm to storm, the direction the wind comes from, the
   gusts from none to strong, and the seed with a dice button, which only matters when there are
   gusts; changing them starts the demonstration again), a live card per drone (state, height, speed, distance to
-  go, mass, current mission step, throttle and battery; click to select, double-click to follow),
+  go, mass, current mission step, its specifications (max thrust, battery capacity and the
+  throttle it needs to hover, which falls when it drops a payload), throttle and battery; click to select, double-click to follow),
   the **Fleet** controls (add a quadcopter or hexacopter where you say, with an optional payload,
   or remove the selected drone; the run starts again with the new drones), the **Mission**
   editor (it says whether the selected drone is in the air or on the ground, flags the steps it
@@ -206,7 +207,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1238 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1243 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Mutation testing (PIT):** `./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`
   changes one line of the model, controller and panel code at a time (a comparison, a return
   value, a calculation) and checks that a test fails; the report is in `target/pit-reports/`.

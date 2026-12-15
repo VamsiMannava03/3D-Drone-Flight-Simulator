@@ -36,6 +36,11 @@ public final class NullDrone implements Drone {
   }
 
   @Override
+  public double getBatteryCapacity() {
+    return 0;
+  }
+
+  @Override
   public double getMaxThrust() {
     return 0;
   }

@@ -24,11 +24,14 @@ import java.util.Objects;
  * @param target where its controller is flying it, or {@code null} if it has no point target
  * @param missionStep the mission step it is flying, such as {@code "goto 10.0 5.0 15.0"}, or an
  *     empty string if it is not on a mission
+ * @param maxThrust the most thrust it can make, in newtons; 0 if not known
+ * @param batteryCapacity how much energy its battery holds when full, in watt-hours; 0 if not
+ *     known
  */
 public record DroneSnapshot(String id, String type, String state, boolean active,
     boolean crashed, Vector3D position, Vector3D velocity, Vector3D thrust, double throttle,
     double batteryLevel, double radius, double mass, Vector3D home, Vector3D target,
-    String missionStep) {
+    String missionStep, double maxThrust, double batteryCapacity) {
 
   /**
    * Checks the mission step.
@@ -37,6 +40,33 @@ public record DroneSnapshot(String id, String type, String state, boolean active
    */
   public DroneSnapshot {
     Objects.requireNonNull(missionStep, "missionStep must not be null");
+  }
+
+  /**
+   * A snapshot without the drone's specifications (max thrust and battery capacity are 0).
+   *
+   * @param id the drone's id
+   * @param type the drone's kind
+   * @param state the name of its lifecycle state
+   * @param active whether it is in the air and flying
+   * @param crashed whether it has crashed
+   * @param position where it is
+   * @param velocity how fast it moves
+   * @param thrust the thrust force it makes
+   * @param throttle its throttle, from 0 to 1
+   * @param batteryLevel its battery level, from 0 to 1
+   * @param radius its size
+   * @param mass its mass now
+   * @param home where it started
+   * @param target where its controller is flying it, or {@code null}
+   * @param missionStep the mission step it is flying, or an empty string
+   */
+  public DroneSnapshot(String id, String type, String state, boolean active, boolean crashed,
+      Vector3D position, Vector3D velocity, Vector3D thrust, double throttle,
+      double batteryLevel, double radius, double mass, Vector3D home, Vector3D target,
+      String missionStep) {
+    this(id, type, state, active, crashed, position, velocity, thrust, throttle, batteryLevel,
+        radius, mass, home, target, missionStep, 0, 0);
   }
 
   /**
@@ -90,6 +120,7 @@ public record DroneSnapshot(String id, String type, String state, boolean active
     return new DroneSnapshot(drone.getId(), drone.getClass().getSimpleName(),
         drone.getState().name(), drone.isActive(), drone.isCrashed(), drone.getPosition(),
         drone.getVelocity(), drone.getThrust(), drone.getThrottle(), drone.getBatteryLevel(),
-        drone.getRadius(), drone.getMass(), home, target, missionStep);
+        drone.getRadius(), drone.getMass(), home, target, missionStep, drone.getMaxThrust(),
+        drone.getBatteryCapacity());
   }
 }
