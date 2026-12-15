@@ -199,6 +199,8 @@
   -fx-padding: 1 5 1 5;
   -fx-effect: dropshadow(one-pass-box, rgba(14, 15, 24, 0.7), 0, 0, 2, 2);
 }
+/* a drone low on battery, flying home or crashed: a bigger tag in the phase's colour */
+.drone-tag:alert { -fx-font-size: 13px; -fx-border-width: 0 0 0 6; -fx-padding: 2 7 2 6; }
 
 /* ---- side panel ---- */
 .side-panel {
@@ -288,6 +290,16 @@
   -fx-background-color: #29366F;
 }
 .drone-card:crashed { -fx-opacity: 0.7; }
+/* low on battery or flying home: a thick border in the phase's colour (set inline) */
+.drone-card:alert { -fx-border-width: 3; }
+.drone-alert {
+  -fx-font-family: "Silkscreen";
+  -fx-font-size: 15px;
+  -fx-text-fill: #1A1C2C;
+  -fx-padding: 3 8 3 8;
+  -fx-alignment: center;
+}
+.battery-text:alert { -fx-font-size: 22px; -fx-min-width: 66; }
 .drone-name { -fx-font-family: "Silkscreen"; -fx-font-size: 13px; -fx-text-fill: white; }
 .drone-numbers { -fx-font-size: 16px; }
 .badge {

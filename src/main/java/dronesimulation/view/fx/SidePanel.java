@@ -81,7 +81,7 @@ final class SidePanel extends VBox {
       return;
     }
     demo.update(snapshot);
-    cards.update(snapshot.drones(), snapshot.zones());
+    cards.update(snapshot.drones(), snapshot.zones(), snapshot.events());
     chart.draw();
     missions.refresh(snapshot); // the drone moved on, so a step may have become possible or not
     List<FlightEvent> events = snapshot.events();

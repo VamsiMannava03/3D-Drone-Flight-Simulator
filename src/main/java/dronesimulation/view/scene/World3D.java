@@ -2,10 +2,12 @@ package dronesimulation.view.scene;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.panel.DronePalette;
+import dronesimulation.view.panel.DronePhase;
 import dronesimulation.view.panel.DroneSelection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,6 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import javafx.animation.AnimationTimer;
+import javafx.css.PseudoClass;
 import javafx.geometry.Point3D;
 import javafx.scene.AmbientLight;
 import javafx.scene.DirectionalLight;
@@ -82,6 +85,15 @@ public final class World3D extends StackPane {
   private static final double MIN_LINE_WIDTH = 0.18;
   private static final double PAD_RADIUS = 1.8;
   private static final double SELECTION_RING_RADIUS = 2.2;
+  private static final PseudoClass ALERT = PseudoClass.getPseudoClass("alert");
+  /** How fast the ring round a drone low on battery pulses, in radians a second. */
+  private static final double PULSE_RATE = 7;
+  /** How long a dash of the line home is, in m. */
+  private static final double HOME_DASH = 1.5;
+  /** How long the ripple where a parcel lands spreads for, in simulated seconds. */
+  private static final double RIPPLE_SECONDS = 1.8;
+  /** How far the ripple where a parcel lands spreads, in m. */
+  private static final double RIPPLE_RADIUS = 6;
   /** The trail's width at the drone, as a multiple of the line width. */
   private static final double TRAIL_PER_WIDTH = 1.8;
   /** How opaque the lines (pad rings, thrust, selection) are. */
@@ -159,6 +171,8 @@ public final class World3D extends StackPane {
   private List<NoFlyZone> zonesBuiltFor;
   private WorldSnapshot latest;
   private double lastTime = -1;
+  /** Real seconds since the view opened, for pulsing marks that pulse even when paused. */
+  private double pulseClock;
   private boolean following;
   private double dragX;
   private double dragY;
@@ -555,6 +569,7 @@ public final class World3D extends StackPane {
       });
       node.update(d, dt);
     }
+    pulseClock += dt;
     DroneSnapshot followed = selected();
     if (following && followed != null) {
       orbit.follow(DroneMotion.visualCentre(followed), dt);
@@ -612,6 +627,10 @@ public final class World3D extends StackPane {
           c -> new MeshBuilder());
       VoxelMarks.trail(marks, node.motion.trail(), width * TRAIL_PER_WIDTH);
       double[] centre = DroneMotion.visualCentre(d);
+      DronePhase phase = DronePhase.of(d, s.events());
+      if (phase == DronePhase.LOW_BATTERY || phase == DronePhase.RETURNING_HOME) {
+        drawPhase(byColour, d, centre, phase, width);
+      }
       if (d.payload() > 0 && !d.crashed()) { // the line the parcel hangs on
         Lines.segment(own, centre, Parcels.hangPoint(d), width * 0.5);
       }
@@ -630,6 +649,7 @@ public final class World3D extends StackPane {
             width);
       }
     }
+    drawDropRipples(byColour, s, width);
     show(byColour, lineMeshes, LINE_OPACITY);
     show(marksByColour, markMeshes, MARK_OPACITY);
   }
@@ -669,6 +689,65 @@ public final class World3D extends StackPane {
     }
   }
 
+  /**
+   * Marks a drone low on battery or on its way home: a ring round it that pulses in the phase's
+   * colour and, on the way home, a dashed line down to its pad and a pulsing ring on the pad, so
+   * the way home is easy to follow.
+   */
+  private void drawPhase(Map<Integer, MeshBuilder> byColour, DroneSnapshot d, double[] centre,
+      DronePhase phase, double width) {
+    MeshBuilder mark = byColour.computeIfAbsent(rgb(phase.colour()), c -> new MeshBuilder());
+    double beat = 0.5 + 0.5 * Math.sin(pulseClock * PULSE_RATE);
+    Lines.ring(mark, centre[0], centre[1], centre[2], SELECTION_RING_RADIUS * (1.2 + 0.5 * beat),
+        RING_SEGMENTS * 2, width * 1.6);
+    if (phase != DronePhase.RETURNING_HOME) {
+      return;
+    }
+    Vector3D home = d.home();
+    double[] pad = {home.x(), home.y(), 0.3};
+    double length = Math.sqrt(Math.pow(pad[0] - centre[0], 2) + Math.pow(pad[1] - centre[1], 2)
+        + Math.pow(pad[2] - centre[2], 2));
+    int dashes = (int) Math.min(80, Math.floor(length / HOME_DASH));
+    for (int i = 0; i < dashes; i += 2) { // every other piece, so the line is dashed
+      double a = (double) i / dashes;
+      double b = (double) (i + 1) / dashes;
+      Lines.segment(mark, lerp(centre, pad, a), lerp(centre, pad, b), width);
+    }
+    Lines.ring(mark, home.x(), home.y(), 0.15, PAD_RADIUS * (1.4 + 0.6 * beat),
+        RING_SEGMENTS * 2, width * 1.6);
+  }
+
+  /** A ring that spreads on the ground where a parcel just came down, for a moment. */
+  private void drawDropRipples(Map<Integer, MeshBuilder> byColour, WorldSnapshot s,
+      double width) {
+    List<Double> drops = s.events().stream()
+        .filter(e -> e.kind() == FlightEvent.Kind.PAYLOAD_DROPPED).map(FlightEvent::time)
+        .toList();
+    List<Vector3D> spots = s.parcels();
+    for (int i = 0; i < Math.min(drops.size(), spots.size()); i++) {
+      double age = s.time() - drops.get(i);
+      if (age < 0 || age > RIPPLE_SECONDS) {
+        continue;
+      }
+      double grown = age / RIPPLE_SECONDS;
+      MeshBuilder ring = byColour.computeIfAbsent(Parcels.TAPE, c -> new MeshBuilder());
+      Vector3D at = spots.get(i);
+      for (int k = 0; k < 2; k++) { // two rings, one after the other
+        double r = RIPPLE_RADIUS * Math.max(0.05, grown - k * 0.3);
+        Lines.ring(ring, at.x(), at.y(), 0.2, r, RING_SEGMENTS * 3, width * 1.4);
+      }
+    }
+  }
+
+  private static double[] lerp(double[] a, double[] b, double t) {
+    return new double[] {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t};
+  }
+
+  private static int rgb(String css) {
+    return Integer.parseInt(css.substring(1), 16);
+  }
+
   /** Draws the parcels the drones carry and the ones they have delivered, in lit cardboard. */
   private void drawParcels(WorldSnapshot s) {
     Map<Integer, MeshBuilder> built = Parcels.of(s);
@@ -702,7 +781,16 @@ public final class World3D extends StackPane {
           && at[1] <= getHeight();
       label.setVisible(onScreen);
       if (onScreen) {
-        label.setText(d.id() + "  " + d.state());
+        DronePhase phase = DronePhase.of(d, s.events());
+        boolean alert = phase != DronePhase.NORMAL;
+        label.setText(d.id() + "  " + (alert ? phase.tag(d) : d.state()));
+        label.pseudoClassStateChanged(ALERT, alert);
+        // inline, as the style sheet would win over a colour set from code
+        String style = alert ? "-fx-border-color: " + phase.colour() + "; -fx-text-fill: "
+            + phase.colour() + ";" : (String) label.getUserData();
+        if (!style.equals(label.getStyle())) { // restyling every frame would be slow
+          label.setStyle(style);
+        }
         label.relocate(at[0] + 8, at[1] - 20);
       }
     }
@@ -711,7 +799,8 @@ public final class World3D extends StackPane {
   private Label newLabel(DroneNode node) {
     Label label = new Label();
     label.getStyleClass().add("drone-tag");
-    label.setStyle(String.format("-fx-border-color: #%06X;", node.motion.colour()));
+    label.setUserData(String.format("-fx-border-color: #%06X;", node.motion.colour()));
+    label.setStyle((String) label.getUserData());
     labels.getChildren().add(label);
     return label;
   }
