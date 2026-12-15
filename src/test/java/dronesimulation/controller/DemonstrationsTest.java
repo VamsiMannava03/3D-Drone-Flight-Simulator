@@ -8,13 +8,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.controller.Demonstration.Step;
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.missions.DropPayloadStep;
+import dronesimulation.model.missions.GoToStep;
+import dronesimulation.model.missions.HoverStep;
+import dronesimulation.model.missions.LandStep;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.physics.Compass;
+import dronesimulation.model.physics.StepClock;
 import dronesimulation.model.world.NoFlyZone;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +45,9 @@ public class DemonstrationsTest {
   @Test
   public void everyDemonstrationReachesItsOutcome() {
     for (Demonstration demo : Demonstrations.ALL) {
+      if (demo == Demonstrations.EMPTY) {
+        continue; // it waits for the user: see theUseCaseCanBeFlownInTheEmptyWorld
+      }
       WorldSnapshot end = runToTheEnd(demo);
       List<Boolean> progress = demo.progress(end);
       for (int i = 0; i < progress.size(); i++) {
@@ -228,5 +240,44 @@ public class DemonstrationsTest {
       engine.step();
     }
     assertEquals(75.1, engine.snapshot().time(), 1.0);
+  }
+
+  @Test
+  public void theEmptyWorldHasOnlyTheGroundAndSendsDronesHome() {
+    Scenario scenario = Demonstrations.EMPTY.factory(1, Wind.CALM).apply(new StepClock());
+    assertEquals(List.of(), scenario.pilots());
+    assertEquals(List.of(), scenario.obstacles());
+    assertEquals(List.of(), scenario.zones());
+    assertEquals(ReturnHome.DEFAULT_HEIGHT, scenario.returnHomeHeight(), 0);
+    WorldSnapshot start = new SimulationEngine(Demonstrations.EMPTY.factory(1, Wind.CALM))
+        .snapshot();
+    assertEquals(Arrays.asList(false, null, null, false, false, false, null),
+        Demonstrations.EMPTY.progress(start));
+  }
+
+  @Test
+  public void theUseCaseCanBeFlownInTheEmptyWorld() {
+    // what the user does: add a quadcopter with a 0.5 kg parcel, set the wind, fly the mission
+    Demonstration demo = Demonstrations.EMPTY;
+    FleetEdits fleet = FleetEdits.NONE.add(
+        new FleetEdits.Added(DroneType.QUADCOPTER, "u1", 0, 0, Demonstrations.PARCEL));
+    SimulationEngine engine = new SimulationEngine(
+        fleet.apply(demo.factory(demo.seed(), Demonstrations.DELIVERY_WIND)));
+    assertEquals(Arrays.asList(true, null, null, false, false, false, null),
+        demo.progress(engine.snapshot()));
+    engine.flyMission("u1", new MissionPlan(List.of(new TakeOffStep(15),
+        new GoToStep(new Vector3D(-30, -20, 15)), new GoToStep(new Vector3D(10, -15, 15)),
+        new DropPayloadStep(), new HoverStep(10), new GoToStep(new Vector3D(0, 0, 15)),
+        new LandStep())));
+    for (int step = 0; step < 12_000 && !demo.finished(engine.snapshot()); step++) {
+      engine.step();
+    }
+    WorldSnapshot end = engine.snapshot();
+    assertTrue(demo.finished(end), demo.progress(end).toString());
+    assertTrue(demo.outcomeReached(end));
+    DroneSnapshot u1 = end.drones().get(0);
+    assertEquals(DroneType.QUADCOPTER.mass(), u1.mass(), 1e-9);
+    assertEquals("LANDED", u1.state());
+    assertTrue(u1.position().subtract(u1.home()).magnitude() < 1.5, u1.position().toString());
   }
 }

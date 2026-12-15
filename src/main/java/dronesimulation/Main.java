@@ -4,15 +4,19 @@ import dronesimulation.controller.DemoScenario;
 import dronesimulation.controller.Demonstration;
 import dronesimulation.controller.Demonstrations;
 import dronesimulation.controller.HoverFacade;
+import dronesimulation.controller.ReturnHome;
 import dronesimulation.controller.Wind;
+import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.physics.Compass;
+import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.view.TextView;
 import dronesimulation.view.fx.HoverApp;
 import dronesimulation.view.panel.OutcomeLines;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
+import java.util.function.Function;
 
 /**
  * Entry point for the Hover drone flight simulator.
@@ -24,7 +28,8 @@ import java.nio.file.Path;
  * demonstration reaches its outcome first),
  * {@code --wind=S} for the steady wind speed in m/s (0 to 12), {@code --wind-from=W} for where it
  * comes from (such as west or north-east), {@code --gusts=G} for none, light, moderate or strong
- * gusts, and {@code --demo=N} to start on
+ * gusts, {@code --return-home=on} or {@code off} to switch sending drones home on low battery
+ * (each demonstration has its own setting otherwise), and {@code --demo=N} to start on
  * demonstration N (1 for the first) instead of the town.
  */
 public final class Main {
@@ -50,12 +55,11 @@ public final class Main {
    */
   public static void main(String[] args) throws InterruptedException {
     Options options = Options.parse(args, GraphicsEnvironment.isHeadless());
-    HoverFacade hover = new HoverFacade(new SimulationEngine(options.demo() == 0
-        ? DemoScenario.factory(options.seed(), options.wind())
-        : options.demonstration().factory(options.seed(), options.wind())));
+    HoverFacade hover = new HoverFacade(new SimulationEngine(options.factory()));
     if (!options.text()) {
       HoverApp.open(new HoverApp.Setup(hover, options.screenshot(), options.screenshotAt(),
-          options.reportAt(), options.seed(), options.wind(), options.demo()));
+          options.reportAt(), options.seed(), options.wind(), options.demo(),
+          options.returnHome()));
       return;
     }
     TextView view = new TextView();
@@ -80,12 +84,28 @@ public final class Main {
    * @param reportAt when to stop and show the outcome, in simulated seconds
    * @param wind the wind: speed, direction and gusts
    * @param demo the demonstration to start on, from 1, or 0 for the town
+   * @param returnHome whether drones are sent home on low battery, or {@code null} to keep the
+   *     scenario's own setting
    */
   record Options(boolean text, long seed, Path screenshot, double screenshotAt, double reportAt,
-      Wind wind, int demo) {
+      Wind wind, int demo, Boolean returnHome) {
 
     private static final String USAGE = " (use text, gui, --seed=N, --screenshot=file.png, "
-        + "--screenshot-at=S, --report-at=S, --wind=S, --wind-from=W, --gusts=G, --demo=N)";
+        + "--screenshot-at=S, --report-at=S, --wind=S, --wind-from=W, --gusts=G, "
+        + "--return-home=on|off, --demo=N)";
+
+    /**
+     * Returns the factory of the scenario to run: the town or the demonstration, with the seed,
+     * wind and return-home setting asked for.
+     *
+     * @return the factory
+     */
+    Function<SimulationClock, Scenario> factory() {
+      Function<SimulationClock, Scenario> base = demo == 0
+          ? DemoScenario.factory(seed, wind)
+          : demonstration().factory(seed, wind);
+      return returnHome == null ? base : ReturnHome.set(base, returnHome);
+    }
 
     /**
      * Returns the demonstration to start on.
@@ -118,6 +138,7 @@ public final class Main {
       Compass from = null;
       Wind.Gusts gusts = null;
       int demo = 0;
+      Boolean returnHome = null;
       boolean seedGiven = false;
       for (String arg : args) {
         String value = arg.substring(arg.indexOf('=') + 1);
@@ -161,6 +182,12 @@ public final class Main {
           } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("--gusts: " + e.getMessage(), e);
           }
+        } else if (arg.startsWith("--return-home=")) {
+          if (!value.equalsIgnoreCase("on") && !value.equalsIgnoreCase("off")) {
+            throw new IllegalArgumentException(
+                "--return-home must be on or off, got \"" + value + "\"");
+          }
+          returnHome = value.equalsIgnoreCase("on");
         } else if (arg.startsWith("--demo=")) {
           int count = Demonstrations.ALL.size();
           demo = (int) number("--demo", value, 1, count, "from 1 to " + count);
@@ -181,7 +208,7 @@ public final class Main {
       wind = speed == null ? wind : wind.withSpeed(speed);
       wind = from == null ? wind : wind.withFrom(from);
       wind = gusts == null ? wind : wind.withGusts(gusts);
-      return new Options(text, seed, screenshot, screenshotAt, reportAt, wind, demo);
+      return new Options(text, seed, screenshot, screenshotAt, reportAt, wind, demo, returnHome);
     }
 
     /** Reads a finite number from min to max, or throws naming the option. */

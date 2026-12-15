@@ -216,14 +216,46 @@ public final class Demonstrations {
       DemoScenario.DEFAULT_WIND, DemoScenario.DEFAULT_SEED,
       (seed, wind, clock) -> DemoScenario.create(seed, wind, clock));
 
+  /**
+   * The requirements' use case from the very start: an empty world with only the ground, where
+   * the user adds a drone, sets the wind, builds a mission and flies it. Drones low on battery
+   * are sent home.
+   */
+  public static final Demonstration EMPTY = new Demonstration("Empty world: the use case",
+      "Only the ground: build the use case yourself. Add a quadcopter with a 0.5 kg payload, set"
+          + " the wind to 5 m/s from the west with light gusts, then give it a mission: take off"
+          + " to 15 m, two waypoints, drop the payload, hover 10 s, come back and land.",
+      List.of(
+          new Step("Add a quadcopter in the Fleet card, with a 0.5 kg payload",
+              s -> !s.drones().isEmpty()),
+          Step.tryThis("Check its specs on its card: mass, max thrust and battery capacity"),
+          Step.tryThis("In Adjust, pick Breezy (5 m/s), from the west, with light gusts"),
+          new Step("Build its mission in the Mission card, check it, and fly it",
+              s -> s.events().stream().anyMatch(e -> e.kind() == FlightEvent.Kind.TAKE_OFF)),
+          new Step("It drops the payload: lighter, it needs less thrust to hover",
+              s -> s.events().stream()
+                  .anyMatch(e -> e.kind() == FlightEvent.Kind.PAYLOAD_DROPPED)),
+          new Step("It lands safely",
+              s -> s.events().stream().anyMatch(e -> e.kind() == FlightEvent.Kind.LANDED)
+                  && s.drones().stream().noneMatch(DroneSnapshot::crashed)),
+          Step.tryThis("Press R: the run plays again exactly the same")),
+      "Your drone flies your mission through your wind; the log shows every step, and a rerun"
+          + " gives exactly the same flight.",
+      Wind.CALM, DemoScenario.DEFAULT_SEED, Demonstrations::empty);
+
   /** Every demonstration, in the order the window lists them. */
   public static final List<Demonstration> ALL =
-      List.of(MISSION, DELIVERY, WIND, COLLISIONS, BATTERY, ZONES, FREE);
+      List.of(MISSION, DELIVERY, WIND, COLLISIONS, BATTERY, ZONES, FREE, EMPTY);
 
   /** A battery so small that hovering empties it in about 20 s, in Wh. */
   static final double TINY_BATTERY = 0.8;
 
   private Demonstrations() {
+  }
+
+  private static Scenario empty(long seed, Wind wind, SimulationClock clock) {
+    return new Scenario(DemoScenario.forces(seed, wind, clock), List.of(), List.of(), List.of(),
+        ReturnHome.DEFAULT_HEIGHT);
   }
 
   private static Scenario mission(long seed, Wind wind, SimulationClock clock) {

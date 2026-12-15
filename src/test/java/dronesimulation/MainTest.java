@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dronesimulation.controller.DemoScenario;
+import dronesimulation.controller.ReturnHome;
+import dronesimulation.model.physics.StepClock;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -170,5 +172,29 @@ public class MainTest {
     IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(
         IllegalArgumentException.class, () -> parse("--gusts=gale"));
     assertTrue(e.getMessage().startsWith("--gusts"), e.getMessage());
+  }
+
+  @Test
+  public void withoutTheOptionTheScenarioKeepsItsOwnReturnHome() {
+    assertNull(parse("--demo=2").returnHome());
+    assertTrue(parse("--demo=2").factory().apply(new StepClock()).returnHomeHeight() > 0);
+    assertEquals(0, parse("--demo=1").factory().apply(new StepClock()).returnHomeHeight(), 0);
+  }
+
+  @Test
+  public void returnHomeCanBeSwitchedOnOrOff() {
+    assertEquals(Boolean.FALSE, parse("--return-home=off").returnHome());
+    assertEquals(Boolean.TRUE, parse("--return-home=ON").returnHome());
+    assertEquals(0, parse("--demo=2", "--return-home=off").factory().apply(new StepClock())
+        .returnHomeHeight(), 0);
+    assertEquals(ReturnHome.DEFAULT_HEIGHT, parse("--demo=1", "--return-home=on").factory()
+        .apply(new StepClock()).returnHomeHeight(), 0);
+  }
+
+  @Test
+  public void rejectsAReturnHomeThatIsNeitherOnNorOff() {
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> parse("--return-home=yes"));
+    assertTrue(e.getMessage().startsWith("--return-home"), e.getMessage());
   }
 }

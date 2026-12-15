@@ -6,9 +6,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -25,7 +27,8 @@ import javafx.util.StringConverter;
  * The scenario controls: the wind (its speed, where it comes from and how gusty it is) and the
  * seed of its gusts. Changing any of them starts a new run of the chosen demonstration with
  * them, so the same seed and wind always give the same flight. The seed only picks the pattern
- * of the gusts, so it is greyed out when there are none, with a note saying why.
+ * of the gusts, so it is greyed out when there are none, with a note saying why. A switch turns
+ * the return-home policy on or off (FR16), which also starts a new run.
  */
 final class ScenarioCard extends VBox {
 
@@ -51,6 +54,8 @@ final class ScenarioCard extends VBox {
   private final Label summary = new Label();
   private final Button dice = new Button(null, Icons.of(Icons.DICE));
   private final Label seedNote = new Label();
+  private final CheckBox returnHome = new CheckBox("Return home on low battery");
+  private Consumer<Boolean> onReturnHome = on -> { };
   private long seed;
   private Wind wind;
   private boolean quiet;
@@ -137,7 +142,17 @@ final class ScenarioCard extends VBox {
     seedNote.setWrapText(true);
     seedNote.setMaxWidth(Double.MAX_VALUE);
     seedNote.setMinHeight(Region.USE_PREF_SIZE); // wrap onto more lines instead of cutting off
-    getChildren().addAll(windName, speedRow, fromRow, gustName, gustRow, seedRow, seedNote);
+    returnHome.setTooltip(new Tooltip("On: a drone on a mission whose battery falls below 20 %"
+        + " abandons the mission and flies home by itself. Off: it flies on until the battery"
+        + " runs flat. Changing it starts the run again"));
+    returnHome.setWrapText(true);
+    returnHome.setOnAction(e -> {
+      if (!quiet) {
+        onReturnHome.accept(returnHome.isSelected());
+      }
+    });
+    getChildren().addAll(windName, speedRow, fromRow, gustName, gustRow, seedRow, seedNote,
+        returnHome);
     show(seed, wind);
   }
 
@@ -173,6 +188,29 @@ final class ScenarioCard extends VBox {
       }
     });
     return row;
+  }
+
+  /**
+   * Shows whether the return-home policy is on, without starting a run.
+   *
+   * @param on whether it is on
+   */
+  void showReturnHome(boolean on) {
+    quiet = true;
+    try {
+      returnHome.setSelected(on);
+    } finally {
+      quiet = false;
+    }
+  }
+
+  /**
+   * Sets what happens when the user switches the return-home policy.
+   *
+   * @param action gets whether it is now on
+   */
+  void setOnReturnHome(Consumer<Boolean> action) {
+    onReturnHome = action;
   }
 
   /**

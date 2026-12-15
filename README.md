@@ -51,11 +51,14 @@ On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes ar
 `"-Djavafx.args=..."`. `--wind=S` sets the steady wind in m/s (0 to 12), `--wind-from=W`
 where it blows from (`north`, `north-east`, ... `north-west`; wind is named after where it
 comes from, so `west` blows east) and `--gusts=G` the gusts (`none`, `light`, `moderate`,
-`strong`), for example `"-Djavafx.args=text --demo=2 --wind=5 --wind-from=west --gusts=light"`.
+`strong`), `--return-home=on` or `off` switches sending drones home on low battery (each
+demonstration has its own setting otherwise), for example `"-Djavafx.args=text --demo=2 --wind=5 --wind-from=west --gusts=light"`.
 
 ### Demonstrations
 
-The window opens on a preset **demonstration**. Each one shows its purpose, a list of steps
+The window opens on an **empty world**, only the ground, as the SRS use case starts: add a
+drone, set the wind and give it a mission, guided by the steps on the side. Or pick a preset
+**demonstration**. Each one shows its purpose, a list of steps
 that tick off live as the simulation reaches them, and the expected outcome; "try this" steps
 suggest what to change next. Pick another from the drop-down at the top of the side panel, then
 adjust the wind and seed (the same demonstration starts again with them), add or remove drones,
@@ -70,6 +73,7 @@ or give any drone a mission.
 | 5 | Battery | A tiny battery warns at 20 %, runs flat and falls; a normal one hovers on (FR7) |
 | 6 | No-fly zone | One drone flies round the hospital zone, one over its ceiling; neither enters (FR14) |
 | 7 | Free flight | The town below, to try anything |
+| 8 | Empty world: the use case | Only the ground: add a drone with a payload, set the wind, build the mission and fly it, as in the SRS use case (the window opens here) |
 
 The town demo flies four quadcopters with the team's hover and waypoint controllers over a small
 town in seeded gusty wind, and a fixed-wing plane that is launched from a field south-west of
@@ -102,8 +106,8 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
   back to its mission at the step it was on. Drag to turn, right-drag to move and scroll to zoom the 3D camera.
 - **Side panel:** the **Demonstration** card (purpose, live steps and expected outcome), the
   **Adjust** card (five wind speeds from calm to storm, the direction the wind comes from, the
-  gusts from none to strong, and the seed with a dice button, which only matters when there are
-  gusts; changing them starts the demonstration again), a live card per drone (state, height, speed, distance to
+  gusts from none to strong, the seed with a dice button, which only matters when there are
+  gusts, and a return-home-on-low-battery switch; changing them starts the demonstration again), a live card per drone (state, height, speed, distance to
   go, mass, current mission step, its specifications (max thrust, battery capacity and the
   throttle it needs to hover, which falls when it drops a payload), throttle and battery; click to select, double-click to follow),
   the **Fleet** controls (add a quadcopter or hexacopter where you say, with an optional payload
@@ -199,7 +203,7 @@ owns which part is in [`docs/team.md`](docs/team.md).
 | FR13: Collisions are crashes | Complete | Drone-obstacle and drone-drone, wired into the engine |
 | FR14: No-fly zone entry and exit | Complete | `NoFlyZoneMonitor` runs each step; the hospital zone in every demonstration |
 | FR15: Events to every listener, once, in a fixed order | Complete | `EventBus`, delivered at the end of each step |
-| FR16: Automatic return home on low battery | Complete | A scenario switches on `ReturnHomePolicy` with its safe height; the engine watches every drone on a mission, the user's too |
+| FR16: Automatic return home on low battery | Complete | A scenario switches on `ReturnHomePolicy` with its safe height; the engine watches every drone on a mission, the user's too; the user switches it on or off in the Adjust card or with `--return-home` |
 | FR17: 2D and 3D views, drone status, event log | Complete | 3D, top and side views, drone cards, telemetry, event log, timeline |
 | FR18: Start, pause, reset, speed | Complete | Plus one-step and timeline seek |
 | FR19: Same scenario, same result | Complete | Determinism tests on the engine, demo, controllers and sensors |
@@ -209,7 +213,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1247 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1259 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Mutation testing (PIT):** `./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`
   changes one line of the model, controller and panel code at a time (a comparison, a return
   value, a calculation) and checks that a test fails; the report is in `target/pit-reports/`.

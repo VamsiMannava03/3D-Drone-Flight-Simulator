@@ -61,6 +61,8 @@ public final class PlanView extends Pane {
   }
 
   private static final int TRAIL_LENGTH = 800;
+  /** How far round the centre the view always shows, in m, even with nothing in it. */
+  private static final double EMPTY_AREA = 20;
   private static final double PICK_RADIUS = 16;
   private static final double MIN_SPAN = 10;
   private static final double PADDING = 0.08;
@@ -188,6 +190,9 @@ public final class PlanView extends Pane {
     }
     trails.keySet().removeIf(id -> snapshot.drones().stream().noneMatch(d -> d.id().equals(id)));
     if (latest == null || reset) {
+      // the ground round the pads, so an empty world still has room to place a drone
+      include(new Vector3D(-EMPTY_AREA, -EMPTY_AREA, 0));
+      include(new Vector3D(EMPTY_AREA, EMPTY_AREA, EMPTY_AREA));
       for (Obstacle o : snapshot.obstacles()) {
         double[] box = bounds(o);
         include(new Vector3D(box[0], box[1], box[2]));
