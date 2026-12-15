@@ -163,6 +163,7 @@ public final class World3D extends StackPane {
   private long lastFrame;
   private Consumer<Vector3D> onSend = point -> { };
   private Consumer<String> onFollow = id -> { };
+  private Runnable onStopFollowing = () -> { };
 
   /**
    * Creates the 3D view.
@@ -256,6 +257,16 @@ public final class World3D extends StackPane {
    */
   public boolean isFollowing() {
     return following;
+  }
+
+  /**
+   * Sets what happens when the view stops following the drone by itself, because the user
+   * moved the camera, so a follow switch can be turned off too.
+   *
+   * @param action run when following stops
+   */
+  public void setOnStopFollowing(Runnable action) {
+    onStopFollowing = Objects.requireNonNull(action, "action");
   }
 
   /** Puts the camera back over the whole town. */
@@ -486,7 +497,10 @@ public final class World3D extends StackPane {
       if (e.getButton() == MouseButton.PRIMARY) {
         orbit.orbit(-dx * 0.006, dy * 0.006);
       } else {
-        following = false;
+        if (following) {
+          following = false; // moving the camera by hand lets go of the drone
+          onStopFollowing.run();
+        }
         orbit.pan(dx, dy);
       }
       placeCamera();

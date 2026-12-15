@@ -338,6 +338,7 @@ public final class HoverApp extends Application implements SimulationView {
   private Node overlay3d() {
     follow = new CheckBox("Follow selected");
     follow.setOnAction(e -> world3d.setFollowing(follow.isSelected()));
+    world3d.setOnStopFollowing(() -> follow.setSelected(false));
     Button overview = new Button("Overview", Icons.of(Icons.HOME));
     overview.setOnAction(e -> {
       world3d.overview();

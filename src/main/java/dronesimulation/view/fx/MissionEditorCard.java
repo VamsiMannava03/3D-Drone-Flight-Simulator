@@ -354,7 +354,7 @@ final class MissionEditorCard extends VBox {
     try {
       MissionFile.save(draft.toPlan(), file.toPath());
       say("Saved " + file.getName());
-    } catch (IOException e) {
+    } catch (IOException | IllegalArgumentException e) {
       say("Could not save " + file.getName() + ": " + e.getMessage());
     }
   }
