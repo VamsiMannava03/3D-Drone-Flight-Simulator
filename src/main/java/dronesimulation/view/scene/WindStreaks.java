@@ -6,57 +6,73 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Specks of air that drift with the wind, drawn as soft streaks so the wind can be seen. They
- * fill a box around the camera's target and wrap round inside it, so there are always some in
- * view. They move with simulated time, so they stop when the simulation is paused and speed up
- * with it, and they follow the gusts as the wind changes.
+ * Wind drawn the way a wind icon draws it: gusts of air that drift with the wind, each a long
+ * line that ends in a curl, with short dashes running beside it. They point the way the wind
+ * blows, grow longer in a stronger wind, and turn with the gusts.
  *
- * <p>To look like moving air rather than a grid of dashes, each speck is a little different: it
- * sways across the wind with its own rhythm, so its streak curves; its streak has its own length
- * and tapers from head to tail; and it lives a few seconds, growing in and fading out, then
- * starts again somewhere else.
+ * <p>The gusts fill a box around the camera's target and wrap round inside it, so there are
+ * always some in view. They move with simulated time, so they stop when the simulation is paused
+ * and speed up with it. Each lives a few seconds, growing in and fading out, then starts again
+ * somewhere else. Half of them curl upwards and half downwards, like the two lines of the icon.
  *
- * <p>Plain Java, so it can be tested without a screen; the 3D view turns the streaks into a mesh.
+ * <p>To give them some character, a gust rolls its curl up as it appears and unrolls it as it
+ * fades, its line stretches out behind it as it grows, and it bobs gently up and down as it
+ * drifts.
+ *
+ * <p>Plain Java, so it can be tested without a screen; the 3D view turns the gusts into a mesh.
  */
 final class WindStreaks {
 
-  /** How many specks there are. */
-  static final int COUNT = 110;
+  /** How many gusts there are. */
+  static final int COUNT = 38;
   /** Half the width of the box, in m, across the ground. */
   static final double HALF_WIDTH = 80;
-  /** The lowest speck height, in m. */
+  /** The lowest gust height, in m. */
   static final double LOW = 4;
-  /** The highest speck height, in m. */
-  static final double HIGH = 45;
-  /** How many seconds of travel a streak's tail shows, at its average length. */
-  static final double TAIL_SECONDS = 3;
-  /** The shortest tail in m, so gentle air still shows which way it moves. */
-  static final double MIN_TAIL = 3;
-  /** How many pieces a streak is drawn with, so it can curve and taper. */
-  static final int PIECES = 8;
-  /** How far a speck sways across the wind, as a share of the wind speed in m/s. */
-  static final double SWAY = 0.3;
-  /** The shortest and longest life of a speck, in s. */
-  static final double MIN_LIFE = 2.5;
-  static final double MAX_LIFE = 6;
+  /** The highest gust height, in m. */
+  static final double HIGH = 40;
+  /** How many seconds of wind a gust's line spans at its average length. */
+  static final double LINE_SECONDS = 1.8;
+  /** The shortest and longest line, in m, before each gust's own length factor. */
+  static final double MIN_LINE = 5;
+  static final double MAX_LINE = 18;
+  /** The curl's radius as a share of the line's length. */
+  static final double CURL_SHARE = 0.17;
+  /** How far round the curl turns, in radians: three quarters of a circle and a bit. */
+  static final double CURL_TURN = 1.45 * Math.PI;
+  /** How many straight pieces the curl is drawn with. */
+  static final int CURL_PIECES = 12;
+  /** The shortest and longest life of a gust, in s. */
+  static final double MIN_LIFE = 3;
+  static final double MAX_LIFE = 7;
+  /** How far round a curl is rolled when a gust is just born or about to go, as a share. */
+  static final double CURL_START = 0.35;
+  /** How far a gust bobs up and down, in m, and how fast, in radians per second. */
+  static final double BOB = 0.5;
+  static final double BOB_RATE = 1.3;
+  /** Below this speed across the ground, in m/s, no gusts are drawn. */
+  static final double CALM = 0.05;
 
   private final Random random;
-  private final Speck[] specks = new Speck[COUNT];
+  private final Gust[] gusts = new Gust[COUNT];
 
-  /** One speck: where it is, how old, and what makes it unlike the others. */
-  private static final class Speck {
+  /** One gust: where its curl starts, how old it is, and how it is drawn. */
+  private static final class Gust {
     final double[] at = new double[3];
     double age;
     double life;
-    /** How fast it sways, in radians per second, and where in the sway it starts. */
-    double rate;
-    double phase;
-    /** Its streak's length, as a share of the average. */
+    /** +1 to curl upwards, -1 to curl downwards. */
+    int curl;
+    /** Its line's length as a share of the average. */
     double length;
+    /** Which dashes it has beside its line: 1 or 2. */
+    int dashes;
+    /** Where in its bob it starts, in radians. */
+    double phase;
   }
 
   /**
-   * Scatters the specks in a box around a point. The same seed always scatters them the same.
+   * Scatters the gusts in a box around a point. The same seed always scatters them the same.
    *
    * @param centre the middle of the box {x, y, z}; only x and y are used
    * @param seed the scatter's seed
@@ -64,137 +80,147 @@ final class WindStreaks {
   WindStreaks(double[] centre, long seed) {
     random = new Random(seed);
     for (int i = 0; i < COUNT; i++) {
-      specks[i] = new Speck();
-      spawn(specks[i], centre);
+      gusts[i] = new Gust();
+      spawn(gusts[i], centre);
+      gusts[i].curl = i % 2 == 0 ? 1 : -1;
       // already part way through their lives, so they do not all fade in together
-      specks[i].age = random.nextDouble() * specks[i].life;
+      gusts[i].age = random.nextDouble() * gusts[i].life;
     }
   }
 
-  private void spawn(Speck s, double[] centre) {
-    s.at[0] = centre[0] + (random.nextDouble() * 2 - 1) * HALF_WIDTH;
-    s.at[1] = centre[1] + (random.nextDouble() * 2 - 1) * HALF_WIDTH;
-    s.at[2] = LOW + random.nextDouble() * (HIGH - LOW);
-    s.age = 0;
-    s.life = MIN_LIFE + random.nextDouble() * (MAX_LIFE - MIN_LIFE);
-    s.rate = 0.35 + random.nextDouble() * 0.6;
-    s.phase = random.nextDouble() * 2 * Math.PI;
-    s.length = 0.55 + random.nextDouble() * 0.9;
+  private void spawn(Gust g, double[] centre) {
+    g.at[0] = centre[0] + (random.nextDouble() * 2 - 1) * HALF_WIDTH;
+    g.at[1] = centre[1] + (random.nextDouble() * 2 - 1) * HALF_WIDTH;
+    g.at[2] = LOW + random.nextDouble() * (HIGH - LOW);
+    g.age = 0;
+    g.life = MIN_LIFE + random.nextDouble() * (MAX_LIFE - MIN_LIFE);
+    g.length = 0.7 + random.nextDouble() * 0.6;
+    g.dashes = 1 + random.nextInt(2);
+    g.phase = random.nextDouble() * 2 * Math.PI;
   }
 
   /**
-   * Carries every speck with the wind and its sway, ages it (starting it again elsewhere once
-   * its life is over), then wraps it back into the box around the centre.
+   * Carries every gust with the wind, ages it (starting it again elsewhere once its life is
+   * over), then wraps it back into the box around the centre.
    *
    * @param wind the air velocity in m/s
    * @param seconds how much simulated time has passed; nothing moves if it is not positive
-   * @param time the simulated time now, in s
    * @param centre the middle of the box {x, y, z}, such as the camera's target
    */
-  void advance(Vector3D wind, double seconds, double time, double[] centre) {
+  void advance(Vector3D wind, double seconds, double[] centre) {
     if (!(seconds > 0) || !Double.isFinite(seconds)) {
       return;
     }
-    double[] across = across(wind);
-    for (Speck s : specks) {
-      double sway = sway(s, wind, time) - sway(s, wind, time - seconds);
-      s.at[0] += wind.x() * seconds + across[0] * sway;
-      s.at[1] += wind.y() * seconds + across[1] * sway;
-      s.at[2] += wind.z() * seconds;
-      s.age += seconds;
-      if (s.age >= s.life) {
-        spawn(s, centre);
+    for (Gust g : gusts) {
+      g.at[0] += wind.x() * seconds;
+      g.at[1] += wind.y() * seconds;
+      g.at[2] += wind.z() * seconds;
+      g.age += seconds;
+      if (g.age >= g.life) {
+        spawn(g, centre);
       }
-      s.at[0] = wrap(s.at[0], centre[0] - HALF_WIDTH, 2 * HALF_WIDTH);
-      s.at[1] = wrap(s.at[1], centre[1] - HALF_WIDTH, 2 * HALF_WIDTH);
-      s.at[2] = wrap(s.at[2], LOW, HIGH - LOW);
+      g.at[0] = wrap(g.at[0], centre[0] - HALF_WIDTH, 2 * HALF_WIDTH);
+      g.at[1] = wrap(g.at[1], centre[1] - HALF_WIDTH, 2 * HALF_WIDTH);
+      g.at[2] = wrap(g.at[2], LOW, HIGH - LOW);
     }
   }
 
-  /** How far a speck has swayed across the wind by a time, in m. */
-  private static double sway(Speck s, Vector3D wind, double time) {
-    double amplitude = SWAY * Math.hypot(wind.x(), wind.y());
-    return -amplitude / s.rate * Math.cos(s.rate * time + s.phase);
-  }
-
-  /** The unit direction across the wind on the ground, or none in still air. */
-  private static double[] across(Vector3D wind) {
-    double h = Math.hypot(wind.x(), wind.y());
-    return h < 1e-9 ? new double[] {0, 0} : new double[] {-wind.y() / h, wind.x() / h};
-  }
-
-  /** How strongly a speck shows, 0 to 1: it grows in at birth and fades out at the end. */
+  /** How strongly a gust shows, 0 to 1: it grows in at birth and fades out at the end. */
   static double strength(double age, double life) {
     return Math.max(0, Math.sin(Math.PI * Math.clamp(age / life, 0, 1)));
   }
 
+  /** The length of a gust's line, in m, for a wind speed across the ground. */
+  static double lineLength(double speed) {
+    return Math.clamp(speed * LINE_SECONDS, MIN_LINE, MAX_LINE);
+  }
+
   /**
-   * Returns each streak as the points it passed through, head first, back to where the air was
-   * about {@link #TAIL_SECONDS} ago (longer or shorter for each speck). Calm air gives none.
+   * Returns the lines of every gust, as points {x, y, z}. Each gust gives, in order, its line
+   * with the curl on its end (the line runs downwind to the curl's start, which is where the
+   * gust is, give or take its bob), then its one or two dashes, beside the line on the side away
+   * from the curl. A gust in full strength has its full line and curl; a young or fading one a
+   * shorter line and a looser curl. Calm air, or air moving only up or down, gives none.
    *
    * @param wind the air velocity in m/s
-   * @param time the simulated time now, in s
-   * @return one list of {@code PIECES + 1} points {x, y, z} per streak
+   * @param time the simulated time now, in s, for the bob
+   * @return one list of lines per gust, in the gusts' order
    */
-  List<List<double[]>> streaks(Vector3D wind, double time) {
-    double speed = wind.magnitude();
-    if (speed < 1e-6) {
+  List<List<List<double[]>>> shapes(Vector3D wind, double time) {
+    double speed = Math.hypot(wind.x(), wind.y());
+    if (speed < CALM) {
       return List.of();
     }
-    double[] across = across(wind);
-    List<List<double[]>> out = new ArrayList<>(COUNT);
-    for (Speck s : specks) {
-      double seconds = Math.max(MIN_TAIL / speed, TAIL_SECONDS * s.length);
-      double now = sway(s, wind, time);
-      List<double[]> points = new ArrayList<>(PIECES + 1);
-      for (int k = 0; k <= PIECES; k++) {
-        double back = seconds * k / PIECES;
-        double sway = now - sway(s, wind, time - back);
-        points.add(new double[] {s.at[0] - wind.x() * back - across[0] * sway,
-            s.at[1] - wind.y() * back - across[1] * sway, s.at[2] - wind.z() * back});
+    double[] along = {wind.x() / speed, wind.y() / speed};
+    List<List<List<double[]>>> out = new ArrayList<>(COUNT);
+    for (Gust g : gusts) {
+      double full = lineLength(speed) * g.length;
+      double radius = full * CURL_SHARE;
+      double grown = strength(g.age, g.life);
+      double length = full * (0.4 + 0.6 * grown);
+      double roll = CURL_TURN * (CURL_START + (1 - CURL_START) * grown);
+      double bob = BOB * Math.sin(BOB_RATE * time + g.phase);
+      List<double[]> line = new ArrayList<>(CURL_PIECES + 2);
+      line.add(at(g, along, -length, bob));
+      // the curl: from the line's end, forward, round over (or under) and back
+      for (int k = 0; k <= CURL_PIECES; k++) {
+        double turn = roll * k / CURL_PIECES;
+        line.add(at(g, along, radius * Math.sin(turn),
+            bob + g.curl * radius * (1 - Math.cos(turn))));
       }
-      out.add(points);
+      double side = bob - g.curl * radius * 0.9;
+      List<List<double[]>> shape = new ArrayList<>(3);
+      shape.add(line);
+      shape.add(List.of(at(g, along, -length * 0.95, side), at(g, along, -length * 0.6, side)));
+      if (g.dashes == 2) {
+        shape.add(List.of(at(g, along, -length * 0.42, side), at(g, along, -length * 0.1, side)));
+      }
+      out.add(shape);
     }
     return out;
   }
 
+  /** A point of a gust: so far downwind of it and so far above it. */
+  private static double[] at(Gust g, double[] along, double forward, double up) {
+    return new double[] {g.at[0] + along[0] * forward, g.at[1] + along[1] * forward,
+        g.at[2] + up};
+  }
+
   /**
-   * Adds the streaks to a mesh as ribbons that taper from head to tail and thin out as a speck
-   * is born and fades.
+   * Adds the gusts to a mesh as ribbons of even width that thin out as a gust is born and fades.
    *
    * @param out where the ribbons go
    * @param wind the air velocity in m/s
    * @param time the simulated time now, in s
-   * @param width the ribbon width in m at a full-strength head
+   * @param width the ribbon width in m at full strength
    */
   void draw(MeshBuilder out, Vector3D wind, double time, double width) {
-    List<List<double[]>> all = streaks(wind, time);
+    List<List<List<double[]>>> all = shapes(wind, time);
     for (int i = 0; i < all.size(); i++) {
-      double full = width * strength(specks[i].age, specks[i].life);
-      if (full <= 0) {
+      double w = width * strength(gusts[i].age, gusts[i].life);
+      if (w <= 0) {
         continue;
       }
-      List<double[]> points = all.get(i);
-      for (int k = 0; k < PIECES; k++) {
-        Lines.segment(out, points.get(k), points.get(k + 1), full * (1 - (double) k / PIECES));
+      for (List<double[]> line : all.get(i)) {
+        Lines.polyline(out, line, w);
       }
     }
   }
 
-  /** Returns the specks' positions, for tests. */
+  /** Returns the gusts' positions, for tests. */
   double[][] specks() {
     double[][] copy = new double[COUNT][];
     for (int i = 0; i < COUNT; i++) {
-      copy[i] = specks[i].at.clone();
+      copy[i] = gusts[i].at.clone();
     }
     return copy;
   }
 
-  /** Returns the specks' ages as a share of their lives, for tests. */
+  /** Returns the gusts' ages as a share of their lives, for tests. */
   double[] ages() {
     double[] out = new double[COUNT];
     for (int i = 0; i < COUNT; i++) {
-      out[i] = specks[i].age / specks[i].life;
+      out[i] = gusts[i].age / gusts[i].life;
     }
     return out;
   }

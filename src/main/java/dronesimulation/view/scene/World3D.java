@@ -56,7 +56,7 @@ import javafx.scene.transform.Affine;
  * smoothing, so every pixel is a crisp {@value #PIXEL} by {@value #PIXEL} square, under a
  * dithered sky. Drone labels stay sharp on top in both.
  *
- * <p>Faint, tapering streaks of air drift and sway with the wind of the snapshot, so its direction, speed and gusts
+ * <p>Gusts drawn like a wind icon, lines that end in a curl with dashes beside them, drift with the wind of the snapshot, so its direction, speed and gusts
  * can be seen; they move with simulated time.
  */
 public final class World3D extends StackPane {
@@ -97,9 +97,9 @@ public final class World3D extends StackPane {
   /** The colour of the wind streaks. */
   private static final int WIND_COLOUR = 0xE8F4FF;
   /** How opaque the wind streaks are: enough to see, faint enough not to hide the drones. */
-  private static final double WIND_OPACITY = 0.42;
+  private static final double WIND_OPACITY = 0.78;
   /** The streaks' width, as a multiple of the line width. */
-  private static final double WIND_PER_WIDTH = 0.9;
+  private static final double WIND_PER_WIDTH = 1.3;
   /** Metres of thrust arrow per newton of thrust. */
   private static final double THRUST_ARROW_SCALE = 0.12;
   private static final double LABEL_LIFT = 1.6;
@@ -631,7 +631,7 @@ public final class World3D extends StackPane {
   /** Moves the wind streaks on by the simulated time that passed, and redraws them. */
   private void drawWind(Vector3D air, double simulated, double time) {
     double[] centre = orbit.target();
-    wind.advance(air, simulated, time, centre);
+    wind.advance(air, simulated, centre);
     MeshBuilder streaks = new MeshBuilder();
     double width = Math.max(MIN_LINE_WIDTH, orbit.getDistance() * LINE_WIDTH_PER_METRE);
     wind.draw(streaks, air, time, width * WIND_PER_WIDTH);

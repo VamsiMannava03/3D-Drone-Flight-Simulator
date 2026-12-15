@@ -144,7 +144,7 @@ classDiagram
     +setOnStopFollowing(Runnable action)
   }
   class WindStreaks {
-    ~advance(Vector3D wind, double seconds, double time, double[] centre)
+    ~advance(Vector3D wind, double seconds, double[] centre)
     ~draw(MeshBuilder out, Vector3D wind, double time, double width)
   }
   class PlanView {
@@ -175,7 +175,7 @@ classDiagram
   HoverApp --> FleetCard : add and remove drones
   HoverApp --> DemonstrationCard
   HoverApp --> DroneCards
-  World3D --> WindStreaks : wisps of air
+  World3D --> WindStreaks : gusts drawn like a wind icon
   PlanView ..> WindLabel : wind in the header
   DroneCards ..> StatusLines
   World3D ..> WorldSnapshot : reads

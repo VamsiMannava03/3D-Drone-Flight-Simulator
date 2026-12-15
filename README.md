@@ -87,9 +87,11 @@ circles the point, no lower than 15 m; a plane that is landing cannot be sent. T
 The window has a cartoon block-game look. The 3D world is built from blocks: stepped ground
 with grass tops and earth sides, block water, cube trees, stair-step roofs, towers with rows of
 lit windows, blocky clouds and blocky drones. Each drone leaves a see-through ribbon
-that tapers off behind it, and each target is an open block frame over a dotted column. Faint wisps of
-air drift and sway with the wind, so its direction, strength and gusts can be seen; they move
-with simulated time, so they stop when paused. The top and side views show the wind of the
+that tapers off behind it, and each target is an open block frame over a dotted column. Gusts of wind
+are drawn like a wind icon: a line that ends in a curl, with short dashes beside it. They point
+the way the wind blows, grow longer in a stronger wind, roll their curl up as they appear and
+unroll it as they fade, and bob as they drift; they move with simulated time, so they stop when
+paused. The top and side views show the wind of the
 moment in their header, with an arrow whose dashes flow with it. Far hills fade into a stepped haze under a soft blue sky.
 The 3D view is drawn at full resolution with smoothed edges, so the details stay clear; press
 **P** for a retro look, drawn at half the resolution and enlarged with hard edges under a
@@ -213,7 +215,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1262 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1265 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Mutation testing (PIT):** `./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`
   changes one line of the model, controller and panel code at a time (a comparison, a return
   value, a calculation) and checks that a test fails; the report is in `target/pit-reports/`.
