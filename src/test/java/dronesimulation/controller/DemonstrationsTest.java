@@ -280,4 +280,25 @@ public class DemonstrationsTest {
     assertEquals("LANDED", u1.state());
     assertTrue(u1.position().subtract(u1.home()).magnitude() < 1.5, u1.position().toString());
   }
+
+  @Test
+  public void theOutcomeIsReachedOnlyWhenThereIsAStepToCheckAndAllAreDone() {
+    assertTrue(Demonstration.outcomeReached(Arrays.asList(true, null, true)));
+    assertFalse(Demonstration.outcomeReached(Arrays.asList(true, false, null)));
+    assertFalse(Demonstration.outcomeReached(Arrays.asList(null, null)));
+    assertFalse(Demonstration.outcomeReached(List.of()));
+    assertThrows(NullPointerException.class, () -> Demonstration.outcomeReached(
+        (List<Boolean>) null));
+  }
+
+  @Test
+  public void freeFlightNeverReachesAnOutcomeByItself() {
+    SimulationEngine engine = new SimulationEngine(Demonstrations.FREE.factory(
+        Demonstrations.FREE.seed(), Demonstrations.FREE.wind()));
+    for (int step = 0; step < 1_000; step++) {
+      engine.step();
+    }
+    assertTrue(Demonstrations.FREE.finished(engine.snapshot()));
+    assertFalse(Demonstrations.FREE.outcomeReached(engine.snapshot()));
+  }
 }

@@ -174,6 +174,18 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
    * @return {@code true} once a demonstration with checkable steps has finished
    */
   public boolean outcomeReached(WorldSnapshot snapshot) {
-    return steps.stream().anyMatch(Step::checkable) && finished(snapshot);
+    return outcomeReached(progress(snapshot));
+  }
+
+  /**
+   * Tells whether a demonstration's progress means its outcome is reached: it has at least one
+   * step to check, and every step it can check is done.
+   *
+   * @param progress the progress, as {@link #progress(WorldSnapshot)} gives it
+   * @return {@code true} if the outcome is reached
+   * @throws NullPointerException if the progress is {@code null}
+   */
+  public static boolean outcomeReached(List<Boolean> progress) {
+    return progress.contains(Boolean.TRUE) && !progress.contains(Boolean.FALSE);
   }
 }

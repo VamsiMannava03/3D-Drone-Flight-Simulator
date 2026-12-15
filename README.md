@@ -213,7 +213,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1260 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1262 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Mutation testing (PIT):** `./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`
   changes one line of the model, controller and panel code at a time (a comparison, a return
   value, a calculation) and checks that a test fails; the report is in `target/pit-reports/`.
