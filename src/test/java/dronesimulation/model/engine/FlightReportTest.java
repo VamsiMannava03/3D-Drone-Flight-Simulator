@@ -56,6 +56,15 @@ public class FlightReportTest {
   }
 
   @Test
+  public void aDroneThatReachedItsTargetAndThenCrashedIsACrashNotASuccess() {
+    FlightReport report = new FlightReport(21, List.of(
+        drone("b1", "CRASHED", true, "hit the ground at 13.5 m/s"),
+        drone("b2", "FLYING", true, "")), false);
+    assertEquals(1, report.targetsReached());
+    assertEquals("1 of 2 drones reached their target, 1 crashed", report.headline());
+  }
+
+  @Test
   public void theEngineReportsDistanceHeightAndAirTime() {
     SimulationEngine engine = new SimulationEngine(clock -> new Scenario(List.of(new Gravity()),
         List.of(pilot("q1", new Vector3D(0, 0, 10),

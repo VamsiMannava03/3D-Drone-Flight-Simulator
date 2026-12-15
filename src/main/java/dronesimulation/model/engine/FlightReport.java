@@ -27,12 +27,13 @@ public record FlightReport(double time, List<DroneReport> drones, boolean finish
   }
 
   /**
-   * Counts the drones that reached their target.
+   * Counts the drones that reached their target and did not crash afterwards: one that got
+   * there and then fell, such as on an empty battery, is a crash, not a success.
    *
    * @return how many did
    */
   public long targetsReached() {
-    return drones.stream().filter(DroneReport::targetReached).count();
+    return drones.stream().filter(d -> d.targetReached() && !d.crashed()).count();
   }
 
   /**
