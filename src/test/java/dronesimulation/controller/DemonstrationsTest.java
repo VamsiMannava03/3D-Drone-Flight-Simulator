@@ -73,7 +73,7 @@ public class DemonstrationsTest {
 
   @Test
   public void theDeliveryDropsItsParcelAndComesHomeOnLowBatteryInAnyWind() {
-    for (double wind : new double[] {0, Demonstrations.DELIVERY.wind(), DemoScenario.MAX_WIND}) {
+    for (double wind : new double[] {0, Demonstrations.DELIVERY.wind().speed(), DemoScenario.MAX_WIND}) {
       Demonstration demo = Demonstrations.DELIVERY;
       SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), wind));
       double before = engine.snapshot().drones().get(0).mass();
@@ -175,7 +175,7 @@ public class DemonstrationsTest {
     Step tryIt = Step.tryThis("Press restart");
     assertFalse(tryIt.checkable());
     WorldSnapshot empty = new WorldSnapshot(0, 0, false, 1, List.of(), List.of());
-    Demonstration onlyTry = new Demonstration("t", "p", List.of(tryIt), "o", 0, 1,
+    Demonstration onlyTry = new Demonstration("t", "p", List.of(tryIt), "o", Wind.CALM, 1,
         (seed, wind, clock) -> new Scenario(List.of(), List.of()));
     assertNull(onlyTry.progress(empty).get(0));
     assertTrue(onlyTry.finished(empty), "nothing to wait for");
@@ -188,17 +188,17 @@ public class DemonstrationsTest {
     assertThrows(IllegalArgumentException.class, () -> new Step(" ", null));
     assertThrows(NullPointerException.class, () -> new Step(null, null));
     assertThrows(IllegalArgumentException.class,
-        () -> new Demonstration("t", "p", List.of(), "o", 0, 1, none));
+        () -> new Demonstration("t", "p", List.of(), "o", Wind.CALM, 1, none));
     assertThrows(IllegalArgumentException.class,
-        () -> new Demonstration(" ", "p", one, "o", 0, 1, none));
-    assertThrows(IllegalArgumentException.class,
-        () -> new Demonstration("t", "p", one, "o", -1, 1, none));
+        () -> new Demonstration(" ", "p", one, "o", Wind.CALM, 1, none));
     assertThrows(NullPointerException.class,
-        () -> new Demonstration("t", "p", one, "o", 0, 1, null));
-    assertThrows(IllegalArgumentException.class,
-        () -> new Demonstration("t", "p", one, "o", 0, 1, none).factory(1, 99));
+        () -> new Demonstration("t", "p", one, "o", null, 1, none));
     assertThrows(NullPointerException.class,
-        () -> new Demonstration("t", "p", one, "o", 0, 1, none).progress(null));
+        () -> new Demonstration("t", "p", one, "o", Wind.CALM, 1, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Demonstration("t", "p", one, "o", Wind.CALM, 1, none).factory(1, 99));
+    assertThrows(NullPointerException.class,
+        () -> new Demonstration("t", "p", one, "o", Wind.CALM, 1, none).progress(null));
   }
 
   @Test

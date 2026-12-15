@@ -18,12 +18,12 @@ import java.util.function.Predicate;
  * @param purpose what it shows, in one or two sentences
  * @param steps what happens, in order; each can be checked on a snapshot
  * @param outcome what the run should end with
- * @param wind the steady wind it starts with, in m/s, from 0 to {@link DemoScenario#MAX_WIND}
+ * @param wind the wind it starts with: speed, direction and gusts
  * @param seed the seed of the gusts it starts with
- * @param builder builds its scenario for a seed, a wind speed and the engine's clock
+ * @param builder builds its scenario for a seed, a wind and the engine's clock
  */
 public record Demonstration(String title, String purpose, List<Step> steps, String outcome,
-    double wind, long seed, Builder builder) {
+    Wind wind, long seed, Builder builder) {
 
   /**
    * Builds a demonstration's scenario. It is called again for every new run, so it must build
@@ -36,11 +36,11 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
      * Builds the scenario.
      *
      * @param seed the seed of the gusts
-     * @param wind the steady wind speed, in m/s
+     * @param wind the wind
      * @param clock the engine's clock, for the gusts
      * @return the scenario
      */
-    Scenario build(long seed, double wind, SimulationClock clock);
+    Scenario build(long seed, Wind wind, SimulationClock clock);
   }
 
   /**
@@ -88,14 +88,14 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
   /**
    * Checks the demonstration.
    *
-   * @throws NullPointerException if a text, the steps or the builder is {@code null}
-   * @throws IllegalArgumentException if a text is blank, there are no steps, or the wind is out
-   *     of range
+   * @throws NullPointerException if a text, the steps, the wind or the builder is {@code null}
+   * @throws IllegalArgumentException if a text is blank or there are no steps
    */
   public Demonstration {
     Objects.requireNonNull(title, "title must not be null");
     Objects.requireNonNull(purpose, "purpose must not be null");
     Objects.requireNonNull(outcome, "outcome must not be null");
+    Objects.requireNonNull(wind, "wind must not be null");
     Objects.requireNonNull(builder, "builder must not be null");
     steps = List.copyOf(steps);
     if (title.isBlank() || purpose.isBlank() || outcome.isBlank()) {
@@ -104,26 +104,32 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
     if (steps.isEmpty()) {
       throw new IllegalArgumentException("A demonstration needs at least one step");
     }
-    if (!(wind >= 0 && wind <= DemoScenario.MAX_WIND)) {
-      throw new IllegalArgumentException(
-          "Wind must be from 0 to " + DemoScenario.MAX_WIND + " m/s but was " + wind);
-    }
   }
 
   /**
    * Returns the factory a run of this demonstration is built with.
    *
    * @param runSeed the seed of the gusts
-   * @param runWind the steady wind speed, in m/s, from 0 to {@link DemoScenario#MAX_WIND}
+   * @param runWind the wind, not {@code null}
    * @return a factory that builds a fresh scenario every time it is called
-   * @throws IllegalArgumentException if the wind is out of range
+   * @throws NullPointerException if the wind is {@code null}
    */
-  public Function<SimulationClock, Scenario> factory(long runSeed, double runWind) {
-    if (!(runWind >= 0 && runWind <= DemoScenario.MAX_WIND)) {
-      throw new IllegalArgumentException(
-          "Wind must be from 0 to " + DemoScenario.MAX_WIND + " m/s but was " + runWind);
-    }
+  public Function<SimulationClock, Scenario> factory(long runSeed, Wind runWind) {
+    Objects.requireNonNull(runWind, "wind must not be null");
     return clock -> builder.build(runSeed, runWind, clock);
+  }
+
+  /**
+   * Returns the factory for a run with this demonstration's own wind at another speed, keeping
+   * its direction and gusts.
+   *
+   * @param runSeed the seed of the gusts
+   * @param runSpeed the steady wind speed, in m/s, from 0 to {@link Wind#MAX_SPEED}
+   * @return a factory that builds a fresh scenario every time it is called
+   * @throws IllegalArgumentException if the speed is out of range
+   */
+  public Function<SimulationClock, Scenario> factory(long runSeed, double runSpeed) {
+    return factory(runSeed, wind.withSpeed(runSpeed));
   }
 
   /**

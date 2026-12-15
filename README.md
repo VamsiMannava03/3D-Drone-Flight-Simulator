@@ -48,7 +48,10 @@ PowerShell). On macOS or Linux, if the shell says permission denied, run `chmod 
 ```
 
 On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes around
-`"-Djavafx.args=..."`. `--wind=S` sets the steady wind in m/s (0 to 12).
+`"-Djavafx.args=..."`. `--wind=S` sets the steady wind in m/s (0 to 12), `--wind-from=W`
+where it blows from (`north`, `north-east`, ... `north-west`; wind is named after where it
+comes from, so `west` blows east) and `--gusts=G` the gusts (`none`, `light`, `moderate`,
+`strong`), for example `"-Djavafx.args=text --demo=2 --wind=5 --wind-from=west --gusts=light"`.
 
 ### Demonstrations
 
@@ -95,8 +98,9 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
   at its height. A drone on a mission takes it as a detour: it flies to the point, then goes
   back to its mission at the step it was on. Drag to turn, right-drag to move and scroll to zoom the 3D camera.
 - **Side panel:** the **Demonstration** card (purpose, live steps and expected outcome), the
-  **Adjust** card (five wind presets from calm to storm, the seed and a dice button; changing
-  them starts the demonstration again), a live card per drone (state, height, speed, distance to
+  **Adjust** card (five wind speeds from calm to storm, the direction the wind comes from, the
+  gusts from none to strong, and the seed with a dice button, which only matters when there are
+  gusts; changing them starts the demonstration again), a live card per drone (state, height, speed, distance to
   go, mass, current mission step, throttle and battery; click to select, double-click to follow),
   the **Fleet** controls (add a quadcopter or hexacopter where you say, with an optional payload,
   or remove the selected drone; the run starts again with the new drones), the **Mission**
@@ -178,7 +182,7 @@ owns which part is in [`docs/team.md`](docs/team.md).
 | FR2: Fixed 0.01 s steps, independent of frame rate | Complete | `SimulationEngine.advance` turns real time into whole steps |
 | FR3: Gravity, thrust and air drag | Complete | Accuracy tests for free fall, hover drift and terminal velocity |
 | FR4: Air density falls with altitude | Complete | `StandardAtmosphere` with `AtmosphericDrag` |
-| FR5: Wind with seeded gusts | Complete | Five wind presets and a seed in the window |
+| FR5: Wind with seeded gusts | Complete | Wind speed, direction, gusts and seed in the window and with `--wind`, `--wind-from`, `--gusts`, `--seed` |
 | FR6: Land at 3 m/s or less, crash above | Complete | `GroundContactEngine` reports the touchdown speed |
 | FR7: Battery drain by throttle, no thrust when empty | Complete | Low battery reported below 20%, again at each take-off below it |
 | FR8: Payloads change the mass | Complete | Delivery demonstration; any added drone can carry a payload, and its card shows the mass |
@@ -199,7 +203,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1168 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1203 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Mutation testing (PIT):** `./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`
   changes one line of the model, controller and panel code at a time (a comparison, a return
   value, a calculation) and checks that a test fails; the report is in `target/pit-reports/`.

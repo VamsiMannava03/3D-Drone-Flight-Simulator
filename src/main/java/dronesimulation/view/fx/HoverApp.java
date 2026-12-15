@@ -5,6 +5,7 @@ import dronesimulation.controller.Demonstration;
 import dronesimulation.controller.Demonstrations;
 import dronesimulation.controller.FleetEdits;
 import dronesimulation.controller.HoverFacade;
+import dronesimulation.controller.Wind;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.DroneSnapshot;
 import dronesimulation.model.engine.FlightEvent;
@@ -87,11 +88,11 @@ public final class HoverApp extends Application implements SimulationView {
    * @param reportAt after how many simulated seconds to pause and show the outcome card, if the
    *     drones have not all come down, and the demonstration has not reached its outcome, before
    * @param seed the seed of the demo's gusts
-   * @param wind the demo's steady wind speed, in m/s
+   * @param wind the wind to start with: speed, direction and gusts
    * @param demo the demonstration to start on, from 1, or 0 to choose from the seed and wind
    */
   public record Setup(HoverFacade hover, Path screenshot, double screenshotAt, double reportAt,
-      long seed, double wind, int demo) {
+      long seed, Wind wind, int demo) {
 
     /**
      * Checks the setup.
@@ -122,7 +123,7 @@ public final class HoverApp extends Application implements SimulationView {
   /** The drones the user added to the demonstration or took away. */
   private FleetEdits fleet = FleetEdits.NONE;
   private long runSeed;
-  private double runWind;
+  private Wind runWind;
   private OutcomeCard card;
   private Label clock;
   private Label status;
@@ -173,7 +174,7 @@ public final class HoverApp extends Application implements SimulationView {
     // Otherwise a seed or wind given is for the town: start in free flight with it; and with
     // neither, start on the first demonstration.
     boolean custom = setup.seed() != DemoScenario.DEFAULT_SEED
-        || Math.abs(setup.wind() - DemoScenario.DEFAULT_WIND) > 1e-9;
+        || !setup.wind().equals(DemoScenario.DEFAULT_WIND);
     if (setup.demo() > 0) {
       demonstration = Demonstrations.ALL.get(setup.demo() - 1);
       custom = true;
@@ -181,7 +182,7 @@ public final class HoverApp extends Application implements SimulationView {
       demonstration = custom ? Demonstrations.FREE : Demonstrations.ALL.get(0);
     }
     long seed = custom ? setup.seed() : demonstration.seed();
-    double wind = custom ? setup.wind() : demonstration.wind();
+    Wind wind = custom ? setup.wind() : demonstration.wind();
     runSeed = seed;
     runWind = wind;
     hover.load(demonstration.factory(seed, wind));
@@ -555,14 +556,14 @@ public final class HoverApp extends Application implements SimulationView {
   }
 
   /** Starts a new run of the current demonstration with another seed or wind. */
-  private void newRun(long seed, double wind) {
+  private void newRun(long seed, Wind wind) {
     startRun(seed, wind);
-    toasts.show(String.format(Locale.ROOT, "New run: seed %d, wind %.1f m/s", seed, wind),
+    toasts.show(String.format(Locale.ROOT, "New run: seed %d, wind %s", seed, wind.describe()),
         "#38BDF8");
   }
 
   /** Starts the current demonstration from the beginning, with the user's drones. */
-  private void startRun(long seed, double wind) {
+  private void startRun(long seed, Wind wind) {
     runSeed = seed;
     runWind = wind;
     WorldSnapshot start = hover.load(fleet.apply(demonstration.factory(seed, wind)));

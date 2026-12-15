@@ -4,8 +4,10 @@ import dronesimulation.controller.DemoScenario;
 import dronesimulation.controller.Demonstration;
 import dronesimulation.controller.Demonstrations;
 import dronesimulation.controller.HoverFacade;
+import dronesimulation.controller.Wind;
 import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
+import dronesimulation.model.physics.Compass;
 import dronesimulation.view.TextView;
 import dronesimulation.view.fx.HoverApp;
 import dronesimulation.view.panel.OutcomeLines;
@@ -20,7 +22,9 @@ import java.nio.file.Path;
  * views and close, {@code --screenshot-at=S} for when to take them, and {@code --report-at=S}
  * for when to stop and show the outcome (120 s, unless every drone comes down or the
  * demonstration reaches its outcome first),
- * {@code --wind=S} for the steady wind speed in m/s (0 to 12), and {@code --demo=N} to start on
+ * {@code --wind=S} for the steady wind speed in m/s (0 to 12), {@code --wind-from=W} for where it
+ * comes from (such as west or north-east), {@code --gusts=G} for none, light, moderate or strong
+ * gusts, and {@code --demo=N} to start on
  * demonstration N (1 for the first) instead of the town.
  */
 public final class Main {
@@ -74,14 +78,14 @@ public final class Main {
    * @param screenshot where to save pictures of the views before closing, or {@code null}
    * @param screenshotAt how many simulated seconds to wait before the pictures
    * @param reportAt when to stop and show the outcome, in simulated seconds
-   * @param wind the steady wind speed, in m/s
+   * @param wind the wind: speed, direction and gusts
    * @param demo the demonstration to start on, from 1, or 0 for the town
    */
   record Options(boolean text, long seed, Path screenshot, double screenshotAt, double reportAt,
-      double wind, int demo) {
+      Wind wind, int demo) {
 
     private static final String USAGE = " (use text, gui, --seed=N, --screenshot=file.png, "
-        + "--screenshot-at=S, --report-at=S, --wind=S, --demo=N)";
+        + "--screenshot-at=S, --report-at=S, --wind=S, --wind-from=W, --gusts=G, --demo=N)";
 
     /**
      * Returns the demonstration to start on.
@@ -110,9 +114,10 @@ public final class Main {
       Path screenshot = null;
       double screenshotAt = 8;
       double reportAt = DEFAULT_REPORT_AT;
-      double wind = DemoScenario.DEFAULT_WIND;
+      Double speed = null;
+      Compass from = null;
+      Wind.Gusts gusts = null;
       int demo = 0;
-      boolean windGiven = false;
       boolean seedGiven = false;
       for (String arg : args) {
         String value = arg.substring(arg.indexOf('=') + 1);
@@ -143,9 +148,19 @@ public final class Main {
           reportAt = number("--report-at", value, Double.MIN_VALUE, Double.MAX_VALUE,
               "more than 0");
         } else if (arg.startsWith("--wind=")) {
-          wind = number("--wind", value, 0, DemoScenario.MAX_WIND,
-              "from 0 to " + (int) DemoScenario.MAX_WIND);
-          windGiven = true;
+          speed = number("--wind", value, 0, Wind.MAX_SPEED, "from 0 to " + (int) Wind.MAX_SPEED);
+        } else if (arg.startsWith("--wind-from=")) {
+          try {
+            from = Wind.direction(value);
+          } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("--wind-from: " + e.getMessage(), e);
+          }
+        } else if (arg.startsWith("--gusts=")) {
+          try {
+            gusts = Wind.Gusts.named(value);
+          } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("--gusts: " + e.getMessage(), e);
+          }
         } else if (arg.startsWith("--demo=")) {
           int count = Demonstrations.ALL.size();
           demo = (int) number("--demo", value, 1, count, "from 1 to " + count);
@@ -157,11 +172,15 @@ public final class Main {
           throw new IllegalArgumentException("Unknown argument: " + arg + USAGE);
         }
       }
+      Wind wind = DemoScenario.DEFAULT_WIND;
       if (demo > 0) { // the demonstration's own seed and wind, unless others were given
         Demonstration chosen = Demonstrations.ALL.get(demo - 1);
         seed = seedGiven ? seed : chosen.seed();
-        wind = windGiven ? wind : chosen.wind();
+        wind = chosen.wind();
       }
+      wind = speed == null ? wind : wind.withSpeed(speed);
+      wind = from == null ? wind : wind.withFrom(from);
+      wind = gusts == null ? wind : wind.withGusts(gusts);
       return new Options(text, seed, screenshot, screenshotAt, reportAt, wind, demo);
     }
 

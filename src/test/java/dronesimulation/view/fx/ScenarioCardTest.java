@@ -2,23 +2,25 @@ package dronesimulation.view.fx;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dronesimulation.controller.Wind;
 import org.junit.jupiter.api.Test;
 
-/** Tests for the note {@link ScenarioCard} shows under the seed. */
+/** Tests for the notes {@link ScenarioCard} shows under the seed. */
 public class ScenarioCardTest {
 
   @Test
-  public void saysTheSeedNeedsAWindInCalmAir() {
-    assertTrue(ScenarioCard.seedNote(0).contains("calm air has none"));
+  public void saysTheSeedNeedsGustsInASteadyWind() {
+    assertTrue(ScenarioCard.seedNote(Wind.CALM.withSpeed(8)).contains("a steady wind has none"));
   }
 
   @Test
-  public void saysWhatTheSeedDoesInAnyWind() {
-    for (ScenarioCard.Wind preset : ScenarioCard.WINDS) {
-      if (preset.speed() > 0) {
-        assertTrue(ScenarioCard.seedNote(preset.speed()).contains("different flight"),
-            preset.name());
-      }
-    }
+  public void saysWhatTheSeedDoesWhenThereAreGusts() {
+    assertTrue(ScenarioCard.seedNote(Wind.CALM.withGusts(Wind.Gusts.LIGHT))
+        .contains("different flight"));
+  }
+
+  @Test
+  public void saysASeedMustBeAWholeNumberAndWhichIsKept() {
+    assertTrue(ScenarioCard.badSeedNote(42).endsWith("it is still 42."));
   }
 }

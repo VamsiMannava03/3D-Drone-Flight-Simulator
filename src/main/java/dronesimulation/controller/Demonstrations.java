@@ -19,6 +19,7 @@ import dronesimulation.model.missions.LandStep;
 import dronesimulation.model.missions.MissionPlan;
 import dronesimulation.model.missions.MissionStep;
 import dronesimulation.model.missions.TakeOffStep;
+import dronesimulation.model.physics.Compass;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.world.NoFlyZone;
 import java.util.ArrayList;
@@ -61,6 +62,9 @@ public final class Demonstrations {
   static final double PARCEL = 0.5;
 
   /** The drones in the wind demonstration. */
+  /** The use case's wind (SRS): 5 m/s from the west with light gusts. */
+  static final Wind DELIVERY_WIND = new Wind(5, Compass.WEST, Wind.Gusts.LIGHT);
+
   private static final List<String> PATROL = List.of("q1", "q2", "q3", "q4");
 
   /** Flying a mission: take off, fly, hover and land. */
@@ -83,7 +87,7 @@ public final class Demonstrations {
           Step.tryThis("Add wind (Breezy or Strong) and watch them fight it on the way")),
       "Both missions complete: each drone lands back on its own pad, and the report shows how far"
           + " and how high it flew.",
-      0, DemoScenario.DEFAULT_SEED, Demonstrations::mission);
+      Wind.CALM, DemoScenario.DEFAULT_SEED, Demonstrations::mission);
 
   /** The delivery from the requirements' use case: a payload drop, then home on low battery. */
   public static final Demonstration DELIVERY = new Demonstration("Delivery and return home",
@@ -111,7 +115,7 @@ public final class Demonstrations {
           Step.tryThis("Try Storm: it still gets home, and the report shows what it cost")),
       "The parcel is delivered, the low battery is caught in time, and d1 lands home; the log"
           + " shows the drop, the warning, the return-home decision and the landing.",
-      5, DemoScenario.DEFAULT_SEED, deliveryWith(Demonstrations.DELIVERY_BATTERY));
+      DELIVERY_WIND, DemoScenario.DEFAULT_SEED, deliveryWith(Demonstrations.DELIVERY_BATTERY));
 
   /** Wind and repeatability: four drones fly patrol loops round the town in gusty wind. */
   public static final Demonstration WIND = new Demonstration("Wind and repeatability",
@@ -150,7 +154,7 @@ public final class Demonstrations {
                   .map(d -> d.crashed() && d.position().z() <= 0).orElse(false))),
           Step.tryThis("Open the report: each crash is listed with what it hit")),
       "Three crashes, each in the log with its cause, and three wrecks on the ground.",
-      0, DemoScenario.DEFAULT_SEED, Demonstrations::collisions);
+      Wind.CALM, DemoScenario.DEFAULT_SEED, Demonstrations::collisions);
 
   /** The battery: a small battery runs flat, a full-size one does not. */
   public static final Demonstration BATTERY = new Demonstration("Battery",
@@ -169,7 +173,7 @@ public final class Demonstrations {
                   && drone(s, "b2").map(d -> d.active() && !d.crashed()).orElse(false)),
           Step.tryThis("Watch the battery bars on the cards turn amber, then red")),
       "b1 warns at 20 %, runs flat and falls; b2 hovers on with most of its battery left.",
-      0, DemoScenario.DEFAULT_SEED, Demonstrations::battery);
+      Wind.CALM, DemoScenario.DEFAULT_SEED, Demonstrations::battery);
 
   /** No-fly zones: one drone flies round the hospital zone, one above it. */
   public static final Demonstration ZONES = new Demonstration("No-fly zone",
@@ -197,7 +201,7 @@ public final class Demonstrations {
                   && !happened(s, "z2", FlightEvent.Kind.ZONE_ENTERED)),
           Step.tryThis("Send a drone straight into the red column and watch its card and the log")),
       "Both drones reach the far side and land, and neither is ever logged entering the zone.",
-      0, DemoScenario.DEFAULT_SEED, Demonstrations::zones);
+      Wind.CALM, DemoScenario.DEFAULT_SEED, Demonstrations::zones);
 
   /** Free flight: the demo town, to try anything. */
   public static final Demonstration FREE = new Demonstration("Free flight",
@@ -221,7 +225,7 @@ public final class Demonstrations {
   private Demonstrations() {
   }
 
-  private static Scenario mission(long seed, double wind, SimulationClock clock) {
+  private static Scenario mission(long seed, Wind wind, SimulationClock clock) {
     List<Pilot> pilots = List.of(
         onMission(quad("q1", new Vector3D(0, 0, 0)), new TakeOffStep(15),
             new GoToStep(new Vector3D(-30, -10, 15)), new HoverStep(3),
@@ -254,7 +258,7 @@ public final class Demonstrations {
     };
   }
 
-  private static Scenario patrol(long seed, double wind, SimulationClock clock) {
+  private static Scenario patrol(long seed, Wind wind, SimulationClock clock) {
     List<Pilot> pilots = List.of(
         // south-west, over open ground
         loop("q1", new Vector3D(0, 0, 0), 15, new Vector3D(-30, -10, 0),
@@ -281,7 +285,7 @@ public final class Demonstrations {
         new LandStep());
   }
 
-  private static Scenario collisions(long seed, double wind, SimulationClock clock) {
+  private static Scenario collisions(long seed, Wind wind, SimulationClock clock) {
     List<Pilot> pilots = List.of(
         flying("c1", new Vector3D(0, 10, 10), new Vector3D(50, 10, 10)),
         flying("c2", new Vector3D(-10, -60, 12), new Vector3D(30, -60, 12)),
@@ -290,7 +294,7 @@ public final class Demonstrations {
         DemoScenario.zones());
   }
 
-  private static Scenario battery(long seed, double wind, SimulationClock clock) {
+  private static Scenario battery(long seed, Wind wind, SimulationClock clock) {
     Drone tiny = new DroneBuilder(DroneType.QUADCOPTER, "b1").position(new Vector3D(0, 0, 0))
         .battery(TINY_BATTERY, DroneType.QUADCOPTER.fullThrottlePower()).build();
     List<Pilot> pilots = List.of(
@@ -301,7 +305,7 @@ public final class Demonstrations {
         DemoScenario.zones());
   }
 
-  private static Scenario zones(long seed, double wind, SimulationClock clock) {
+  private static Scenario zones(long seed, Wind wind, SimulationClock clock) {
     NoFlyZone hospital = DemoScenario.zones().get(0);
     List<MissionStep> lowRoute = new ArrayList<>();
     lowRoute.add(new TakeOffStep(15));

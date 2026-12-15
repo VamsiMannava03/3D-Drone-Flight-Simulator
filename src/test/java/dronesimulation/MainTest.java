@@ -12,6 +12,8 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import dronesimulation.controller.Wind;
+import dronesimulation.model.physics.Compass;
 
 /**
  * Tests for {@link Main}.
@@ -88,7 +90,7 @@ public class MainTest {
     assertEquals(Path.of("out/a.png"), options.screenshot());
     assertEquals(0, options.screenshotAt());
     assertEquals(30, options.reportAt());
-    assertEquals(0, options.wind());
+    assertEquals(0, options.wind().speed());
     assertFalse(Main.Options.parse(new String[] {"gui"}, true).text());
   }
 
@@ -122,7 +124,7 @@ public class MainTest {
   @Test
   public void aSeedOrWindGivenWithADemonstrationIsKept() {
     Main.Options options = parse("--demo=2", "--wind=12", "--seed=7");
-    assertEquals(12, options.wind());
+    assertEquals(12, options.wind().speed());
     assertEquals(7, options.seed());
   }
 
@@ -136,5 +138,37 @@ public class MainTest {
     }
     org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
         () -> parse().demonstration());
+  }
+
+  @Test
+  public void theUseCaseWindCanBeGivenOnTheCommandLine() {
+    Main.Options options = parse("--wind=5", "--wind-from=west", "--gusts=light");
+    assertEquals(new Wind(5, Compass.WEST, Wind.Gusts.LIGHT), options.wind());
+  }
+
+  @Test
+  public void aDirectionGivenWithADemonstrationKeepsItsSpeedAndGusts() {
+    Main.Options options = parse("--demo=3", "--wind-from=north-east");
+    assertEquals(options.demonstration().wind().withFrom(Compass.NORTH_EAST), options.wind());
+  }
+
+  @Test
+  public void gustsGivenWithADemonstrationKeepItsSpeedAndDirection() {
+    Main.Options options = parse("--demo=3", "--gusts=strong");
+    assertEquals(options.demonstration().wind().withGusts(Wind.Gusts.STRONG), options.wind());
+  }
+
+  @Test
+  public void rejectsAnUnknownDirectionNamingTheOption() {
+    IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class, () -> parse("--wind-from=up"));
+    assertTrue(e.getMessage().startsWith("--wind-from"), e.getMessage());
+  }
+
+  @Test
+  public void rejectsUnknownGustsNamingTheOption() {
+    IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class, () -> parse("--gusts=gale"));
+    assertTrue(e.getMessage().startsWith("--gusts"), e.getMessage());
   }
 }

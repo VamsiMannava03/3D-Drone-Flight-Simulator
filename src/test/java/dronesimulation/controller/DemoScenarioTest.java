@@ -114,7 +114,7 @@ public class DemoScenarioTest {
 
   @Test
   public void thePlaneFliesItsMissionAndLandsOnTheFlatGround() {
-    for (double wind : new double[] {0, DemoScenario.DEFAULT_WIND, 5, 8}) {
+    for (double wind : new double[] {0, DemoScenario.DEFAULT_WIND.speed(), 5, 8}) {
       SimulationEngine engine = new SimulationEngine(DemoScenario.factory(42, wind));
       DroneSnapshot plane = engine.snapshot().drones().get(4);
       for (int step = 0; step < 15_000 && !plane.state().equals("LANDED"); step++) { // 150 s
@@ -135,7 +135,7 @@ public class DemoScenarioTest {
 
   @Test
   public void inCalmAirThePlaneIsLaunchedWestAwayFromTheTown() {
-    SimulationEngine engine = new SimulationEngine(DemoScenario.factory(42, 0));
+    SimulationEngine engine = new SimulationEngine(DemoScenario.factory(42, Wind.CALM));
     engine.step();
 
     Vector3D velocity = engine.snapshot().drones().get(4).velocity();
