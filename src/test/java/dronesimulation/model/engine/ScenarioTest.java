@@ -106,6 +106,20 @@ public class ScenarioTest {
   }
 
   @Test
+  public void aWorldSnapshotWithoutAWindHasCalmAir() {
+    assertEquals(Vector3D.ZERO, new WorldSnapshot(0, 0, false, 1, List.of(), List.of()).wind());
+  }
+
+  @Test
+  public void aWorldSnapshotKeepsItsWindAndNeedsOne() {
+    Vector3D wind = new Vector3D(5, 1, 0.2);
+    assertEquals(wind, new WorldSnapshot(0, 0, false, 1, List.of(), List.of(), List.of(),
+        List.of(), wind).wind());
+    assertThrows(NullPointerException.class, () -> new WorldSnapshot(0, 0, false, 1, List.of(),
+        List.of(), List.of(), List.of(), null));
+  }
+
+  @Test
   public void aScenarioWithoutObstaclesHasAnEmptyList() {
     Scenario scenario = new Scenario(List.of(new Gravity()), List.of(pilot("a")));
     Scenario withTown = new Scenario(List.of(), List.of(),

@@ -55,6 +55,9 @@ import javafx.scene.transform.Affine;
  * switches to a retro look: drawn at half the resolution and shown enlarged without
  * smoothing, so every pixel is a crisp {@value #PIXEL} by {@value #PIXEL} square, under a
  * dithered sky. Drone labels stay sharp on top in both.
+ *
+ * <p>Faint, tapering streaks of air drift and sway with the wind of the snapshot, so its direction, speed and gusts
+ * can be seen; they move with simulated time.
  */
 public final class World3D extends StackPane {
 
@@ -91,6 +94,12 @@ public final class World3D extends StackPane {
   private static final double ZONE_BAND_WIDTH = 0.35;
   /** How opaque the trails and target beacons are, so they never hide a drone. */
   private static final double MARK_OPACITY = 0.45;
+  /** The colour of the wind streaks. */
+  private static final int WIND_COLOUR = 0xE8F4FF;
+  /** How opaque the wind streaks are: enough to see, faint enough not to hide the drones. */
+  private static final double WIND_OPACITY = 0.42;
+  /** The streaks' width, as a multiple of the line width. */
+  private static final double WIND_PER_WIDTH = 0.9;
   /** Metres of thrust arrow per newton of thrust. */
   private static final double THRUST_ARROW_SCALE = 0.12;
   private static final double LABEL_LIFT = 1.6;
@@ -132,6 +141,8 @@ public final class World3D extends StackPane {
   private final Map<String, Label> labelsById = new HashMap<>();
   private final Map<Integer, TriangleMesh> lineMeshes = new HashMap<>();
   private final Map<Integer, TriangleMesh> markMeshes = new HashMap<>();
+  private final WindStreaks wind = new WindStreaks(OVERVIEW_TARGET, 7);
+  private final TriangleMesh windMesh = new TriangleMesh(VertexFormat.POINT_NORMAL_TEXCOORD);
   private final SubScene subScene;
   private final ImageView screen = new ImageView();
   private final SnapshotParameters snapshotParameters = new SnapshotParameters();
@@ -164,7 +175,12 @@ public final class World3D extends StackPane {
     this.palette = Objects.requireNonNull(palette, "palette");
     world.getTransforms().add(new Affine(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0));
     // the see-through zones last, so what is behind them is already drawn
-    world.getChildren().addAll(landscape(), town, drones, lines, zones, lights(), camera);
+    MeshView windView = new MeshView(windMesh);
+    windView.setMaterial(FxMeshes.glow(FxMeshes.rgb(WIND_COLOUR, WIND_OPACITY)));
+    windView.setCullFace(CullFace.NONE);
+    windView.setMouseTransparent(true);
+    world.getChildren().addAll(landscape(), town, drones, lines, windView, zones, lights(),
+        camera);
     camera.setFieldOfView(FIELD_OF_VIEW);
     camera.setNearClip(0.3);
     camera.setFarClip(9000);
@@ -501,6 +517,8 @@ public final class World3D extends StackPane {
     if (s.time() < lastTime) {
       removeDrones(Set.of()); // the simulation was reset: fresh trails
     }
+    // the air moves with simulated time: still when paused, faster when sped up
+    double simulated = lastTime < 0 ? 0 : s.time() - lastTime;
     lastTime = s.time();
     if (!s.obstacles().equals(builtFor)) {
       builtFor = s.obstacles();
@@ -527,6 +545,7 @@ public final class World3D extends StackPane {
     }
     placeCamera();
     drawLines(s);
+    drawWind(s.wind(), simulated, s.time());
     drawLabels(s);
     drawSky();
     if (pixelated) {
@@ -593,6 +612,16 @@ public final class World3D extends StackPane {
     }
     show(byColour, lineMeshes, LINE_OPACITY);
     show(marksByColour, markMeshes, MARK_OPACITY);
+  }
+
+  /** Moves the wind streaks on by the simulated time that passed, and redraws them. */
+  private void drawWind(Vector3D air, double simulated, double time) {
+    double[] centre = orbit.target();
+    wind.advance(air, simulated, time, centre);
+    MeshBuilder streaks = new MeshBuilder();
+    double width = Math.max(MIN_LINE_WIDTH, orbit.getDistance() * LINE_WIDTH_PER_METRE);
+    wind.draw(streaks, air, time, width * WIND_PER_WIDTH);
+    FxMeshes.update(windMesh, streaks.toArray());
   }
 
   /**

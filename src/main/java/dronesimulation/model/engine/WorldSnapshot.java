@@ -1,8 +1,10 @@
 package dronesimulation.model.engine;
 
+import dronesimulation.model.Vector3D;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.world.NoFlyZone;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * A read-only copy of the whole simulation at one moment, for the views.
@@ -15,21 +17,45 @@ import java.util.List;
  * @param obstacles the scenario's obstacles, such as buildings; they do not move
  * @param events everything that has happened to the drones so far, oldest first
  * @param zones the scenario's no-fly zones; they do not move
+ * @param wind the air velocity in m/s, steady wind plus the gust of the moment, measured
+ *     {@value #WIND_HEIGHT} m up, where the ground no longer slows the gusts; zero in calm air
  */
 public record WorldSnapshot(double time, long steps, boolean paused, double timeScale,
     List<DroneSnapshot> drones, List<Obstacle> obstacles, List<FlightEvent> events,
-    List<NoFlyZone> zones) {
+    List<NoFlyZone> zones, Vector3D wind) {
+
+  /** The height in metres at which {@link #wind()} is measured. */
+  public static final double WIND_HEIGHT = 20;
 
   /**
    * Copies the lists so the snapshot cannot change.
    *
-   * @throws NullPointerException if a list or an element is {@code null}
+   * @throws NullPointerException if a list, an element or the wind is {@code null}
    */
   public WorldSnapshot {
     drones = List.copyOf(drones);
     obstacles = List.copyOf(obstacles);
     events = List.copyOf(events);
     zones = List.copyOf(zones);
+    Objects.requireNonNull(wind, "wind");
+  }
+
+  /**
+   * A snapshot of a world in calm air.
+   *
+   * @param time the simulated time, in seconds
+   * @param steps how many fixed steps have run
+   * @param paused whether the simulation is paused
+   * @param timeScale how many simulated seconds pass per real second
+   * @param drones every drone
+   * @param obstacles the scenario's obstacles
+   * @param events everything that has happened so far, oldest first
+   * @param zones the scenario's no-fly zones
+   */
+  public WorldSnapshot(double time, long steps, boolean paused, double timeScale,
+      List<DroneSnapshot> drones, List<Obstacle> obstacles, List<FlightEvent> events,
+      List<NoFlyZone> zones) {
+    this(time, steps, paused, timeScale, drones, obstacles, events, zones, Vector3D.ZERO);
   }
 
   /**

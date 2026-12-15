@@ -520,7 +520,8 @@ public final class SimulationEngine {
           pilot.flightController().target().orElse(null), step));
     }
     return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
-        scenario.obstacles(), recorder.events(), scenario.zones());
+        scenario.obstacles(), recorder.events(), scenario.zones(),
+        air().wind().airVelocityAt(new Vector3D(0, 0, WorldSnapshot.WIND_HEIGHT)));
   }
 
   /**

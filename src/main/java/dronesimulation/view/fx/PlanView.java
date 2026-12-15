@@ -11,6 +11,7 @@ import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.Bounds2D;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
+import dronesimulation.view.panel.WindLabel;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
@@ -80,6 +81,13 @@ public final class PlanView extends Pane {
   private static final Color HOUSE_WALL = Color.web("#C2A37A");
   private static final Color HOUSE_ROOF = Color.web("#B13E53");
   private static final Color SHADOW = Color.rgb(0, 0, 0, 0.35);
+  private static final Color WIND = Color.web("#F4F4F4");
+  /** The radius of the wind arrow's dial, in pixels. */
+  private static final double WIND_DIAL = 11;
+  /** Pixels the arrow's dashes flow per m/s of wind per simulated second. */
+  private static final double WIND_FLOW = 6;
+  /** Where the wind dial starts in the header, in pixels from the plot's left edge. */
+  private static final double WIND_AFTER_TITLE = 110;
 
   private final Projection projection;
   private final DroneSelection selection;
@@ -306,6 +314,49 @@ public final class PlanView extends Pane {
     g.setFont(PixelFonts.body(17));
     g.fillText(projection.hLabel, LEFT + plotW - 40, TOP + plotH + 34);
     g.fillText(projection.vLabel, 6, TOP - 8);
+    paintWind(g, LEFT + WIND_AFTER_TITLE, latest.wind(), latest.time());
+  }
+
+  /**
+   * Paints the wind in the header: a dial whose arrow points where the air moves in this view,
+   * with dashes that flow along it as fast as the wind blows, and the wind in words.
+   */
+  private void paintWind(GraphicsContext g, double x, Vector3D wind, double time) {
+    double cx = x + WIND_DIAL;
+    double cy = 17;
+    g.setStroke(GRID.brighter());
+    g.setLineWidth(1);
+    g.strokeOval(cx - WIND_DIAL, cy - WIND_DIAL, 2 * WIND_DIAL, 2 * WIND_DIAL);
+    g.setFill(WIND);
+    g.setFont(PixelFonts.body(17));
+    g.fillText(WindLabel.describe(wind), x + 2 * WIND_DIAL + 8, 22);
+    double h = projection.h(wind);
+    double v = projection.v(wind);
+    double speed = Math.hypot(h, v);
+    if (speed < WindLabel.CALM_SPEED) {
+      return;
+    }
+    // screen y grows downwards
+    double dx = h / speed;
+    double dy = -v / speed;
+    double r = WIND_DIAL - 2;
+    double tipX = cx + dx * r;
+    double tipY = cy + dy * r;
+    g.save();
+    g.setStroke(WIND);
+    g.setLineWidth(2);
+    g.setLineCap(StrokeLineCap.BUTT);
+    g.setLineDashes(4, 3);
+    g.setLineDashOffset(-(time * speed * WIND_FLOW) % 7);
+    g.strokeLine(cx - dx * r, cy - dy * r, tipX, tipY);
+    g.restore();
+    double head = 5;
+    g.setFill(WIND);
+    g.fillPolygon(
+        new double[] {tipX + dx * 2, tipX - dx * head - dy * head * 0.6,
+            tipX - dx * head + dy * head * 0.6},
+        new double[] {tipY + dy * 2, tipY - dy * head + dx * head * 0.6,
+            tipY - dy * head - dx * head * 0.6}, 3);
   }
 
   /**
