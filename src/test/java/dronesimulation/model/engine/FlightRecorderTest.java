@@ -8,9 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.drones.Payload;
 import dronesimulation.model.drones.Quadcopter;
 import dronesimulation.model.events.SimulationEvent;
 import dronesimulation.model.events.SimulationEventType;
+import dronesimulation.model.missions.LandStep;
+import dronesimulation.model.missions.MissionPlan;
+import dronesimulation.model.missions.PickUpPayloadStep;
+import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Gravity;
 import java.util.List;
@@ -174,5 +179,37 @@ public class FlightRecorderTest {
       engine.step();
     }
     assertTrue(engine.report().finished());
+  }
+
+  @Test
+  public void remembersWhereAPayloadCameDownBelowTheDrone() {
+    Quadcopter q1 = flying("q1", new Vector3D(4, -2, 7));
+    FlightRecorder recorder = new FlightRecorder(List.of(new Pilot(q1,
+        NullFlightController.INSTANCE)));
+    assertEquals(List.of(), recorder.parcels());
+
+    recorder.onEvent(new SimulationEvent(SimulationEventType.PAYLOAD_DROPPED, 3, "q1", "0.5 kg"));
+    recorder.onEvent(new SimulationEvent(SimulationEventType.PAYLOAD_DROPPED, 4, "zz", "1.0 kg"));
+
+    assertEquals(List.of(new Vector3D(4, -2, 0)), recorder.parcels(), "an unknown drone adds none");
+    assertEquals(FlightEvent.Kind.PAYLOAD_DROPPED, recorder.events().get(0).kind());
+  }
+
+  @Test
+  public void aDroneOnTheGroundMidMissionKeepsTheRunGoing() {
+    Quadcopter q1 = idle("q1", Vector3D.ZERO);
+    Pilot pilot = Pilot.onMission(q1, new MissionPlan(List.of(new TakeOffStep(3),
+        new LandStep(), new PickUpPayloadStep(new Payload(0.5)), new TakeOffStep(3),
+        new LandStep())));
+    SimulationEngine engine = engineWith(pilot);
+    for (int i = 0; i < 6_000 && !engine.report().finished(); i++) {
+      engine.step();
+    }
+    List<FlightEvent.Kind> kinds = kinds(engine.getEvents());
+    assertTrue(engine.report().finished());
+    assertEquals(2, kinds.stream().filter(k -> k == FlightEvent.Kind.LANDED).count(),
+        kinds.toString());
+    assertTrue(kinds.contains(FlightEvent.Kind.MISSION_COMPLETE), kinds.toString());
+    assertEquals(0.5, engine.snapshot().drones().get(0).payload(), 0);
   }
 }

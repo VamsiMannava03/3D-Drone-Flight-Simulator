@@ -19,6 +19,7 @@ import dronesimulation.model.missions.MissionRunner;
 import dronesimulation.model.missions.MissionStep;
 import dronesimulation.model.missions.MissionValidator;
 import dronesimulation.model.missions.NullMissionStep;
+import dronesimulation.model.missions.PickUpPayloadStep;
 import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.obstacles.ObstacleField;
@@ -521,7 +522,8 @@ public final class SimulationEngine {
     }
     return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
         scenario.obstacles(), recorder.events(), scenario.zones(),
-        air().wind().airVelocityAt(new Vector3D(0, 0, WorldSnapshot.WIND_HEIGHT)));
+        air().wind().airVelocityAt(new Vector3D(0, 0, WorldSnapshot.WIND_HEIGHT)),
+        recorder.parcels());
   }
 
   /**
@@ -666,7 +668,8 @@ public final class SimulationEngine {
       return ""; // the mission has ended
     }
     if (step instanceof TakeOffStep || step instanceof GoToStep || step instanceof HoverStep
-        || step instanceof DropPayloadStep || step instanceof LandStep) {
+        || step instanceof DropPayloadStep || step instanceof LandStep
+        || step instanceof PickUpPayloadStep) {
       return MissionFile.format(new MissionPlan(List.of(step))).strip();
     }
     String name = step.getClass().getSimpleName().replaceFirst("Step$", "");

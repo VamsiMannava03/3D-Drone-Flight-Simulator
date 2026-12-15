@@ -1,6 +1,7 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.drones.Payload;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,6 +17,7 @@ import java.util.regex.Pattern;
  *
  * <pre>
  * # blank lines and text after # are ignored
+ * pickup 0.5     # load a payload of this mass in kg, on the ground
  * takeoff 15     # altitude in m
  * goto 10 0 15   # x y z in m
  * drop
@@ -117,6 +119,7 @@ public final class MissionFile {
         yield new GoToStep(new Vector3D(p[0], p[1], p[2]));
       }
       case "hover" -> new HoverStep(numbers(words, 1)[0]);
+      case "pickup" -> new PickUpPayloadStep(new Payload(numbers(words, 1)[0]));
       case "drop" -> {
         numbers(words, 0);
         yield new DropPayloadStep();
@@ -155,6 +158,9 @@ public final class MissionFile {
     }
     if (step instanceof HoverStep s) {
       return "hover " + s.getDuration();
+    }
+    if (step instanceof PickUpPayloadStep s) {
+      return "pickup " + s.getPayload().mass();
     }
     if (step instanceof DropPayloadStep) {
       return "drop";

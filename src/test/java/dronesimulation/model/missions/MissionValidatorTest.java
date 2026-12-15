@@ -157,4 +157,52 @@ public class MissionValidatorTest {
     MissionPlan plan = new MissionPlan(List.of(new TakeOffStep(5)));
     assertEquals(1, MissionValidator.validate(plan, ExactWeight.quadAsHeavyAsItsThrust()).size());
   }
+
+  @Test
+  public void acceptsAPickUpOnTheGroundAndADropOfIt() {
+    MissionPlan plan = plan(new PickUpPayloadStep(new Payload(0.5)), new TakeOffStep(15),
+        new DropPayloadStep(), new LandStep(), new PickUpPayloadStep(new Payload(0.9)),
+        new TakeOffStep(5), new LandStep());
+    assertTrue(MissionValidator.validate(plan, drone).isEmpty(),
+        MissionValidator.validate(plan, drone).toString());
+  }
+
+  @Test
+  public void flagsAPickUpInTheAir() {
+    List<Problem> problems = MissionValidator.validate(
+        plan(new TakeOffStep(5), new PickUpPayloadStep(new Payload(0.5)), new LandStep()), drone);
+    assertEquals(List.of(1), indices(problems));
+    assertEquals("PickUpPayloadStep: the drone must land first to be loaded",
+        problems.get(0).message());
+  }
+
+  @Test
+  public void flagsAPickUpWhileCarryingAndASecondDropOfNothing() {
+    drone.attachPayload(new Payload(0.2));
+    List<Problem> problems = MissionValidator.validate(
+        plan(new PickUpPayloadStep(new Payload(0.5)), new TakeOffStep(5), new DropPayloadStep(),
+            new DropPayloadStep()), drone);
+    assertEquals(List.of(0, 3), indices(problems));
+    assertEquals("PickUpPayloadStep: the drone already carries a payload",
+        problems.get(0).message());
+  }
+
+  @Test
+  public void flagsAParcelTooHeavyAndKeepsTheDroneEmpty() {
+    List<Problem> problems = MissionValidator.validate(
+        plan(new PickUpPayloadStep(new Payload(1.5)), new TakeOffStep(5), new DropPayloadStep()),
+        drone);
+    assertEquals(List.of(0, 2), indices(problems), problems.toString());
+    assertEquals("PickUpPayloadStep: the 1.50 kg payload is too heavy for this drone: it can take"
+        + " at most 0.95 kg", problems.get(0).message());
+  }
+
+  @Test
+  public void flagsAPickUpByAPlane() {
+    Drone plane = new DroneBuilder(DroneType.FIXED_WING, "p").build();
+    List<Problem> problems = MissionValidator.validate(
+        plan(new PickUpPayloadStep(new Payload(0.5)), new TakeOffStep(30), new LandStep()), plane);
+    assertEquals("PickUpPayloadStep: a fixed-wing drone cannot stand still to be loaded",
+        problems.get(0).message());
+  }
 }

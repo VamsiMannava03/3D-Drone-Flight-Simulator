@@ -37,6 +37,9 @@ public final class StatusLines {
         List.of("Drone", drone.id() + " (" + drone.type() + ")"),
         List.of("State", drone.state()),
         List.of("Mass", String.format(Locale.ROOT, "%.2f kg", drone.mass()))));
+    if (drone.payload() > 0) {
+      rows.add(List.of("Parcel", String.format(Locale.ROOT, "%.2f kg", drone.payload())));
+    }
     if (drone.maxThrust() > 0) {
       rows.add(List.of("Max thrust", String.format(Locale.ROOT, "%.1f N", drone.maxThrust())));
       rows.add(List.of("Battery capacity",
@@ -83,13 +86,14 @@ public final class StatusLines {
    */
   public static String colourOf(FlightEvent.Kind kind) {
     return switch (kind) {
-      case CRASHED -> "#F87171";
+      case CRASHED, PAYLOAD_REFUSED -> "#F87171";
       case COLLISION -> "#FB923C";
       case LOW_BATTERY, BATTERY_DEPLETED, ZONE_ENTERED, RETURN_HOME -> "#FBBF24";
       case LANDED, MISSION_COMPLETE -> "#4ADE80";
       case TARGET_REACHED -> "#60A5FA";
       case ORDERED -> "#C4B5FD";
-      case TAKE_OFF, MISSION_STEP_DONE, PAYLOAD_DROPPED, ZONE_EXITED -> "#94A3B8";
+      case TAKE_OFF, MISSION_STEP_DONE, PAYLOAD_DROPPED, PAYLOAD_PICKED_UP, ZONE_EXITED ->
+          "#94A3B8";
     };
   }
 

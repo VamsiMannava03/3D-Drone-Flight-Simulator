@@ -181,4 +181,22 @@ public class StatusLinesTest {
     assertEquals(List.of("Hover throttle", "49 %"), rows.get(5));
     assertEquals("Altitude", rows.get(6).get(0));
   }
+
+  @Test
+  public void aDroneCarryingAParcelShowsItsWeight() {
+    DroneSnapshot carrying = new DroneSnapshot("d1", "Quadcopter", "FLYING", true, false,
+        new Vector3D(0, 0, 12), Vector3D.ZERO, Vector3D.UP, 0.66, 0.8, 0.3, 2.0, Vector3D.ZERO,
+        null, "", 30, 5, 0.5);
+    assertEquals(List.of("Parcel", "0.50 kg"), StatusLines.of(carrying).get(3));
+    DroneSnapshot empty = new DroneSnapshot("d1", "Quadcopter", "FLYING", true, false,
+        new Vector3D(0, 0, 12), Vector3D.ZERO, Vector3D.UP, 0.5, 0.8, 0.3, 1.5, Vector3D.ZERO,
+        null, "", 30, 5);
+    assertEquals("Max thrust", StatusLines.of(empty).get(3).get(0));
+  }
+
+  @Test
+  public void aRefusedParcelIsShownInRedAndAPickUpQuietly() {
+    assertEquals("#F87171", StatusLines.colourOf(FlightEvent.Kind.PAYLOAD_REFUSED));
+    assertEquals("#94A3B8", StatusLines.colourOf(FlightEvent.Kind.PAYLOAD_PICKED_UP));
+  }
 }

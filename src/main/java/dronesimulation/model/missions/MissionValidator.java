@@ -1,6 +1,7 @@
 package dronesimulation.model.missions;
 
 import dronesimulation.model.drones.Drone;
+import dronesimulation.model.drones.Payload;
 import dronesimulation.model.physics.PhysicsConstants;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,11 +55,23 @@ public final class MissionValidator {
     }
     boolean airborne = drone.isActive();
     boolean payloadDropped = drone.getPayload().isEmpty();
+    double carried = drone.getPayload().map(Payload::mass).orElse(0.0);
     double weight = drone.getMass() * PhysicsConstants.GRAVITY;
     List<MissionStep> steps = plan.steps();
     for (int i = 0; i < steps.size(); i++) {
       MissionStep step = steps.get(i);
       String name = step.getClass().getSimpleName();
+      if (step instanceof PickUpPayloadStep pickUp) {
+        String problem = pickUpProblem(pickUp, drone, airborne, !payloadDropped, weight);
+        if (problem != null) {
+          problems.add(new Problem(i, name + ": " + problem));
+        } else {
+          carried = pickUp.getPayload().mass();
+          weight += carried * PhysicsConstants.GRAVITY;
+          payloadDropped = false;
+        }
+        continue;
+      }
       if (step instanceof TakeOffStep) {
         if (airborne) {
           problems.add(new Problem(i, name + ": the drone is already in the air"));
@@ -75,7 +88,7 @@ public final class MissionValidator {
         if (payloadDropped) {
           problems.add(new Problem(i, name + ": the drone has no payload to drop"));
         } else {
-          weight -= drone.getPayload().orElseThrow().mass() * PhysicsConstants.GRAVITY;
+          weight -= carried * PhysicsConstants.GRAVITY;
         }
         payloadDropped = true;
       } else if (step instanceof TakeOffStep) {
@@ -94,5 +107,27 @@ public final class MissionValidator {
           "A fixed-wing drone must end with a LandStep: it cannot stop in the air"));
     }
     return problems;
+  }
+
+  /** What stops a pickup, or {@code null} if the drone can load the payload there. */
+  private static String pickUpProblem(PickUpPayloadStep pickUp, Drone drone, boolean airborne,
+      boolean carrying, double weight) {
+    if (Planes.isPlane(drone)) {
+      return "a fixed-wing drone cannot stand still to be loaded";
+    }
+    if (airborne) {
+      return "the drone must land first to be loaded";
+    }
+    if (carrying) {
+      return "the drone already carries a payload";
+    }
+    double most = Math.max(0, PickUpPayloadStep.MAX_LOAD_SHARE * drone.getMaxThrust()
+        - weight) / PhysicsConstants.GRAVITY;
+    if (pickUp.getPayload().mass() > most) {
+      return String.format(Locale.ROOT,
+          "the %.2f kg payload is too heavy for this drone: it can take at most %.2f kg",
+          pickUp.getPayload().mass(), most);
+    }
+    return null;
   }
 }

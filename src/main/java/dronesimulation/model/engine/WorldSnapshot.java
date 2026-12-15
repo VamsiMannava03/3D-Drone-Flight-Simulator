@@ -19,10 +19,11 @@ import java.util.Objects;
  * @param zones the scenario's no-fly zones; they do not move
  * @param wind the air velocity in m/s, steady wind plus the gust of the moment, measured
  *     {@value #WIND_HEIGHT} m up, where the ground no longer slows the gusts; zero in calm air
+ * @param parcels where the payloads dropped so far came down, on the ground, oldest first
  */
 public record WorldSnapshot(double time, long steps, boolean paused, double timeScale,
     List<DroneSnapshot> drones, List<Obstacle> obstacles, List<FlightEvent> events,
-    List<NoFlyZone> zones, Vector3D wind) {
+    List<NoFlyZone> zones, Vector3D wind, List<Vector3D> parcels) {
 
   /** The height in metres at which {@link #wind()} is measured. */
   public static final double WIND_HEIGHT = 20;
@@ -38,6 +39,26 @@ public record WorldSnapshot(double time, long steps, boolean paused, double time
     events = List.copyOf(events);
     zones = List.copyOf(zones);
     Objects.requireNonNull(wind, "wind");
+    parcels = List.copyOf(parcels);
+  }
+
+  /**
+   * A snapshot of a world where no payload has been dropped.
+   *
+   * @param time the simulated time, in seconds
+   * @param steps how many fixed steps have run
+   * @param paused whether the simulation is paused
+   * @param timeScale how many simulated seconds pass per real second
+   * @param drones every drone
+   * @param obstacles the scenario's obstacles
+   * @param events everything that has happened so far, oldest first
+   * @param zones the scenario's no-fly zones
+   * @param wind the air velocity {@value #WIND_HEIGHT} m up, in m/s
+   */
+  public WorldSnapshot(double time, long steps, boolean paused, double timeScale,
+      List<DroneSnapshot> drones, List<Obstacle> obstacles, List<FlightEvent> events,
+      List<NoFlyZone> zones, Vector3D wind) {
+    this(time, steps, paused, timeScale, drones, obstacles, events, zones, wind, List.of());
   }
 
   /**

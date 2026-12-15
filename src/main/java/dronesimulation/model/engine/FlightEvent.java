@@ -37,6 +37,10 @@ public record FlightEvent(double time, String droneId, Kind kind, String detail)
     BATTERY_DEPLETED("ran out of battery"),
     /** The drone dropped its payload. */
     PAYLOAD_DROPPED("dropped its payload"),
+    /** A drone loaded a payload. */
+    PAYLOAD_PICKED_UP("picked up its payload"),
+    /** A drone refused a payload too heavy for it. */
+    PAYLOAD_REFUSED("refused the payload"),
     /** The drone finished a step of its mission. */
     MISSION_STEP_DONE("finished a mission step"),
     /** The drone finished its mission. */
@@ -79,6 +83,8 @@ public record FlightEvent(double time, String droneId, Kind kind, String detail)
         case LOW_BATTERY -> LOW_BATTERY;
         case BATTERY_DEPLETED -> BATTERY_DEPLETED;
         case PAYLOAD_DROPPED -> PAYLOAD_DROPPED;
+        case PAYLOAD_PICKED_UP -> PAYLOAD_PICKED_UP;
+        case PAYLOAD_REFUSED -> PAYLOAD_REFUSED;
         case MISSION_STEP_DONE -> MISSION_STEP_DONE;
         case MISSION_COMPLETE -> MISSION_COMPLETE;
         case ZONE_ENTERED -> ZONE_ENTERED;

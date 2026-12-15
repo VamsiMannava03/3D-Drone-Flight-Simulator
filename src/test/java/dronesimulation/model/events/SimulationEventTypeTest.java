@@ -22,6 +22,8 @@ class SimulationEventTypeTest {
         SimulationEventType.LOW_BATTERY,
         SimulationEventType.BATTERY_DEPLETED,
         SimulationEventType.PAYLOAD_DROPPED,
+        SimulationEventType.PAYLOAD_PICKED_UP,
+        SimulationEventType.PAYLOAD_REFUSED,
         SimulationEventType.MISSION_STEP_DONE,
         SimulationEventType.MISSION_COMPLETE,
         SimulationEventType.ZONE_ENTERED,

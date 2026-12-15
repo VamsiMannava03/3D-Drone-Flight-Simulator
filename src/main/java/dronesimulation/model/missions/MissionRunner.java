@@ -9,6 +9,7 @@ import dronesimulation.model.events.NullEventPublisher;
 import dronesimulation.model.events.SimulationEventType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -93,6 +94,9 @@ public final class MissionRunner {
     MissionStep step = steps.get(current);
     step.execute(drone, dt);
     if (step.isComplete(drone)) {
+      if (step instanceof PickUpPayloadStep pickUp && !loaded(pickUp)) {
+        return;
+      }
       events.publish(SimulationEventType.MISSION_STEP_DONE, drone.getId(), nameOf(step));
       current++;
       started = false;
@@ -247,6 +251,26 @@ public final class MissionRunner {
       return false;
     }
     started = true;
+    return true;
+  }
+
+  /**
+   * Reports a pickup: the payload loaded, or refused. A refusal flies the step's plan for it
+   * instead of the rest of the mission, or ends the mission where the drone stands.
+   */
+  private boolean loaded(PickUpPayloadStep pickUp) {
+    Optional<String> refusal = pickUp.getRefusal();
+    if (refusal.isPresent()) {
+      events.publish(SimulationEventType.PAYLOAD_REFUSED, drone.getId(), refusal.get());
+      if (pickUp.getIfRefused().isEmpty()) {
+        fail("The drone refused the payload: " + refusal.get());
+      } else {
+        divert(new MissionPlan(pickUp.getIfRefused()));
+      }
+      return false;
+    }
+    events.publish(SimulationEventType.PAYLOAD_PICKED_UP, drone.getId(),
+        String.format(Locale.ROOT, "%.1f kg", pickUp.getPayload().mass()));
     return true;
   }
 

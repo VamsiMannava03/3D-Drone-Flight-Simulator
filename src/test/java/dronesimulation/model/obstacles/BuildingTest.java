@@ -93,4 +93,14 @@ class BuildingTest {
         Building.Style.HOUSE);
     assertEquals(3, house.roofHeight(), 1e-12);
   }
+
+  @Test
+  void shopIsALowFlatRoofedBuilding() {
+    Building shop = Building.shop("Corner Shop", -70, -8, 12, 8, 5);
+    assertEquals(Building.Style.SHOP, shop.style());
+    assertEquals(new Vector3D(-76, -12, 0), shop.min());
+    assertEquals(new Vector3D(-64, -4, 5), shop.max());
+    assertEquals(0, shop.roofHeight());
+    assertEquals(5, shop.eavesHeight());
+  }
 }
