@@ -93,9 +93,10 @@ public final class HoverApp extends Application implements SimulationView {
    * @param demo the demonstration to start on, from 1, or 0 to choose from the seed and wind
    * @param returnHome whether drones are sent home on low battery, or {@code null} for the
    *     demonstration's own setting
+   * @param parcel the weight of the delivery's parcel in kg, or {@code null} for the usual one
    */
   public record Setup(HoverFacade hover, Path screenshot, double screenshotAt, double reportAt,
-      long seed, Wind wind, int demo, Boolean returnHome) {
+      long seed, Wind wind, int demo, Boolean returnHome, Double parcel) {
 
     /**
      * Checks the setup.
@@ -129,6 +130,8 @@ public final class HoverApp extends Application implements SimulationView {
   private Wind runWind;
   /** Whether drones are sent home on low battery in this run (FR16). */
   private boolean returnHome;
+  /** The weight of the delivery's parcel in this run, in kg; 0 if the demonstration has none. */
+  private double parcel;
   private OutcomeCard card;
   private Label clock;
   private Label status;
@@ -192,10 +195,13 @@ public final class HoverApp extends Application implements SimulationView {
     runWind = wind;
     returnHome = setup.returnHome() != null ? setup.returnHome()
         : ReturnHome.isOn(demonstration.factory(seed, wind));
-    hover.load(ReturnHome.set(demonstration.factory(seed, wind), returnHome));
+    parcel = setup.parcel() != null ? setup.parcel() : usualParcel(demonstration);
+    hover.load(ReturnHome.set(demonstration.factory(seed, wind, parcel), returnHome));
     scenario = new ScenarioCard(seed, wind, this::newRun);
     scenario.showReturnHome(returnHome);
     scenario.setOnReturnHome(this::switchReturnHome);
+    showParcel();
+    scenario.setOnParcel(this::weighParcel);
     DemonstrationCard demos = new DemonstrationCard(Demonstrations.ALL, demonstration,
         this::pickDemonstration);
     FleetCard fleetCard = new FleetCard(selection, this::addDrone, this::removeDrone);
@@ -562,6 +568,8 @@ public final class HoverApp extends Application implements SimulationView {
     scenario.show(picked.seed(), picked.wind());
     returnHome = ReturnHome.isOn(picked.factory(picked.seed(), picked.wind()));
     scenario.showReturnHome(returnHome);
+    parcel = usualParcel(picked);
+    showParcel();
     selection.set(null);
     startRun(picked.seed(), picked.wind());
     toasts.show("Demonstration: " + picked.title(), "#FFCD75");
@@ -573,6 +581,26 @@ public final class HoverApp extends Application implements SimulationView {
     startRun(runSeed, runWind);
     toasts.show(on ? "Return home on: a drone low on battery flies home"
         : "Return home off: a drone flies on until its battery runs flat", "#38BDF8");
+  }
+
+  /** The usual weight of a demonstration's parcel, in kg, or 0 if it has none. */
+  private static double usualParcel(Demonstration demo) {
+    return demo.parcel().map(Demonstration.Parcel::usual).orElse(0.0);
+  }
+
+  /** Shows the parcel's weight on the run settings card, or hides it if there is no parcel. */
+  private void showParcel() {
+    demonstration.parcel().ifPresentOrElse(p -> scenario.showParcel(parcel, p.heaviest()),
+        scenario::hideParcel);
+  }
+
+  /** Weighs the delivery's parcel differently and starts the run again with it. */
+  private void weighParcel(double kg) {
+    parcel = kg;
+    startRun(runSeed, runWind);
+    double most = demonstration.parcel().map(Demonstration.Parcel::heaviest).orElse(kg);
+    toasts.show(String.format(Locale.ROOT, kg > most ? "Parcel %.1f kg: too heavy to fly with"
+        : "Parcel %.1f kg: new run", kg), "#38BDF8");
   }
 
   /** Starts a new run of the current demonstration with another seed or wind. */
@@ -587,7 +615,7 @@ public final class HoverApp extends Application implements SimulationView {
     runSeed = seed;
     runWind = wind;
     WorldSnapshot start = hover.load(
-        ReturnHome.set(fleet.apply(demonstration.factory(seed, wind)), returnHome));
+        ReturnHome.set(fleet.apply(demonstration.factory(seed, wind, parcel)), returnHome));
     furthest = 0;
     knownEvents = List.of();
     eventsSeen = 0;

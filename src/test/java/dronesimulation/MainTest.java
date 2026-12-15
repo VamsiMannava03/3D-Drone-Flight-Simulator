@@ -197,4 +197,17 @@ public class MainTest {
         () -> parse("--return-home=yes"));
     assertTrue(e.getMessage().startsWith("--return-home"), e.getMessage());
   }
+
+  @Test
+  public void theParcelCanBeWeighed() {
+    assertNull(parse("--demo=2").parcel());
+    assertEquals(1.2, parse("--demo=2", "--parcel=1.2").parcel());
+    assertThrows(IllegalArgumentException.class, () -> parse("--parcel=0"));
+    assertThrows(IllegalArgumentException.class, () -> parse("--parcel=99"));
+    assertThrows(IllegalArgumentException.class, () -> parse("--parcel=heavy"));
+    // a parcel too heavy for the drone still builds: the drone refuses it in flight
+    assertEquals(1, parse("--demo=2", "--parcel=2").factory().apply(new StepClock()).pilots()
+        .size());
+    assertEquals(1, parse("--demo=2").factory().apply(new StepClock()).pilots().size());
+  }
 }

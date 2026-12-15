@@ -1,5 +1,6 @@
 package dronesimulation.view.fx;
 
+import dronesimulation.controller.Demonstrations;
 import dronesimulation.controller.Wind;
 import dronesimulation.model.physics.Compass;
 import java.util.List;
@@ -13,6 +14,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
@@ -38,6 +40,9 @@ final class ScenarioCard extends VBox {
    * @param name what the button says
    * @param speed the steady wind speed, in m/s
    */
+  /** The parcel slider's step, in kg. */
+  static final double PARCEL_STEP = 0.1;
+
   record Preset(String name, double speed) {
   }
 
@@ -56,6 +61,14 @@ final class ScenarioCard extends VBox {
   private final Label seedNote = new Label();
   private final CheckBox returnHome = new CheckBox("Return home on low battery");
   private Consumer<Boolean> onReturnHome = on -> { };
+  private final Slider parcelSlider = new Slider(PARCEL_STEP, Demonstrations.MAX_PARCEL,
+      Demonstrations.PARCEL);
+  private final Label parcelValue = new Label();
+  private final Label parcelNote = new Label();
+  private final VBox parcelBox = new VBox(4);
+  private Consumer<Double> onParcel = kg -> { };
+  private double parcel;
+  private double heaviest = Double.MAX_VALUE;
   private long seed;
   private Wind wind;
   private boolean quiet;
@@ -151,12 +164,120 @@ final class ScenarioCard extends VBox {
         onReturnHome.accept(returnHome.isSelected());
       }
     });
+    buildParcel();
     getChildren().addAll(windName, speedRow, fromRow, gustName, gustRow, seedRow, seedNote,
-        returnHome);
+        returnHome, parcelBox);
     show(seed, wind);
   }
 
   /** A row of toggle buttons, one per choice, of which one is always chosen. */
+  /** The parcel's weight: a slider in steps of 0.1 kg, its value, and what it means. */
+  private void buildParcel() {
+    Label name = new Label("Parcel");
+    name.getStyleClass().add("muted");
+    parcelSlider.setMajorTickUnit(1);
+    parcelSlider.setMinorTickCount((int) Math.round(1 / PARCEL_STEP) - 1);
+    parcelSlider.setSnapToTicks(true);
+    parcelSlider.setBlockIncrement(PARCEL_STEP);
+    parcelSlider.setTooltip(new Tooltip("The weight of the parcel the drone delivers. Changing it"
+        + " starts the run again"));
+    HBox.setHgrow(parcelSlider, Priority.ALWAYS);
+    parcelValue.getStyleClass().addAll("tiny", "mono");
+    parcelValue.setMinWidth(Region.USE_PREF_SIZE);
+    HBox row = new HBox(8, name, parcelSlider, parcelValue);
+    row.setAlignment(Pos.CENTER_LEFT);
+    parcelNote.getStyleClass().add("tiny");
+    parcelNote.setWrapText(true);
+    parcelNote.setMaxWidth(Double.MAX_VALUE);
+    parcelNote.setMinHeight(Region.USE_PREF_SIZE);
+    parcelBox.getChildren().addAll(row, parcelNote);
+    parcelSlider.valueProperty().addListener((seen, was, now) -> {
+      showParcelText(rounded(now.doubleValue()));
+      if (!parcelSlider.isValueChanging()) {
+        applyParcel();
+      }
+    });
+    parcelSlider.valueChangingProperty().addListener((seen, was, changing) -> {
+      if (!changing) {
+        applyParcel();
+      }
+    });
+    hideParcel();
+  }
+
+  private void applyParcel() {
+    double kg = rounded(parcelSlider.getValue());
+    if (!quiet && kg != parcel) {
+      parcel = kg;
+      onParcel.accept(kg);
+    }
+  }
+
+  private void showParcelText(double kg) {
+    parcelValue.setText(String.format(Locale.ROOT, "%.1f kg", kg));
+    parcelNote.setText(parcelNote(kg, heaviest));
+    parcelNote.getStyleClass().remove("warning");
+    if (kg > heaviest) {
+      parcelNote.getStyleClass().add("warning");
+    }
+  }
+
+  /** Rounds a weight to the slider's step, so 0.30000000000000004 reads as 0.3. */
+  private static double rounded(double kg) {
+    return Math.round(kg / PARCEL_STEP) * PARCEL_STEP;
+  }
+
+  /**
+   * Shows the parcel's weight, for a demonstration whose drone delivers one.
+   *
+   * @param kg the weight to show, in kg
+   * @param most the heaviest parcel the drone can fly with, in kg
+   */
+  void showParcel(double kg, double most) {
+    quiet = true;
+    try {
+      heaviest = most;
+      parcel = rounded(kg);
+      parcelSlider.setValue(parcel);
+      showParcelText(parcel);
+      parcelBox.setVisible(true);
+      parcelBox.setManaged(true);
+    } finally {
+      quiet = false;
+    }
+  }
+
+  /** Hides the parcel's weight, for a demonstration without a parcel. */
+  void hideParcel() {
+    parcelBox.setVisible(false);
+    parcelBox.setManaged(false);
+  }
+
+  /**
+   * Sets what happens when the user weighs the parcel differently.
+   *
+   * @param action told the new weight, in kg
+   */
+  void setOnParcel(Consumer<Double> action) {
+    onParcel = action;
+  }
+
+  /**
+   * Says what a parcel's weight means for the drone.
+   *
+   * @param kg the parcel's weight, in kg
+   * @param most the heaviest parcel the drone can fly with, in kg
+   * @return one or two sentences
+   */
+  static String parcelNote(double kg, double most) {
+    if (kg > most) {
+      return String.format(Locale.ROOT, "Too heavy: the drone can fly with at most %.2f kg, so"
+          + " it will leave this parcel at the shop and fly home empty.", most);
+    }
+    return String.format(Locale.ROOT, "The drone can fly with up to %.2f kg. A heavier parcel"
+        + " needs more throttle and drains the battery sooner.", most);
+  }
+
   private <T> HBox segmented(ToggleGroup group, List<T> choices, Function<T, String> name,
       Function<T, Object> value, Function<T, String> tip) {
     HBox row = new HBox(2);

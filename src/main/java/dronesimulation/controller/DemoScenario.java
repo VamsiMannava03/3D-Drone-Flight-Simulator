@@ -62,6 +62,12 @@ public final class DemoScenario {
   /** Where the plane is launched: a field at the south-west edge of the town, clear of it. */
   static final Vector3D PLANE_FIELD = new Vector3D(-40, -60, 0);
 
+  /** The corner shop's name. */
+  public static final String SHOP = "Corner Shop";
+
+  /** The pad in front of the corner shop, where delivery drones land to load parcels. */
+  static final Vector3D SHOP_PAD = new Vector3D(-70, 1, 0);
+
   /** The point west of the town the plane flies to; it lands ahead of where it gets there. */
   static final Vector3D PLANE_TARGET = new Vector3D(-220, -60, 30);
 
@@ -164,8 +170,8 @@ public final class DemoScenario {
   }
 
   /**
-   * The town's buildings: two towers downtown, Elm Street with five houses on each side, and
-   * Oak Court with two houses on each side.
+   * The town's buildings: two towers downtown, Elm Street with five houses on each side, Oak
+   * Court with two houses on each side, and the corner shop at the west edge of town.
    *
    * @return the buildings
    */
@@ -185,6 +191,8 @@ public final class DemoScenario {
     town.add(Building.house("Oak Ct 3", -40, 34, 8, 10, 8.5));
     town.add(Building.house("Oak Ct 2", -12, 21, 8, 10, 6.5));
     town.add(Building.house("Oak Ct 4", -12, 34, 8, 10, 8.5));
+    // its front faces north, onto the shop's pad
+    town.add(Building.shop(SHOP, SHOP_PAD.x(), SHOP_PAD.y() - 9, 12, 8, 5));
     return town;
   }
 

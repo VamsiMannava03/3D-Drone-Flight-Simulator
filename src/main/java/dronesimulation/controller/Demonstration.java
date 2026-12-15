@@ -6,6 +6,7 @@ import dronesimulation.model.physics.SimulationClock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -41,6 +42,52 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
      * @return the scenario
      */
     Scenario build(long seed, Wind wind, SimulationClock clock);
+
+    /**
+     * Builds the scenario with a parcel of another weight. A demonstration without a parcel
+     * ignores it.
+     *
+     * @param seed the seed of the gusts
+     * @param wind the wind
+     * @param parcel the parcel's mass, in kg
+     * @param clock the engine's clock, for the gusts
+     * @return the scenario
+     */
+    default Scenario build(long seed, Wind wind, double parcel, SimulationClock clock) {
+      return build(seed, wind, clock);
+    }
+
+    /**
+     * Returns the parcel this demonstration's drone delivers, if it has one.
+     *
+     * @return the parcel's usual weight and the heaviest the drone can take, or empty if there
+     *     is no parcel to weigh
+     */
+    default Optional<Parcel> parcel() {
+      return Optional.empty();
+    }
+  }
+
+  /**
+   * The parcel a demonstration's drone delivers, which the user may weigh differently.
+   *
+   * @param usual its usual mass, in kg
+   * @param heaviest the heaviest parcel the drone can fly with, in kg; a heavier one is refused
+   */
+  public record Parcel(double usual, double heaviest) {
+
+    /**
+     * Checks the weights.
+     *
+     * @throws IllegalArgumentException if a weight is not positive and finite
+     */
+    public Parcel {
+      if (!(usual > 0) || !(heaviest > 0) || Double.isInfinite(usual)
+          || Double.isInfinite(heaviest)) {
+        throw new IllegalArgumentException(
+            "Parcel weights must be positive and finite but were " + usual + " and " + heaviest);
+      }
+    }
   }
 
   /**
@@ -130,6 +177,31 @@ public record Demonstration(String title, String purpose, List<Step> steps, Stri
    */
   public Function<SimulationClock, Scenario> factory(long runSeed, double runSpeed) {
     return factory(runSeed, wind.withSpeed(runSpeed));
+  }
+
+  /**
+   * Returns the factory for a run with a parcel of another weight. A demonstration without a
+   * parcel ignores the weight.
+   *
+   * @param runSeed the seed of the gusts
+   * @param runWind the wind, not {@code null}
+   * @param parcel the parcel's mass, in kg
+   * @return a factory that builds a fresh scenario every time it is called
+   * @throws NullPointerException if the wind is {@code null}
+   */
+  public Function<SimulationClock, Scenario> factory(long runSeed, Wind runWind, double parcel) {
+    Objects.requireNonNull(runWind, "wind must not be null");
+    return clock -> builder.build(runSeed, runWind, parcel, clock);
+  }
+
+  /**
+   * Returns the parcel this demonstration's drone delivers, if it has one: the window then lets
+   * the user weigh it.
+   *
+   * @return its usual weight and the heaviest the drone can take, or empty
+   */
+  public Optional<Parcel> parcel() {
+    return builder.parcel();
   }
 
   /**

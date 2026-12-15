@@ -29,8 +29,9 @@ import java.util.function.Function;
  * {@code --wind=S} for the steady wind speed in m/s (0 to 12), {@code --wind-from=W} for where it
  * comes from (such as west or north-east), {@code --gusts=G} for none, light, moderate or strong
  * gusts, {@code --return-home=on} or {@code off} to switch sending drones home on low battery
- * (each demonstration has its own setting otherwise), and {@code --demo=N} to start on
- * demonstration N (1 for the first) instead of the town.
+ * (each demonstration has its own setting otherwise), {@code --parcel=KG} for the weight of the
+ * delivery's parcel, and {@code --demo=N} to start on demonstration N (1 for the first) instead
+ * of the town.
  */
 public final class Main {
 
@@ -59,7 +60,7 @@ public final class Main {
     if (!options.text()) {
       HoverApp.open(new HoverApp.Setup(hover, options.screenshot(), options.screenshotAt(),
           options.reportAt(), options.seed(), options.wind(), options.demo(),
-          options.returnHome()));
+          options.returnHome(), options.parcel()));
       return;
     }
     TextView view = new TextView();
@@ -86,24 +87,27 @@ public final class Main {
    * @param demo the demonstration to start on, from 1, or 0 for the town
    * @param returnHome whether drones are sent home on low battery, or {@code null} to keep the
    *     scenario's own setting
+   * @param parcel the weight of the delivery's parcel in kg, or {@code null} for the usual one
    */
   record Options(boolean text, long seed, Path screenshot, double screenshotAt, double reportAt,
-      Wind wind, int demo, Boolean returnHome) {
+      Wind wind, int demo, Boolean returnHome, Double parcel) {
 
     private static final String USAGE = " (use text, gui, --seed=N, --screenshot=file.png, "
         + "--screenshot-at=S, --report-at=S, --wind=S, --wind-from=W, --gusts=G, "
-        + "--return-home=on|off, --demo=N)";
+        + "--return-home=on|off, --parcel=KG, --demo=N)";
 
     /**
      * Returns the factory of the scenario to run: the town or the demonstration, with the seed,
-     * wind and return-home setting asked for.
+     * wind, return-home setting and parcel asked for.
      *
      * @return the factory
      */
     Function<SimulationClock, Scenario> factory() {
       Function<SimulationClock, Scenario> base = demo == 0
           ? DemoScenario.factory(seed, wind)
-          : demonstration().factory(seed, wind);
+          : demonstration().factory(seed, wind,
+              parcel != null ? parcel
+                  : demonstration().parcel().map(Demonstration.Parcel::usual).orElse(0.0));
       return returnHome == null ? base : ReturnHome.set(base, returnHome);
     }
 
@@ -139,6 +143,7 @@ public final class Main {
       Wind.Gusts gusts = null;
       int demo = 0;
       Boolean returnHome = null;
+      Double parcel = null;
       boolean seedGiven = false;
       for (String arg : args) {
         String value = arg.substring(arg.indexOf('=') + 1);
@@ -188,6 +193,9 @@ public final class Main {
                 "--return-home must be on or off, got \"" + value + "\"");
           }
           returnHome = value.equalsIgnoreCase("on");
+        } else if (arg.startsWith("--parcel=")) {
+          parcel = number("--parcel", value, 0.01, Demonstrations.MAX_PARCEL,
+              "from 0.01 to " + (int) Demonstrations.MAX_PARCEL + " kg");
         } else if (arg.startsWith("--demo=")) {
           int count = Demonstrations.ALL.size();
           demo = (int) number("--demo", value, 1, count, "from 1 to " + count);
@@ -208,7 +216,8 @@ public final class Main {
       wind = speed == null ? wind : wind.withSpeed(speed);
       wind = from == null ? wind : wind.withFrom(from);
       wind = gusts == null ? wind : wind.withGusts(gusts);
-      return new Options(text, seed, screenshot, screenshotAt, reportAt, wind, demo, returnHome);
+      return new Options(text, seed, screenshot, screenshotAt, reportAt, wind, demo, returnHome,
+          parcel);
     }
 
     /** Reads a finite number from min to max, or throws naming the option. */

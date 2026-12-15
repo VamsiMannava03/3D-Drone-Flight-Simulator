@@ -42,7 +42,7 @@ public class DemoScenarioTest {
     assertEquals("IDLE", plane.state());
     assertEquals(new Vector3D(-40, -60, 0), plane.position());
     assertEquals(plane.position(), plane.home());
-    assertEquals(16, DemoScenario.town().size());
+    assertEquals(17, DemoScenario.town().size());
     assertTrue(start.obstacles().stream().allMatch(o -> o instanceof Building));
   }
 
@@ -213,5 +213,17 @@ public class DemoScenarioTest {
       named.step();
     }
     assertEquals(named.snapshot().drones(), byDefault.snapshot().drones());
+  }
+
+  @Test
+  public void theCornerShopFacesItsPadAtTheWestEdgeOfTown() {
+    Building shop = DemoScenario.town().stream().filter(o -> o instanceof Building)
+        .map(o -> (Building) o).filter(b -> b.style() == Building.Style.SHOP).findFirst()
+        .orElseThrow();
+    assertEquals(DemoScenario.SHOP, shop.name());
+    assertEquals(DemoScenario.SHOP_PAD.x(), (shop.min().x() + shop.max().x()) / 2, 1e-9);
+    assertEquals(5, DemoScenario.SHOP_PAD.y() - shop.max().y(), 1e-9, "its pad is 5 m out front");
+    assertEquals(0, DemoScenario.SHOP_PAD.z());
+    assertTrue(shop.top() < 10, "low enough for every route at cruising height");
   }
 }

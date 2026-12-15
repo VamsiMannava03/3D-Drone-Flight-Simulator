@@ -99,8 +99,13 @@ public class DemonstrationsTest {
       WorldSnapshot end = engine.snapshot();
       DroneSnapshot d1 = end.drones().get(0);
       assertTrue(demo.finished(end), "wind " + wind + ": " + demo.progress(end));
-      assertEquals(before - Demonstrations.PARCEL, d1.mass(), 1e-9);
+      assertEquals(before, d1.mass(), 1e-9, "the parcel is delivered, not carried home");
+      assertEquals(0, d1.payload());
+      assertEquals(1, end.parcels().size());
+      assertTrue(end.parcels().get(0).subtract(Demonstrations.DOORSTEP).magnitude() < 1.5,
+          "wind " + wind + ": the parcel is at " + end.parcels().get(0));
       assertEquals("LANDED", d1.state(), "wind " + wind);
+      assertEquals(Demonstrations.DEPOT, d1.home());
       assertTrue(d1.position().subtract(d1.home()).magnitude() < 1.5, "landed at " + d1.position());
       List<FlightEvent.Kind> kinds = end.events().stream().map(FlightEvent::kind).toList();
       int low = kinds.indexOf(FlightEvent.Kind.LOW_BATTERY);
@@ -232,14 +237,14 @@ public class DemonstrationsTest {
   }
 
   @Test
-  public void theDeliveryReachesItsOutcomeOnlyOnceTheDroneIsHomeAfterTheSixtySecondMark() {
+  public void theDeliveryReachesItsOutcomeOnlyOnceTheDroneIsBackAtTheDepot() {
     SimulationEngine engine = new SimulationEngine(Demonstrations.DELIVERY.factory(
         Demonstrations.DELIVERY.seed(), Demonstrations.DELIVERY.wind()));
     while (!Demonstrations.DELIVERY.outcomeReached(engine.snapshot())
         && engine.snapshot().time() < 120) {
       engine.step();
     }
-    assertEquals(75.1, engine.snapshot().time(), 1.0);
+    assertEquals(99.4, engine.snapshot().time(), 1.0);
   }
 
   @Test
@@ -300,5 +305,107 @@ public class DemonstrationsTest {
     }
     assertTrue(Demonstrations.FREE.finished(engine.snapshot()));
     assertFalse(Demonstrations.FREE.outcomeReached(engine.snapshot()));
+  }
+
+  /** Runs the delivery with a parcel of the given weight until the drone is down for good. */
+  private static WorldSnapshot deliver(double parcel) {
+    Demonstration demo = Demonstrations.DELIVERY;
+    SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), demo.wind(), parcel));
+    for (int step = 0; step < 15_000 && !engine.report().finished(); step++) {
+      engine.step();
+    }
+    return engine.snapshot();
+  }
+
+  private static double timeOf(WorldSnapshot s, FlightEvent.Kind kind) {
+    return s.events().stream().filter(e -> e.kind() == kind).findFirst().orElseThrow().time();
+  }
+
+  @Test
+  public void theDeliveryLetsTheUserWeighTheParcelUpToWhatTheQuadCanLift() {
+    Demonstration.Parcel parcel = Demonstrations.DELIVERY.parcel().orElseThrow();
+    assertEquals(Demonstrations.PARCEL, parcel.usual());
+    assertEquals(0.8 * 30 / 9.81 - 1.5, parcel.heaviest(), 1e-9);
+    assertEquals(parcel.heaviest(), Demonstrations.heaviestParcel());
+    for (Demonstration demo : Demonstrations.ALL) {
+      assertEquals(demo == Demonstrations.DELIVERY, demo.parcel().isPresent(), demo.title());
+    }
+  }
+
+  @Test
+  public void theDeliveryStartsAtTheDepotWithNothingOnBoard() {
+    Scenario scenario = Demonstrations.DELIVERY.factory(1, Wind.CALM, 0.7)
+        .apply(new StepClock());
+    DroneSnapshot d1 = new SimulationEngine(clock -> scenario).snapshot().drones().get(0);
+    assertEquals(Demonstrations.DEPOT, d1.position());
+    assertEquals(0, d1.payload());
+    assertEquals(DroneType.QUADCOPTER.mass(), d1.mass(), 1e-12);
+  }
+
+  @Test
+  public void aHeavierParcelRunsTheBatteryLowSooner() {
+    WorldSnapshot light = deliver(0.2);
+    WorldSnapshot usual = deliver(Demonstrations.PARCEL);
+    WorldSnapshot heavy = deliver(0.9);
+    double lightLow = timeOf(light, FlightEvent.Kind.LOW_BATTERY);
+    double usualLow = timeOf(usual, FlightEvent.Kind.LOW_BATTERY);
+    double heavyLow = timeOf(heavy, FlightEvent.Kind.LOW_BATTERY);
+    assertTrue(heavyLow < usualLow && usualLow < lightLow,
+        heavyLow + " < " + usualLow + " < " + lightLow);
+    for (WorldSnapshot end : List.of(light, usual, heavy)) {
+      assertEquals(1, end.parcels().size(), "each parcel is delivered");
+      assertEquals("LANDED", end.drones().get(0).state());
+    }
+  }
+
+  @Test
+  public void aParcelTooHeavyIsLeftAtTheShopAndTheDroneFliesHomeEmpty() {
+    WorldSnapshot end = deliver(1.5);
+    List<FlightEvent.Kind> kinds = end.events().stream().map(FlightEvent::kind).toList();
+    assertTrue(kinds.contains(FlightEvent.Kind.PAYLOAD_REFUSED), kinds.toString());
+    assertFalse(kinds.contains(FlightEvent.Kind.PAYLOAD_PICKED_UP));
+    assertFalse(kinds.contains(FlightEvent.Kind.PAYLOAD_DROPPED));
+    assertEquals(List.of(), end.parcels());
+    DroneSnapshot d1 = end.drones().get(0);
+    assertEquals("LANDED", d1.state());
+    assertTrue(d1.position().subtract(Demonstrations.DEPOT).magnitude() < 1.5,
+        "landed at " + d1.position());
+    String why = end.events().stream().filter(e -> e.kind() == FlightEvent.Kind.PAYLOAD_REFUSED)
+        .findFirst().orElseThrow().detail();
+    assertTrue(why.startsWith("1.50 kg is too heavy"), why);
+    assertFalse(Demonstrations.DELIVERY.outcomeReached(end));
+  }
+
+  @Test
+  public void theDeliveryLandsAtTheShopBeforeLoading() {
+    WorldSnapshot end = deliver(Demonstrations.PARCEL);
+    double landed = timeOf(end, FlightEvent.Kind.LANDED);
+    double loaded = timeOf(end, FlightEvent.Kind.PAYLOAD_PICKED_UP);
+    assertTrue(landed <= loaded, landed + " then " + loaded);
+    // the first take-off after the loading is from the shop's pad
+    double shopX = DemoScenario.SHOP_PAD.x();
+    assertTrue(Math.abs(shopX) > 50, "the shop is across town from the depot");
+  }
+
+  @Test
+  public void aDemonstrationWithoutAParcelIgnoresTheWeight() {
+    Scenario plain = Demonstrations.MISSION.factory(1, Wind.CALM).apply(new StepClock());
+    Scenario weighed = Demonstrations.MISSION.factory(1, Wind.CALM, 2).apply(new StepClock());
+    assertEquals(plain.pilots().size(), weighed.pilots().size());
+    assertEquals(plain.obstacles(), weighed.obstacles());
+    assertThrows(NullPointerException.class,
+        () -> Demonstrations.MISSION.factory(1, null, 2));
+  }
+
+  @Test
+  public void aParcelNeedsPositiveFiniteWeights() {
+    assertEquals(0.5, new Demonstration.Parcel(0.5, 1).usual());
+    assertThrows(IllegalArgumentException.class, () -> new Demonstration.Parcel(0, 1));
+    assertThrows(IllegalArgumentException.class, () -> new Demonstration.Parcel(1, -1));
+    assertThrows(IllegalArgumentException.class, () -> new Demonstration.Parcel(Double.NaN, 1));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Demonstration.Parcel(1, Double.POSITIVE_INFINITY));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Demonstration.Parcel(Double.POSITIVE_INFINITY, 1));
   }
 }
