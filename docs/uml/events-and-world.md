@@ -192,7 +192,4 @@ classDiagram
   ReturnHomePolicy --> MissionRunner : diverts
   ReturnHomePolicy --> Drone : watches
 
-  note for CollisionDetector "PR #40, not merged yet"
-  note for NoFlyZoneMonitor "PR #44, not merged yet"
-  note for ReturnHomePolicy "PR #47, not merged yet"
 ```

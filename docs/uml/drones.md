@@ -30,6 +30,8 @@ classDiagram
     +getId() String
     +getState() DroneState
     +getBatteryLevel() double
+    +getBatteryCapacity() double
+    +getMaxThrust() double
     +getRadius() double
     +setThrottle(double throttle)
     +setThrustDirection(Vector3D direction)

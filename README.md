@@ -156,7 +156,7 @@ events to every listener at once.
 | Observer | `EventBus` delivers `SimulationEvent`s to every `SimulationListener` (event log, policies) |
 | Template Method | `AbstractDrone.ownForces()` calls `extraForces()`, which drone types override |
 | Builder | `DroneBuilder` |
-| Decorator | `NoisySensor` and `BiasedSensor` wrap a sensor; `GroundContactEngine` wraps the physics engine |
+| Decorator | `NoisySensor` and `BiasedSensor` wrap a sensor; `GroundContactEngine` wraps the physics engine; `FleetEdits.apply` and `ReturnHome.set` wrap a scenario factory with the user's drones and return-home setting |
 | Facade | `HoverFacade`, the one entry point the window uses |
 | Null Object | `NullDrone`, `NullFlightController`, `NullMissionStep`, `NullEventPublisher`, `NullSimulationListener`, `NoWind` |
 
