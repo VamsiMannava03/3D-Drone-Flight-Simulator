@@ -277,6 +277,7 @@
 .stat-label { -fx-font-family: "Silkscreen"; -fx-font-size: 9px; -fx-text-fill: -hv-muted; }
 .table-head { -fx-font-family: "Silkscreen"; -fx-text-fill: -hv-muted; -fx-font-size: 10px; }
 .crash-text { -fx-text-fill: -hv-danger; }
+.drone-wind { -fx-text-fill: #C4B5FD; }
 .good-text { -fx-text-fill: -hv-good; }
 .home-text { -fx-text-fill: #38BDF8; }
 .mission-id { -fx-text-fill: white; }

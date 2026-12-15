@@ -113,13 +113,17 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
   something loud happens it swings to that drone (unless you moved the camera in the last few
   seconds). A drone low on battery wears a pulsing amber ring and a "LOW BATTERY 17 %" tag;
   one the return-home policy sent home wears a blue ring and tag, with a dashed line to its
-  home pad. A dropped parcel sends a ripple out where it lands.
+  home pad. A dropped parcel sends a ripple out where it lands. The selected drone has a violet
+  arrow blowing at it from upwind, as long as the wind there is strong. Its yellow thrust arrow
+  and the model lean into the wind: the flight controller cancels the drift, so the path stays
+  straight, but the lean, throttle and battery show what holding it costs.
 - **Side panel:** the **Demonstration** card (purpose, live steps and expected outcome), the
   **Adjust** card (five wind speeds from calm to storm, the direction the wind comes from, the
   gusts from none to strong, the seed with a dice button, which only matters when there are
   gusts, and a return-home-on-low-battery switch; changing them starts the demonstration again), a live card per drone (state, height, speed, distance to
   go, mass, current mission step, its specifications (max thrust, battery capacity and the
-  throttle it needs to hover, which falls when it drops a payload), throttle and battery; click to select, double-click to follow),
+  throttle it needs to hover, which falls when it drops a payload), throttle and battery, and the wind where it flies (for example "wind 8.0 m/s from N · crosswind · leans 17°");
+  click to select, double-click to follow),
   the **Fleet** controls (add a quadcopter or hexacopter where you say, with an optional payload
   and its own mass, max thrust and battery capacity, or the type's when left empty; a drone too
   heavy for its thrust is refused,

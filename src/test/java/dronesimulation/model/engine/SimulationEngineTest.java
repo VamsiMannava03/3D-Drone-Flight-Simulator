@@ -625,5 +625,13 @@ public class SimulationEngineTest {
                 dronesimulation.model.physics.Compass.WEST, 5))),
         List.of(new Pilot(flying("q1", new Vector3D(0, 0, 10)), NullFlightController.INSTANCE))));
     assertEquals(new Vector3D(5, 0, 0), engine.snapshot().wind());
+    assertEquals(new Vector3D(5, 0, 0), engine.snapshot().drones().get(0).wind(),
+        "each drone carries the wind where it flies");
+  }
+
+  @Test
+  public void aDroneInCalmAirHasNoWindInItsSnapshot() {
+    assertEquals(Vector3D.ZERO,
+        new SimulationEngine(drop(10)).snapshot().drones().get(0).wind());
   }
 }

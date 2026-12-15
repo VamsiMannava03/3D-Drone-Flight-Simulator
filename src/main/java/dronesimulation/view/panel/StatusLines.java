@@ -49,6 +49,7 @@ public final class StatusLines {
     rows.addAll(List.of(
         List.of("Altitude", String.format(Locale.ROOT, "%.1f m", drone.position().z())),
         List.of("Speed", String.format(Locale.ROOT, "%.1f m/s", drone.velocity().magnitude())),
+        List.of("Wind", WindEffect.line(drone)),
         List.of("Throttle", String.format(Locale.ROOT, "%.0f %%", drone.throttle() * 100)),
         List.of("Battery", batteryPercent(drone.batteryLevel()) + batteryUse(drone)),
         List.of("Target", target),

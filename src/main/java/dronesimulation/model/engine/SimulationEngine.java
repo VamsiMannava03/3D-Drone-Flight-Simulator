@@ -31,6 +31,7 @@ import dronesimulation.model.physics.PhysicsConstants;
 import dronesimulation.model.physics.PhysicsEngine;
 import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StepClock;
+import dronesimulation.model.physics.WindField;
 import dronesimulation.model.world.CollisionDetector;
 import dronesimulation.model.world.NoFlyZoneMonitor;
 import dronesimulation.model.world.ReturnHomePolicy;
@@ -513,16 +514,18 @@ public final class SimulationEngine {
    */
   public WorldSnapshot snapshot() {
     List<DroneSnapshot> drones = new ArrayList<>(pilots.size());
+    WindField wind = air().wind();
     for (int i = 0; i < pilots.size(); i++) {
       Pilot pilot = pilots.get(i);
       // a mission's current step picks the controller, so its target is the one to draw
       String step = pilot.mission().map(runner -> describe(runner.getCurrentStep())).orElse("");
       drones.add(DroneSnapshot.of(pilot.drone(), homes.get(i),
-          pilot.flightController().target().orElse(null), step));
+          pilot.flightController().target().orElse(null), step,
+          wind.airVelocityAt(pilot.drone().getPosition())));
     }
     return new WorldSnapshot(clock.now(), clock.getStepCount(), paused, timeScale, drones,
         scenario.obstacles(), recorder.events(), scenario.zones(),
-        air().wind().airVelocityAt(new Vector3D(0, 0, WorldSnapshot.WIND_HEIGHT)),
+        wind.airVelocityAt(new Vector3D(0, 0, WorldSnapshot.WIND_HEIGHT)),
         recorder.parcels());
   }
 

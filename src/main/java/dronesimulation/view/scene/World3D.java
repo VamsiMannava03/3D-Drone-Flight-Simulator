@@ -9,6 +9,7 @@ import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DronePhase;
 import dronesimulation.view.panel.DroneSelection;
+import dronesimulation.view.panel.WindEffect;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -76,6 +77,8 @@ public final class World3D extends StackPane {
   private static final int DARK = 0x24272C;
   private static final int ROTOR = 0x15171A;
   private static final int THRUST = 0xFFDB40;
+  /** The colour of the arrow showing the wind that meets the selected drone. */
+  private static final int WIND_ARROW = 0xC4B5FD;
   private static final int PAD_COLOUR = 0x333C57;
   private static final Color SHADOW = Color.rgb(0x1A, 0x1C, 0x2C);
   private static final int RING_SEGMENTS = 8;
@@ -114,6 +117,10 @@ public final class World3D extends StackPane {
   private static final double WIND_PER_WIDTH = 1.3;
   /** Metres of thrust arrow per newton of thrust. */
   private static final double THRUST_ARROW_SCALE = 0.12;
+  /** The wind arrow's length per m/s of wind, in m. */
+  private static final double WIND_ARROW_PER_MS = 0.6;
+  /** The gap between the wind arrow's tip and the drone, in m. */
+  private static final double WIND_ARROW_GAP = 2;
   private static final double LABEL_LIFT = 1.6;
   private static final double FOLLOW_DISTANCE = 40;
   /** How quickly the camera catches up with a followed drone, per s: soft, like a crane. */
@@ -672,11 +679,39 @@ public final class World3D extends StackPane {
       if (d.id().equals(selection.get())) {
         Lines.ring(own, centre[0], centre[1], centre[2], SELECTION_RING_RADIUS, RING_SEGMENTS,
             width);
+        drawWindArrow(byColour.computeIfAbsent(WIND_ARROW, c -> new MeshBuilder()), d, centre,
+            width);
       }
     }
     drawDropRipples(byColour, s, width);
     show(byColour, lineMeshes, LINE_OPACITY);
     show(marksByColour, markMeshes, MARK_OPACITY);
+  }
+
+  /**
+   * Draws an arrow blowing at a drone from upwind, as long as the wind there is strong, so the
+   * push its lean fights can be seen.
+   */
+  private static void drawWindArrow(MeshBuilder out, DroneSnapshot d, double[] centre,
+      double width) {
+    double speed = WindEffect.speed(d);
+    if (speed < WindEffect.CALM || d.crashed()) {
+      return;
+    }
+    double dx = d.wind().x() / speed;
+    double dy = d.wind().y() / speed;
+    double z = centre[2];
+    double[] tip = {centre[0] - dx * WIND_ARROW_GAP, centre[1] - dy * WIND_ARROW_GAP, z};
+    double length = speed * WIND_ARROW_PER_MS;
+    double[] tail = {tip[0] - dx * length, tip[1] - dy * length, z};
+    Lines.segment(out, tail, tip, width * 2.5);
+    double barb = Math.min(1.5, length * 0.4);
+    for (double side : new double[] {-1, 1}) { // the two strokes of the head, swept back 30°
+      double c = Math.cos(Math.toRadians(150 * side));
+      double s = Math.sin(Math.toRadians(150 * side));
+      double[] end = {tip[0] + (dx * c - dy * s) * barb, tip[1] + (dx * s + dy * c) * barb, z};
+      Lines.segment(out, tip, end, width * 2.5);
+    }
   }
 
   /** Moves the wind streaks on by the simulated time that passed, and redraws them. */

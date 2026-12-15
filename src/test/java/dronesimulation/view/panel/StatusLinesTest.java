@@ -27,6 +27,7 @@ public class StatusLinesTest {
         List.of("Mass", "1.50 kg"),
         List.of("Altitude", "12.0 m"),
         List.of("Speed", "5.0 m/s"),
+        List.of("Wind", "calm air"),
         List.of("Throttle", "49 %"),
         List.of("Battery", "80.0 % (draining at 49 % throttle)"),
         List.of("Target", "3.0 m away"),
@@ -39,7 +40,7 @@ public class StatusLinesTest {
     DroneSnapshot drone = new DroneSnapshot("q1", "Quadcopter", "LANDED", false, false,
         Vector3D.ZERO,
         Vector3D.ZERO, Vector3D.ZERO, 0, 1, 0.3, 1.5, Vector3D.ZERO, null);
-    assertEquals(List.of("Target", "none"), StatusLines.of(drone).get(7));
+    assertEquals(List.of("Target", "none"), StatusLines.of(drone).get(8));
   }
 
   @Test
@@ -168,13 +169,13 @@ public class StatusLinesTest {
     DroneSnapshot unknown = drone(1, true, false);
     assertEquals("", StatusLines.specs(unknown));
     assertEquals("unknown", StatusLines.hoverThrottle(unknown));
-    assertEquals(9, StatusLines.of(unknown).size());
+    assertEquals(10, StatusLines.of(unknown).size());
   }
 
   @Test
   public void theDetailsListTheSpecsAfterTheMass() {
     List<List<String>> rows = StatusLines.of(specced(2, 40, 50));
-    assertEquals(12, rows.size());
+    assertEquals(13, rows.size());
     assertEquals(List.of("Mass", "2.00 kg"), rows.get(2));
     assertEquals(List.of("Max thrust", "40.0 N"), rows.get(3));
     assertEquals(List.of("Battery capacity", "50.0 Wh"), rows.get(4));

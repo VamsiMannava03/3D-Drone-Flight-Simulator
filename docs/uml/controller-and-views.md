@@ -140,6 +140,7 @@ classDiagram
     +maxThrust() double
     +batteryCapacity() double
     +missionStep() String
+    +wind() Vector3D
   }
   class HoverApp {
     +render(WorldSnapshot snapshot)
@@ -176,6 +177,13 @@ classDiagram
     +verdict() Verdict
     +goals() List
     +drones() List
+  }
+  class WindEffect {
+    <<utility>>
+    +speed(DroneSnapshot d)$ double
+    +relation(DroneSnapshot d)$ Relation
+    +lean(DroneSnapshot d)$ double
+    +line(DroneSnapshot d)$ String
   }
   class Banner
   class OutcomeCard
@@ -215,6 +223,8 @@ classDiagram
   World3D --> OrbitCamera : glides, trails ahead of the drone
   World3D ..> DronePhase : ring, tag, line home
   DroneCards ..> DronePhase : card highlight
+  DroneCards ..> WindEffect : wind line
+  World3D ..> WindEffect : wind arrow
   HoverApp --> Banner : loud events
   HoverApp ..> EventAlerts : how loud
   HoverApp --> OutcomeCard

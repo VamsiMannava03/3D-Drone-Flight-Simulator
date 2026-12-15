@@ -7,6 +7,7 @@ import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DronePhase;
 import dronesimulation.view.panel.DroneSelection;
 import dronesimulation.view.panel.StatusLines;
+import dronesimulation.view.panel.WindEffect;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -85,6 +86,7 @@ final class DroneCards extends VBox {
     private final Label numbers = new Label();
     private final Label load = new Label();
     private final Label specs = new Label();
+    private final Label wind = new Label();
     private final ProgressBar throttle = new ProgressBar(0);
     private final ProgressBar battery = new ProgressBar(1);
     private final Label batteryText = new Label();
@@ -112,6 +114,7 @@ final class DroneCards extends VBox {
       numbers.getStyleClass().addAll("mono", "muted", "drone-numbers");
       load.getStyleClass().addAll("mono", "tiny", "drone-numbers");
       specs.getStyleClass().addAll("mono", "tiny", "muted", "drone-numbers");
+      wind.getStyleClass().addAll("mono", "tiny", "drone-numbers", "drone-wind");
       throttle.setMaxWidth(Double.MAX_VALUE);
       throttle.getStyleClass().add("throttle");
       throttle.setStyle(String.format("-fx-accent: #%06X;", rgb));
@@ -135,7 +138,7 @@ final class DroneCards extends VBox {
       alert.setMaxWidth(Double.MAX_VALUE);
       alert.setManaged(false);
       alert.setVisible(false);
-      getChildren().addAll(head, alert, numbers, load, specs, bar, power);
+      getChildren().addAll(head, alert, numbers, load, specs, wind, bar, power);
       Tooltip.install(this, details);
       setOnMouseClicked(e -> {
         if (e.getButton() != MouseButton.PRIMARY) {
@@ -170,6 +173,7 @@ final class DroneCards extends VBox {
       specs.setText(spec);
       specs.setManaged(!spec.isEmpty());
       specs.setVisible(!spec.isEmpty());
+      wind.setText(WindEffect.line(d));
       throttle.setProgress(d.crashed() ? 0 : d.throttle());
       battery.setProgress(d.batteryLevel());
       batteryText.setText(StatusLines.batteryPercent(d.batteryLevel()));
