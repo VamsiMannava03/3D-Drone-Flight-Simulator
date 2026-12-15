@@ -57,7 +57,7 @@ public final class DemoScenario {
   /** The strongest wind the demo can be given, in m/s. */
   public static final double MAX_WIND = Wind.MAX_SPEED;
 
-  private static final DragArea DRAG = new DragArea(0.02, 0.05);
+  private static final DragArea DRAG = new DragArea(0.06, 0.05);
 
   /** Where the plane is launched: a field at the south-west edge of the town, clear of it. */
   static final Vector3D PLANE_FIELD = new Vector3D(-40, -60, 0);

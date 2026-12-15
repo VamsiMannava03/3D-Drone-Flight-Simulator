@@ -149,9 +149,13 @@ public final class Demonstrations {
                   && drone(s, "d1").map(d -> !d.crashed()).orElse(false)),
           Step.tryThis("Watch d1's card: with the parcel its mass and hover throttle go up; at"
               + " the door they fall again"),
-          Step.tryThis("Weigh the parcel at 0.7 kg: the battery runs low as it drops it. At 0.9 kg"
-              + " the battery runs flat on the way home and the drone falls. At 1.5 kg it is too"
-              + " heavy to take: the drone leaves it at the shop and flies home empty")),
+          Step.tryThis("Weigh the parcel at 0.6 kg: the battery runs low as it drops it. At 0.7 kg"
+              + " it runs low before the door, turns home with the parcel and runs flat on the"
+              + " way. At 1.5 kg it is too heavy to take: the drone leaves it at the shop and"
+              + " flies home empty"),
+          Step.tryThis("Turn the wind up to Strong, then Storm: the drone leans into it and works"
+              + " harder. A storm drains the battery before the door, and it falls short of"
+              + " home")),
       "The parcel reaches " + DELIVERY_HOUSE + "'s front door, the low battery is caught in time,"
           + " and d1 lands back at the depot; the log shows the pickup, the drop, the warning, the"
           + " return-home decision and the landing.",

@@ -84,10 +84,32 @@ public class DemonstrationsTest {
         .equals(two.snapshot().drones().get(0).position()));
   }
 
+  /** The strongest wind the delivery still makes it through, in m/s: Strong on the card. */
+  private static final double STRONG_WIND = 8;
+
+  @Test
+  public void aStormDrainsTheBatteryBeforeTheDoorAndTheDroneFallsShortOfHome() {
+    for (Compass from : List.of(Compass.WEST, Compass.EAST, Compass.NORTH)) {
+      Wind storm = Demonstrations.DELIVERY_WIND.withSpeed(DemoScenario.MAX_WIND).withFrom(from);
+      Demonstration demo = Demonstrations.DELIVERY;
+      SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), storm));
+      for (int step = 0; step < 12_000 && !demo.finished(engine.snapshot()); step++) {
+        engine.step();
+      }
+      WorldSnapshot end = engine.snapshot();
+      List<FlightEvent.Kind> kinds = end.events().stream().map(FlightEvent::kind).toList();
+      assertTrue(kinds.contains(FlightEvent.Kind.RETURN_HOME), from + ": " + kinds);
+      assertFalse(kinds.contains(FlightEvent.Kind.PAYLOAD_DROPPED), from + ": " + kinds);
+      assertEquals(List.of(), end.parcels());
+      assertTrue(end.drones().get(0).crashed(), from + ": the battery runs flat on the way");
+      assertFalse(demo.outcomeReached(end));
+    }
+  }
+
   @Test
   public void theDeliveryDropsItsParcelAndComesHomeOnLowBatteryInAnyWind() {
     Wind usual = Demonstrations.DELIVERY_WIND;
-    for (Wind wind : List.of(Wind.CALM, usual, usual.withSpeed(DemoScenario.MAX_WIND),
+    for (Wind wind : List.of(Wind.CALM, usual, usual.withSpeed(STRONG_WIND),
         usual.withFrom(Compass.EAST), usual.withFrom(Compass.NORTH),
         usual.withFrom(Compass.SOUTH_EAST).withGusts(Wind.Gusts.STRONG))) {
       Demonstration demo = Demonstrations.DELIVERY;
@@ -346,8 +368,8 @@ public class DemonstrationsTest {
   public void aHeavierParcelRunsTheBatteryLowSooner() {
     WorldSnapshot light = deliver(0.2);
     WorldSnapshot usual = deliver(Demonstrations.PARCEL);
-    WorldSnapshot heavy = deliver(0.7);
-    WorldSnapshot tooHeavy = deliver(0.9);
+    WorldSnapshot heavy = deliver(0.6);
+    WorldSnapshot tooHeavy = deliver(0.7);
     double lightLow = timeOf(light, FlightEvent.Kind.LOW_BATTERY);
     double usualLow = timeOf(usual, FlightEvent.Kind.LOW_BATTERY);
     double heavyLow = timeOf(heavy, FlightEvent.Kind.LOW_BATTERY);
@@ -357,7 +379,7 @@ public class DemonstrationsTest {
       assertEquals(1, end.parcels().size(), "the parcel is delivered");
       assertEquals("LANDED", end.drones().get(0).state());
     }
-    // at 0.9 kg the battery runs low before the door, and its last 20 % cannot carry the
+    // at 0.7 kg the battery runs low before the door, and its last 20 % cannot carry the
     // parcel home: it runs flat and the drone falls
     assertTrue(timeOf(tooHeavy, FlightEvent.Kind.LOW_BATTERY) < heavyLow);
     assertTrue(timeOf(tooHeavy, FlightEvent.Kind.BATTERY_DEPLETED) > 0);
