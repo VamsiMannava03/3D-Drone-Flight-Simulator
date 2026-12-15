@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dronesimulation.model.Vector3D;
+import dronesimulation.model.drones.Payload;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -63,13 +64,14 @@ public class MissionFileTest {
 
   @Test
   public void formatReadsBackTheSameSteps() {
-    MissionPlan plan = new MissionPlan(List.of(new TakeOffStep(1.5),
+    MissionPlan plan = new MissionPlan(List.of(new PickUpPayloadStep(new Payload(0.75)),
+        new TakeOffStep(1.5),
         new GoToStep(new Vector3D(1e-3, 2.0 / 3, 7)), new HoverStep(1.25), new DropPayloadStep(),
         new LandStep()));
     String text = MissionFile.format(plan);
     assertEquals(text, MissionFile.format(MissionFile.parse(text)));
     assertEquals(new Vector3D(1e-3, 2.0 / 3, 7),
-        ((GoToStep) MissionFile.parse(text).steps().get(1)).getTarget());
+        ((GoToStep) MissionFile.parse(text).steps().get(2)).getTarget());
   }
 
   @Test
@@ -107,5 +109,13 @@ public class MissionFileTest {
     IllegalArgumentException e =
         assertThrows(IllegalArgumentException.class, () -> MissionFile.parse(text));
     assertEquals(message, e.getMessage());
+  }
+
+  @Test
+  public void readsAPickUpWithItsWeight() {
+    MissionStep step = MissionFile.parse("pickup 0.5").steps().get(0);
+    assertEquals(new Payload(0.5), ((PickUpPayloadStep) step).getPayload());
+    assertEquals("pickup 0.5\n", MissionFile.format(new MissionPlan(List.of(step))));
+    assertError("Line 1: 'pickup' needs 1 number(s) but has 0", "pickup");
   }
 }

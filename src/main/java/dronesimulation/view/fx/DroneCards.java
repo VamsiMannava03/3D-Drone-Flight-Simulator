@@ -1,10 +1,13 @@
 package dronesimulation.view.fx;
 
 import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.panel.DronePalette;
+import dronesimulation.view.panel.DronePhase;
 import dronesimulation.view.panel.DroneSelection;
 import dronesimulation.view.panel.StatusLines;
+import dronesimulation.view.panel.WindEffect;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,8 +25,9 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 
 /**
- * One live card per drone: its colour, id, state badge, height, speed and distance to go, and a
- * throttle bar and a battery bar that turns amber, then red, as it runs down. Clicking a card
+ * One live card per drone: its colour, id, state badge, height, speed and distance to go, its
+ * mass and current mission step, its specifications (max thrust, battery capacity and the
+ * throttle it needs to hover), and a throttle bar and a battery bar that turns amber, then red, as it runs down. Clicking a card
  * selects the drone; double-clicking also follows it. The selected card is lit up. It only reads
  * snapshots.
  */
@@ -54,8 +58,10 @@ final class DroneCards extends VBox {
    * Shows the drones of a snapshot.
    *
    * @param drones the drones, in order
+   * @param zones the no-fly zones, to say which a drone is in
+   * @param events everything that has happened so far, to tell a drone flying home
    */
-  void update(List<DroneSnapshot> drones, List<NoFlyZone> zones) {
+  void update(List<DroneSnapshot> drones, List<NoFlyZone> zones, List<FlightEvent> events) {
     List<String> ids = drones.stream().map(DroneSnapshot::id).toList();
     if (!ids.equals(order)) {
       order = ids;
@@ -69,7 +75,7 @@ final class DroneCards extends VBox {
       }
     }
     for (DroneSnapshot d : drones) {
-      cards.get(d.id()).show(d, StatusLines.zonesOf(d, zones));
+      cards.get(d.id()).show(d, StatusLines.zonesOf(d, zones), DronePhase.of(d, events));
     }
   }
 
@@ -78,9 +84,14 @@ final class DroneCards extends VBox {
     private final Label state = new Label();
     private final Label zone = new Label();
     private final Label numbers = new Label();
+    private final Label load = new Label();
+    private final Label specs = new Label();
+    private final Label wind = new Label();
     private final ProgressBar throttle = new ProgressBar(0);
     private final ProgressBar battery = new ProgressBar(1);
     private final Label batteryText = new Label();
+    private final Label alert = new Label();
+    private DronePhase shownPhase = DronePhase.NORMAL;
     private String batteryShade = "";
     private final Tooltip details = new Tooltip();
     private String shownState = "";
@@ -101,6 +112,9 @@ final class DroneCards extends VBox {
       HBox head = new HBox(8, dot, name, gap, zone, state);
       head.setAlignment(Pos.CENTER_LEFT);
       numbers.getStyleClass().addAll("mono", "muted", "drone-numbers");
+      load.getStyleClass().addAll("mono", "tiny", "drone-numbers");
+      specs.getStyleClass().addAll("mono", "tiny", "muted", "drone-numbers");
+      wind.getStyleClass().addAll("mono", "tiny", "drone-numbers", "drone-wind");
       throttle.setMaxWidth(Double.MAX_VALUE);
       throttle.getStyleClass().add("throttle");
       throttle.setStyle(String.format("-fx-accent: #%06X;", rgb));
@@ -120,7 +134,11 @@ final class DroneCards extends VBox {
       // the names share one width, so the two bars line up
       throttleName.setMinWidth(54);
       batteryName.setMinWidth(54);
-      getChildren().addAll(head, numbers, bar, power);
+      alert.getStyleClass().add("drone-alert");
+      alert.setMaxWidth(Double.MAX_VALUE);
+      alert.setManaged(false);
+      alert.setVisible(false);
+      getChildren().addAll(head, alert, numbers, load, specs, wind, bar, power);
       Tooltip.install(this, details);
       setOnMouseClicked(e -> {
         if (e.getButton() != MouseButton.PRIMARY) {
@@ -133,7 +151,8 @@ final class DroneCards extends VBox {
       });
     }
 
-    void show(DroneSnapshot d, List<String> zones) {
+    void show(DroneSnapshot d, List<String> zones, DronePhase phase) {
+      showPhase(d, phase);
       boolean inZone = !zones.isEmpty();
       if (inZone) {
         zone.setText("NO-FLY " + String.join(", ", zones).toUpperCase(Locale.ROOT));
@@ -149,6 +168,12 @@ final class DroneCards extends VBox {
             d.crashed());
       }
       numbers.setText(StatusLines.summary(d));
+      load.setText(StatusLines.massAndStep(d));
+      String spec = StatusLines.specs(d);
+      specs.setText(spec);
+      specs.setManaged(!spec.isEmpty());
+      specs.setVisible(!spec.isEmpty());
+      wind.setText(WindEffect.line(d));
       throttle.setProgress(d.crashed() ? 0 : d.throttle());
       battery.setProgress(d.batteryLevel());
       batteryText.setText(StatusLines.batteryPercent(d.batteryLevel()));
@@ -163,6 +188,28 @@ final class DroneCards extends VBox {
         text.append(row.get(0)).append(": ").append(row.get(1)).append('\n');
       }
       details.setText(text.toString().strip());
+    }
+
+    /**
+     * Marks the card while the drone is low on battery or flying home: a strip in the phase's
+     * colour with the battery left in big type, and a border of that colour.
+     */
+    private void showPhase(DroneSnapshot d, DronePhase phase) {
+      boolean marked = phase == DronePhase.LOW_BATTERY || phase == DronePhase.RETURNING_HOME;
+      if (marked) {
+        alert.setText(phase.tag(d));
+      }
+      if (phase == shownPhase) {
+        return;
+      }
+      shownPhase = phase;
+      alert.setManaged(marked);
+      alert.setVisible(marked);
+      alert.setStyle(marked ? "-fx-background-color: " + phase.colour() + ";" : "");
+      setStyle(marked ? "-fx-border-color: " + phase.colour() + ";" : "");
+      pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("alert"), marked);
+      batteryText.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("alert"),
+          marked);
     }
 
     void select(boolean selected) {

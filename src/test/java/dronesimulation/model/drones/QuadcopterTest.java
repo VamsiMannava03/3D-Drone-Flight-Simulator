@@ -365,4 +365,22 @@ public class QuadcopterTest {
     }
     assertEquals(START.z(), drone.getPosition().z(), 1e-6);
   }
+
+  @Test
+  public void aDroneAsHeavyAsItsThrustCannotTakeOff() {
+    Drone drone = ExactWeight.quadAsHeavyAsItsThrust();
+    assertThrows(IllegalStateException.class, drone::takeOff);
+  }
+
+  @Test
+  public void rejectsAnIdThatStartsWithANewline() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new DroneBuilder(DroneType.QUADCOPTER, "\nq1").build());
+  }
+
+  @Test
+  public void rejectsAnIdThatStartsWithACarriageReturn() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new DroneBuilder(DroneType.QUADCOPTER, "\rq1").build());
+  }
 }

@@ -52,13 +52,18 @@ final class TelemetryChart extends Pane {
   }
 
   /**
-   * Adds a snapshot and redraws.
+   * Adds a snapshot to the history without redrawing; call it for every snapshot, so no sample
+   * is missed even when the chart is redrawn less often.
    *
    * @param snapshot the snapshot
    */
-  void update(WorldSnapshot snapshot) {
+  void record(WorldSnapshot snapshot) {
     now = snapshot.time();
     history.add(snapshot);
+  }
+
+  /** Redraws the chart from the history. */
+  void draw() {
     paint();
   }
 

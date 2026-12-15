@@ -153,4 +153,19 @@ public class TownBuilderTest {
     assertTrue(Meshes.range(clouds, 2)[0] > 100, "well above the towers");
     assertArrayEquals(clouds.toArray(), TownBuilder.clouds().toArray());
   }
+
+  @Test
+  public void aShopHasAStripedAwningASignAndALoadingPad() {
+    Map<Integer, MeshBuilder> meshes = TownBuilder.town(List.of(
+        Building.shop("Corner Shop", -70, -8, 12, 8, 5))).meshes();
+    for (int colour : new int[] {TownBuilder.SHOP_WALL, TownBuilder.SHOP_TRIM,
+        TownBuilder.SHOP_ROOF, TownBuilder.AWNING_RED, TownBuilder.AWNING_WHITE,
+        TownBuilder.SHOP_GLASS, TownBuilder.SHOP_SIGN, TownBuilder.LOADING_PAD}) {
+      assertTrue(meshes.containsKey(colour), Integer.toHexString(colour));
+      assertWellFormed(meshes.get(colour));
+    }
+    // twelve 1 m stripes, every other one red
+    assertEquals(6 * 36, meshes.get(TownBuilder.AWNING_RED).vertexCount());
+    assertEquals(6 * 36, meshes.get(TownBuilder.AWNING_WHITE).vertexCount());
+  }
 }

@@ -40,6 +40,7 @@ public class DroneBuilderTest {
     assertInstanceOf(Quadcopter.class, drone);
     assertEquals(2, drone.getMass(), 0);
     assertEquals(40, drone.getMaxThrust(), 0);
+    assertEquals(1, drone.getBatteryCapacity(), 0);
     assertEquals(0.5, drone.getRadius(), 0);
     assertSame(drag, drone.getDragArea());
     assertEquals(new Vector3D(1, 2, 3), drone.getPosition());
@@ -73,5 +74,14 @@ public class DroneBuilderTest {
         () -> new DroneBuilder(DroneType.QUADCOPTER, "q").battery(0, 1).build());
     assertThrows(NullPointerException.class,
         () -> new DroneBuilder(DroneType.QUADCOPTER, "q").position(null).build());
+  }
+
+  @Test
+  public void buildsADroneWithAPartlyChargedBattery() {
+    assertEquals(1, new DroneBuilder(DroneType.QUADCOPTER, "q").build().getBatteryLevel(), 0);
+    Drone half = new DroneBuilder(DroneType.QUADCOPTER, "q").charge(0.5).build();
+    assertEquals(0.5, half.getBatteryLevel(), 1e-12);
+    assertThrows(IllegalArgumentException.class,
+        () -> new DroneBuilder(DroneType.QUADCOPTER, "q").charge(2).build());
   }
 }

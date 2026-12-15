@@ -20,9 +20,26 @@ import java.util.Set;
  * @param obstacles the obstacles, such as buildings
  * @param zones the no-fly zones, which drones are told about entering and leaving; no two with
  *     the same id
+ * @param returnHomeHeight if positive, a drone on a mission is sent home when its battery runs low
+ *     (FR16), by a {@link dronesimulation.model.world.ReturnHomePolicy} that climbs to this
+ *     height in metres first, so it should clear every obstacle on the way; 0 for no return home.
+ *     Drones that start in the air and planes are never sent home.
  */
 public record Scenario(List<Force> forces, List<Pilot> pilots, List<Obstacle> obstacles,
-    List<NoFlyZone> zones) {
+    List<NoFlyZone> zones, double returnHomeHeight) {
+
+  /**
+   * Creates a scenario whose drones are not sent home on low battery.
+   *
+   * @param forces the global forces
+   * @param pilots the drones and their controllers
+   * @param obstacles the obstacles
+   * @param zones the no-fly zones
+   */
+  public Scenario(List<Force> forces, List<Pilot> pilots, List<Obstacle> obstacles,
+      List<NoFlyZone> zones) {
+    this(forces, pilots, obstacles, zones, 0);
+  }
 
   /**
    * Copies the lists and checks that no drone id is used twice and that no two drones share a
@@ -30,10 +47,14 @@ public record Scenario(List<Force> forces, List<Pilot> pilots, List<Obstacle> ob
    * stateless {@link NullFlightController} may be shared.
    *
    * @throws NullPointerException if a list or an element is {@code null}
-   * @throws IllegalArgumentException if two drones have the same id or the same controller, or
-   *     two zones the same id
+   * @throws IllegalArgumentException if two drones have the same id or the same controller, two
+   *     zones the same id, or the return-home height is negative or not finite
    */
   public Scenario {
+    if (!Double.isFinite(returnHomeHeight) || returnHomeHeight < 0) {
+      throw new IllegalArgumentException(
+          "Return-home height must be 0 or more and finite but was " + returnHomeHeight);
+    }
     forces = List.copyOf(forces);
     pilots = List.copyOf(pilots);
     obstacles = List.copyOf(obstacles);

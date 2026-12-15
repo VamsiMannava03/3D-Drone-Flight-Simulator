@@ -5,6 +5,12 @@ import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.SimulationEvent;
 import dronesimulation.model.events.SimulationEventType;
 import dronesimulation.model.events.SimulationListener;
+import dronesimulation.model.missions.LandStep;
+import dronesimulation.model.missions.MissionRunner;
+import dronesimulation.model.missions.MissionStep;
+import dronesimulation.model.missions.NullMissionStep;
+import dronesimulation.model.missions.PickUpPayloadStep;
+import dronesimulation.model.missions.TakeOffStep;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +39,8 @@ final class FlightRecorder implements SimulationListener {
   private final Map<String, Vector3D> reached = new HashMap<>();
   private final Map<String, String> crashCauses = new HashMap<>();
   private final Map<String, Track> tracks = new HashMap<>();
+  private final Map<String, Drone> drones = new HashMap<>();
+  private final List<Vector3D> parcels = new ArrayList<>();
   private double lastTime;
 
   /**
@@ -44,6 +52,7 @@ final class FlightRecorder implements SimulationListener {
     for (Pilot pilot : pilots) {
       Drone drone = pilot.drone();
       tracks.put(drone.getId(), new Track(drone));
+      drones.put(drone.getId(), drone);
     }
   }
 
@@ -60,11 +69,19 @@ final class FlightRecorder implements SimulationListener {
     String detail = event.details();
     if (event.type() == SimulationEventType.COLLISION) {
       crashCauses.putIfAbsent(id, detail); // the first thing it hit is the cause
+    } else if (event.type() == SimulationEventType.PAYLOAD_DROPPED && drones.containsKey(id)) {
+      Vector3D at = drones.get(id).getPosition();
+      parcels.add(new Vector3D(at.x(), at.y(), 0)); // it falls straight down to the ground
     } else if (event.type() == SimulationEventType.CRASHED) {
       String said = detail.isEmpty() ? UNKNOWN_CAUSE : detail;
       detail = crashCauses.computeIfAbsent(id, unused -> said);
     }
     events.add(new FlightEvent(event.time(), id, FlightEvent.Kind.of(event.type()), detail));
+  }
+
+  /** Where the payloads dropped so far came down, on the ground, oldest first. */
+  List<Vector3D> parcels() {
+    return List.copyOf(parcels);
   }
 
   /**
@@ -100,10 +117,24 @@ final class FlightRecorder implements SimulationListener {
   }
 
   /**
+   * Whether a drone stands on the ground between two legs of its mission, such as at a shop: it
+   * has just landed, is being loaded or is about to take off. A landing that ends the mission
+   * finishes one step later.
+   */
+  private static boolean aboutToFly(Pilot pilot) {
+    MissionStep step = pilot.mission().map(MissionRunner::getCurrentStep)
+        .orElse(NullMissionStep.INSTANCE);
+    return !pilot.drone().isCrashed() && (step instanceof LandStep
+        || step instanceof PickUpPayloadStep || step instanceof TakeOffStep);
+  }
+
+  /**
    * Reports how every drone's flight has gone so far.
    *
-   * <p>The run is finished once at least one drone has flown and none is flying any more. A run
-   * whose drones are all still parked, for example at the start, is not finished.
+   * <p>The run is finished once at least one drone has flown, none is flying any more and every
+   * wreck has stopped falling. A run whose drones are all still parked, for example at the start,
+   * is not finished, and neither is one with a drone on the ground in the middle of its mission,
+   * about to load a payload or take off again.
    *
    * @param time the simulated time now, in seconds
    * @param pilots the scenario's drones, in order
@@ -120,7 +151,9 @@ final class FlightRecorder implements SimulationListener {
       String cause = drone.isCrashed() ? crashCauses.getOrDefault(id, UNKNOWN_CAUSE) : "";
       drones.add(new DroneReport(id, drone.getState().name(), track.distance,
           track.maxAltitude, track.airTime, reached.containsKey(id), cause));
-      anyFlying |= drone.isActive();
+      // a wreck still falling is not done either: the run ends when everything is at rest
+      anyFlying |= drone.isActive() || aboutToFly(pilot)
+          || (drone.isCrashed() && !drone.getVelocity().equals(Vector3D.ZERO));
       anyFlown |= track.flown || drone.isActive();
     }
     return new FlightReport(time, drones, anyFlown && !anyFlying);

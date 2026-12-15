@@ -20,6 +20,7 @@ public class NullDroneTest {
     assertEquals("none", drone.getId());
     assertEquals(0, drone.getBatteryLevel(), 0);
     assertEquals(0, drone.getMaxThrust(), 0);
+    assertEquals(0, drone.getBatteryCapacity(), 0);
     assertEquals(0, drone.getRadius(), 0);
     assertEquals(0, drone.getThrottle(), 0);
     assertEquals(Vector3D.UP, drone.getThrustDirection());
@@ -61,5 +62,11 @@ public class NullDroneTest {
     assertEquals(Vector3D.ZERO, drone.getVelocity());
     assertSame(NullDroneState.INSTANCE, drone.getState());
     assertTrue(drone.getPayload().isEmpty());
+  }
+
+  @Test
+  public void ignoresANullPublisher() {
+    NullDrone.INSTANCE.setEvents(null);
+    assertFalse(NullDrone.INSTANCE.isActive());
   }
 }

@@ -46,4 +46,9 @@ public class DragAreaTest {
     assertThrows(IllegalArgumentException.class,
         () -> new DragArea(0.03, Double.POSITIVE_INFINITY));
   }
+
+  @Test
+  public void aBodyWithNoDragAreaIsAllowed() {
+    assertEquals(0, new DragArea(0, 0).horizontal());
+  }
 }

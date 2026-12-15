@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.control.HoverController;
 import dronesimulation.model.control.NullFlightController;
+import dronesimulation.model.drones.DroneType;
 import dronesimulation.model.drones.Quadcopter;
 import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.obstacles.Obstacle;
@@ -70,7 +71,8 @@ public class ScenarioTest {
 
     assertEquals(new DroneSnapshot("q1", "Quadcopter", "IDLE", false, false, new Vector3D(1, 2, 3),
         new Vector3D(0, 1, 0), new Vector3D(0, 0, 12), 0.4, 1.0, 0.3, 1.5, Vector3D.ZERO,
-        new Vector3D(5, 5, 5)), snapshot);
+        new Vector3D(5, 5, 5), "", 30, DroneType.QUADCOPTER.newBattery().getCapacity(), 0),
+        snapshot);
   }
 
   @Test
@@ -103,6 +105,20 @@ public class ScenarioTest {
     assertNull(snapshot.drones().get(0).target());
     assertThrows(UnsupportedOperationException.class, () -> snapshot.drones().clear());
     assertThrows(UnsupportedOperationException.class, () -> snapshot.obstacles().clear());
+  }
+
+  @Test
+  public void aWorldSnapshotWithoutAWindHasCalmAir() {
+    assertEquals(Vector3D.ZERO, new WorldSnapshot(0, 0, false, 1, List.of(), List.of()).wind());
+  }
+
+  @Test
+  public void aWorldSnapshotKeepsItsWindAndNeedsOne() {
+    Vector3D wind = new Vector3D(5, 1, 0.2);
+    assertEquals(wind, new WorldSnapshot(0, 0, false, 1, List.of(), List.of(), List.of(),
+        List.of(), wind).wind());
+    assertThrows(NullPointerException.class, () -> new WorldSnapshot(0, 0, false, 1, List.of(),
+        List.of(), List.of(), List.of(), null));
   }
 
   @Test

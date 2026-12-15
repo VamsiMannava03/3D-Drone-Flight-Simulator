@@ -12,10 +12,10 @@ preview.
 | [physics.md](physics.md) | The physics engine, forces, wind, air and the clock |
 | [events-and-world.md](events-and-world.md) | Events, the event bus, obstacles, collisions, no-fly zones and return home |
 | [sequences.md](sequences.md) | One simulation step, a low-battery return home, and a collision |
+| [controller-and-views.md](controller-and-views.md) | The facade, demonstrations, wind and run settings, and the views that read snapshots |
 
-Each diagram shows the public methods that matter for the design, not every getter. Classes
-that are still in an open pull request are marked with a note giving the PR number. Update the
-note when the PR is merged, and update the diagram when a class changes.
+Each diagram shows the public methods that matter for the design, not every getter. Update the
+diagram when a class changes.
 
 ## Overview
 
@@ -78,6 +78,9 @@ classDiagram
   class CollisionDetector
   class NoFlyZoneMonitor
   class ReturnHomePolicy
+  class HoverFacade
+  class HoverApp
+  class TextView
 
   SimulationEngine --> Scenario : builds on reset
   SimulationEngine --> PhysicsEngine : steps
@@ -101,11 +104,11 @@ classDiagram
   CollisionDetector --> ObstacleField
   CollisionDetector ..> EventPublisher : publishes to
   NoFlyZoneMonitor ..> EventPublisher : publishes to
+  HoverFacade --> SimulationEngine : controls
+  HoverApp --> HoverFacade : user actions
+  HoverApp ..> WorldSnapshot : reads
+  TextView ..> WorldSnapshot : reads
 
-  note for SimulationEngine "PR #31, not merged yet"
-  note for CollisionDetector "PR #40, not merged yet"
-  note for NoFlyZoneMonitor "PR #44, not merged yet"
-  note for ReturnHomePolicy "PR #47, not merged yet"
 ```
 
 ## Design patterns
@@ -118,5 +121,6 @@ classDiagram
 | Observer | `EventBus` delivers `SimulationEvent`s to every `SimulationListener` |
 | Template Method | `AbstractDrone.ownForces()` is final and calls `extraForces()`, which subclasses can override |
 | Builder | `DroneBuilder` |
-| Decorator | `BiasedSensor` and `NoisySensor` wrap a `Sensor`; `GroundContactEngine` wraps a `PhysicsEngine` |
-| Null Object | `NullDrone`, `NullDroneState`, `NullFlightController`, `NullMissionStep`, `NullEventPublisher`, `NullSimulationListener` |
+| Decorator | `BiasedSensor` and `NoisySensor` wrap a `Sensor`; `GroundContactEngine` wraps a `PhysicsEngine`; `FleetEdits.apply` and `ReturnHome.set` wrap a scenario factory |
+| Facade | `HoverFacade`, the one entry point the window and console use |
+| Null Object | `NullDrone`, `NullDroneState`, `NullFlightController`, `NullMissionStep`, `NullEventPublisher`, `NullSimulationListener`, `NoWind` |

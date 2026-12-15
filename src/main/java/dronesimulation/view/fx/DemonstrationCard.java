@@ -134,7 +134,8 @@ final class DemonstrationCard extends VBox {
       ((Label) row.getChildren().get(0)).setText(isDone ? "OK"
           : done == null ? "?" : Integer.toString(i + 1));
     }
-    boolean reached = !progress.contains(Boolean.FALSE);
+    // a demonstration with no step to check, such as free flight, never reaches it by itself
+    boolean reached = Demonstration.outcomeReached(progress);
     outcomeName.setText(reached ? "OUTCOME REACHED" : "EXPECTED OUTCOME");
     outcomeName.pseudoClassStateChanged(DONE, reached);
   }

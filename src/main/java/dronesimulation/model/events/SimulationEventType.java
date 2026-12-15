@@ -34,6 +34,12 @@ public enum SimulationEventType {
   /** A drone released its payload, so it is now lighter. */
   PAYLOAD_DROPPED,
 
+  /** A drone on the ground loaded a payload, so it is now heavier. */
+  PAYLOAD_PICKED_UP,
+
+  /** A drone refused a payload too heavy to fly with, and its mission ended there. */
+  PAYLOAD_REFUSED,
+
   /** A drone finished one step of its mission. */
   MISSION_STEP_DONE,
 

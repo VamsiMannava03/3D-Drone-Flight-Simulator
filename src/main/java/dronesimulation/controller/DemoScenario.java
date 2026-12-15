@@ -18,6 +18,7 @@ import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.physics.AtmosphericDrag;
+import dronesimulation.model.physics.Compass;
 import dronesimulation.model.physics.DragArea;
 import dronesimulation.model.physics.Force;
 import dronesimulation.model.physics.Gravity;
@@ -28,6 +29,7 @@ import dronesimulation.model.physics.StandardAtmosphere;
 import dronesimulation.model.world.NoFlyZone;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -48,20 +50,23 @@ public final class DemoScenario {
   /** The seed used when none is given. */
   public static final long DEFAULT_SEED = 42;
 
-  /** The steady wind speed used when none is given, in m/s. */
-  public static final double DEFAULT_WIND = Math.hypot(2, 1);
+  /** The wind used when none is given: a light west wind with moderate gusts. */
+  public static final Wind DEFAULT_WIND =
+      new Wind(Math.hypot(2, 1), Compass.WEST, Wind.Gusts.MODERATE);
 
   /** The strongest wind the demo can be given, in m/s. */
-  public static final double MAX_WIND = 12;
+  public static final double MAX_WIND = Wind.MAX_SPEED;
 
-  private static final Vector3D WIND_DIRECTION = new Vector3D(2, 1, 0);
-  private static final double HORIZONTAL_GUSTS = 1.5;
-  private static final double VERTICAL_GUSTS = 0.5;
-
-  private static final DragArea DRAG = new DragArea(0.02, 0.05);
+  private static final DragArea DRAG = new DragArea(0.06, 0.05);
 
   /** Where the plane is launched: a field at the south-west edge of the town, clear of it. */
   static final Vector3D PLANE_FIELD = new Vector3D(-40, -60, 0);
+
+  /** The corner shop's name. */
+  public static final String SHOP = "Corner Shop";
+
+  /** The pad in front of the corner shop, where delivery drones land to load parcels. */
+  static final Vector3D SHOP_PAD = new Vector3D(-70, 1, 0);
 
   /** The point west of the town the plane flies to; it lands ahead of where it gets there. */
   static final Vector3D PLANE_TARGET = new Vector3D(-220, -60, 30);
@@ -81,18 +86,27 @@ public final class DemoScenario {
   }
 
   /**
-   * Returns the factory that builds the demo with a chosen wind, for a {@code SimulationEngine}.
+   * Returns the factory that builds the demo with the default wind at another speed.
    *
    * @param seed the wind's random seed
-   * @param wind the steady wind speed in m/s, from 0 to {@link #MAX_WIND}; the gusts grow with it
+   * @param speed the steady wind speed in m/s, from 0 to {@link #MAX_WIND}
    * @return a factory that builds a fresh demo every time it is called
    * @throws IllegalArgumentException if the wind speed is out of range
    */
-  public static Function<SimulationClock, Scenario> factory(long seed, double wind) {
-    if (!(wind >= 0 && wind <= MAX_WIND)) {
-      throw new IllegalArgumentException(
-          "Wind must be from 0 to " + MAX_WIND + " m/s but was " + wind);
-    }
+  public static Function<SimulationClock, Scenario> factory(long seed, double speed) {
+    return factory(seed, DEFAULT_WIND.withSpeed(speed));
+  }
+
+  /**
+   * Returns the factory that builds the demo with a chosen wind, for a {@code SimulationEngine}.
+   *
+   * @param seed the wind's random seed
+   * @param wind the wind, not {@code null}
+   * @return a factory that builds a fresh demo every time it is called
+   * @throws NullPointerException if the wind is {@code null}
+   */
+  public static Function<SimulationClock, Scenario> factory(long seed, Wind wind) {
+    Objects.requireNonNull(wind, "wind must not be null");
     return clock -> create(seed, wind, clock);
   }
 
@@ -111,12 +125,12 @@ public final class DemoScenario {
    * Builds the demo with a chosen wind.
    *
    * @param seed the wind's random seed
-   * @param windSpeed the steady wind speed in m/s; the gusts grow with it
+   * @param setting the wind
    * @param clock the engine's clock, for the gusts
    * @return the scenario
    */
-  static Scenario create(long seed, double windSpeed, SimulationClock clock) {
-    GustyWind wind = wind(seed, windSpeed, clock);
+  static Scenario create(long seed, Wind setting, SimulationClock clock) {
+    GustyWind wind = setting.field(seed, clock);
     StandardAtmosphere air = new StandardAtmosphere();
     List<Pilot> pilots = List.of(
         pilot("q1", new Vector3D(0, 0, 0), new HoverController(new Vector3D(10, 5, 15))),
@@ -134,22 +148,16 @@ public final class DemoScenario {
    * winged drone.
    *
    * @param seed the gusts' random seed
-   * @param windSpeed the steady wind speed in m/s; the gusts grow with it
+   * @param wind the wind
    * @param clock the engine's clock, for the gusts
    * @return gravity, then drag and lift in the wind
    */
-  static List<Force> forces(long seed, double windSpeed, SimulationClock clock) {
-    return forces(new StandardAtmosphere(), wind(seed, windSpeed, clock));
+  static List<Force> forces(long seed, Wind wind, SimulationClock clock) {
+    return forces(new StandardAtmosphere(), wind.field(seed, clock));
   }
 
   private static List<Force> forces(StandardAtmosphere air, GustyWind wind) {
     return List.of(new Gravity(), new AtmosphericDrag(air, wind), new LiftForce(air, wind));
-  }
-
-  private static GustyWind wind(long seed, double windSpeed, SimulationClock clock) {
-    double strength = windSpeed / DEFAULT_WIND;
-    return new GustyWind(WIND_DIRECTION.scale(strength), HORIZONTAL_GUSTS * strength,
-        VERTICAL_GUSTS * strength, 2, seed, clock);
   }
 
   /**
@@ -162,8 +170,8 @@ public final class DemoScenario {
   }
 
   /**
-   * The town's buildings: two towers downtown, Elm Street with five houses on each side, and
-   * Oak Court with two houses on each side.
+   * The town's buildings: two towers downtown, Elm Street with five houses on each side, Oak
+   * Court with two houses on each side, and the corner shop at the west edge of town.
    *
    * @return the buildings
    */
@@ -183,6 +191,8 @@ public final class DemoScenario {
     town.add(Building.house("Oak Ct 3", -40, 34, 8, 10, 8.5));
     town.add(Building.house("Oak Ct 2", -12, 21, 8, 10, 6.5));
     town.add(Building.house("Oak Ct 4", -12, 34, 8, 10, 8.5));
+    // its front faces north, onto the shop's pad
+    town.add(Building.shop(SHOP, SHOP_PAD.x(), SHOP_PAD.y() - 9, 12, 8, 5));
     return town;
   }
 

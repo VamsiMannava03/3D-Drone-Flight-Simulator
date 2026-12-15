@@ -8,7 +8,8 @@ import java.util.Locale;
  *
  * @param time the simulated time of the report, in seconds
  * @param drones one report per drone, in the scenario's order
- * @param finished whether every drone has stopped flying, so nothing more can happen
+ * @param finished whether every drone has stopped flying and every wreck lies still, so nothing
+ *     more can happen
  */
 public record FlightReport(double time, List<DroneReport> drones, boolean finished) {
 
@@ -26,12 +27,13 @@ public record FlightReport(double time, List<DroneReport> drones, boolean finish
   }
 
   /**
-   * Counts the drones that reached their target.
+   * Counts the drones that reached their target and did not crash afterwards: one that got
+   * there and then fell, such as on an empty battery, is a crash, not a success.
    *
    * @return how many did
    */
   public long targetsReached() {
-    return drones.stream().filter(DroneReport::targetReached).count();
+    return drones.stream().filter(d -> d.targetReached() && !d.crashed()).count();
   }
 
   /**

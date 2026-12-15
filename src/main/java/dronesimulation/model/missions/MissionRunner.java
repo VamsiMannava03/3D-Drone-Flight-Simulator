@@ -7,7 +7,9 @@ import dronesimulation.model.drones.Drone;
 import dronesimulation.model.events.EventPublisher;
 import dronesimulation.model.events.NullEventPublisher;
 import dronesimulation.model.events.SimulationEventType;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -92,6 +94,9 @@ public final class MissionRunner {
     MissionStep step = steps.get(current);
     step.execute(drone, dt);
     if (step.isComplete(drone)) {
+      if (step instanceof PickUpPayloadStep pickUp && !loaded(pickUp)) {
+        return;
+      }
       events.publish(SimulationEventType.MISSION_STEP_DONE, drone.getId(), nameOf(step));
       current++;
       started = false;
@@ -141,6 +146,39 @@ public final class MissionRunner {
     load(plan);
     endTakeOff();
     startCurrent();
+  }
+
+  /**
+   * Sends the drone on a detour and then back to its mission: the given step is run first, and
+   * then the step the drone was on and every step after it, so the mission picks up where it left
+   * off. The step it was on starts again from the beginning (a hover waits its full time again),
+   * unless it is already done, as a payload drop is as soon as it starts.
+   * The drone is flying once the detour starts, so take-offs before the mission's next landing are
+   * left out. A take-off in progress is ended first, as with {@link #divert(MissionPlan)}.
+   *
+   * @param first the step to run before the rest of the mission, not {@code null}
+   * @return {@code true} if the detour was taken, {@code false} if the mission has already ended
+   *     (completed or aborted), so there is nothing to go back to
+   * @throws NullPointerException if the step is {@code null}
+   */
+  public boolean detour(MissionStep first) {
+    Objects.requireNonNull(first, "first must not be null");
+    if (!isRunning()) {
+      return false;
+    }
+    List<MissionStep> next = new ArrayList<>();
+    next.add(first);
+    // a step that is already done (a drop happens as it starts) is not done again
+    int from = started && steps.get(current).isComplete(drone) ? current + 1 : current;
+    boolean landed = false;
+    for (MissionStep step : steps.subList(from, steps.size())) {
+      landed |= step instanceof LandStep;
+      if (landed || !(step instanceof TakeOffStep)) {
+        next.add(step);
+      }
+    }
+    divert(new MissionPlan(next));
+    return true;
   }
 
   private void endTakeOff() {
@@ -213,6 +251,26 @@ public final class MissionRunner {
       return false;
     }
     started = true;
+    return true;
+  }
+
+  /**
+   * Reports a pickup: the payload loaded, or refused. A refusal flies the step's plan for it
+   * instead of the rest of the mission, or ends the mission where the drone stands.
+   */
+  private boolean loaded(PickUpPayloadStep pickUp) {
+    Optional<String> refusal = pickUp.getRefusal();
+    if (refusal.isPresent()) {
+      events.publish(SimulationEventType.PAYLOAD_REFUSED, drone.getId(), refusal.get());
+      if (pickUp.getIfRefused().isEmpty()) {
+        fail("The drone refused the payload: " + refusal.get());
+      } else {
+        divert(new MissionPlan(pickUp.getIfRefused()));
+      }
+      return false;
+    }
+    events.publish(SimulationEventType.PAYLOAD_PICKED_UP, drone.getId(),
+        String.format(Locale.ROOT, "%.1f kg", pickUp.getPayload().mass()));
     return true;
   }
 

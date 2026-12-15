@@ -83,4 +83,9 @@ public class ConstantWindTest {
     assertThrows(IllegalArgumentException.class,
         () -> ConstantWind.from(Compass.WEST, Double.NaN));
   }
+
+  @Test
+  public void calmAirFromAnyDirectionIsAllowed() {
+    assertEquals(Vector3D.ZERO, ConstantWind.from(Compass.NORTH, 0).velocity());
+  }
 }

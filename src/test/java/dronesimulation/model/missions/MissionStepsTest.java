@@ -16,6 +16,7 @@ import dronesimulation.model.events.EventBus;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import dronesimulation.model.drones.ExactWeight;
 
 /**
  * Tests for {@link TakeOffStep}, {@link GoToStep}, {@link HoverStep}, {@link DropPayloadStep} and
@@ -280,5 +281,37 @@ public class MissionStepsTest {
     Drone crashed = quad();
     crashed.crash();
     assertThrows(IllegalStateException.class, () -> new TakeOffStep(1).start(crashed));
+  }
+
+  @Test
+  public void aTakeOffIsNotValidForADroneThatWeighsExactlyItsThrust() {
+    assertFalse(new TakeOffStep(5).isValidFor(ExactWeight.quadAsHeavyAsItsThrust()));
+  }
+
+  @Test
+  public void aHoverOfNoTimeIsRejected() {
+    assertThrows(IllegalArgumentException.class, () -> new HoverStep(0));
+  }
+
+  @Test
+  public void aHoverIsNotDoneOneStepBeforeItsTime() {
+    Drone drone = new DroneBuilder(DroneType.QUADCOPTER, "q1").build();
+    HoverStep hover = new HoverStep(0.05);
+    hover.start(drone);
+    for (int i = 0; i < 4; i++) {
+      hover.execute(drone, 0.01);
+    }
+    assertFalse(hover.isComplete(drone));
+  }
+
+  @Test
+  public void aHoverIsDoneOnTheStepItsTimeIsUp() {
+    Drone drone = new DroneBuilder(DroneType.QUADCOPTER, "q1").build();
+    HoverStep hover = new HoverStep(0.05);
+    hover.start(drone);
+    for (int i = 0; i < 5; i++) {
+      hover.execute(drone, 0.01);
+    }
+    assertTrue(hover.isComplete(drone));
   }
 }

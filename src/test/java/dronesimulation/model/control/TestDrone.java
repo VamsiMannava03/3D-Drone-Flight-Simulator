@@ -71,6 +71,11 @@ final class TestDrone implements Drone {
   }
 
   @Override
+  public double getBatteryCapacity() {
+    return 50;
+  }
+
+  @Override
   public double getMaxThrust() {
     return maxThrust;
   }

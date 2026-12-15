@@ -22,7 +22,9 @@ public final class Building extends Obstacle {
     /** A flat-roofed block or tower. */
     BLOCK,
     /** A house with a pitched roof; the box reaches the ridge. */
-    HOUSE
+    HOUSE,
+    /** A shop: a low flat-roofed building with a shop front, where drones load parcels. */
+    SHOP
   }
 
   private final BoxObstacle box;
@@ -85,6 +87,23 @@ public final class Building extends Obstacle {
   public static Building house(String name, double centreX, double centreY, double width,
       double depth, double ridgeHeight) {
     return onGround(name, centreX, centreY, width, depth, ridgeHeight, Style.HOUSE);
+  }
+
+  /**
+   * Creates a shop: a low flat-roofed building standing on the ground, with its front, where the
+   * views draw the door and the loading pad, facing north (+y).
+   *
+   * @param name a short name, not blank
+   * @param centreX the x of its centre in m
+   * @param centreY the y of its centre in m
+   * @param width its size along x in m
+   * @param depth its size along y in m
+   * @param height its height in m
+   * @return the shop
+   */
+  public static Building shop(String name, double centreX, double centreY, double width,
+      double depth, double height) {
+    return onGround(name, centreX, centreY, width, depth, height, Style.SHOP);
   }
 
   private static Building onGround(String name, double centreX, double centreY, double width,

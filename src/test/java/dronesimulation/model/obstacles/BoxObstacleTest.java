@@ -106,4 +106,34 @@ public class BoxObstacleTest {
     assertThrows(IllegalArgumentException.class,
         () -> box.collidesWith(Vector3D.ZERO, Double.POSITIVE_INFINITY));
   }
+
+  @Test
+  public void rejectsAnIdThatStartsWithANewline() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new BoxObstacle("\nb1", Vector3D.ZERO, new Vector3D(1, 1, 1)));
+  }
+
+  @Test
+  public void rejectsAnIdThatStartsWithACarriageReturn() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new BoxObstacle("\rb1", Vector3D.ZERO, new Vector3D(1, 1, 1)));
+  }
+
+  @Test
+  public void rejectsABoxWithNoWidth() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new BoxObstacle("b1", Vector3D.ZERO, new Vector3D(0, 1, 1)));
+  }
+
+  @Test
+  public void rejectsABoxWithNoHeight() {
+    assertThrows(IllegalArgumentException.class,
+        () -> new BoxObstacle("b1", Vector3D.ZERO, new Vector3D(1, 1, 0)));
+  }
+
+  @Test
+  public void aDroneWithNoRadiusCanBeChecked() {
+    BoxObstacle box = new BoxObstacle("b1", Vector3D.ZERO, new Vector3D(1, 1, 1));
+    assertTrue(box.collidesWith(new Vector3D(0.5, 0.5, 1), 0));
+  }
 }

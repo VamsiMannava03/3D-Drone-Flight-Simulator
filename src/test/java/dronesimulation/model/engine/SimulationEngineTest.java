@@ -563,4 +563,75 @@ public class SimulationEngineTest {
 
     assertEquals(destination, engine.snapshot().drones().get(0).target());
   }
+
+  @Test
+  public void theSlowestSpeedIsAllowed() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+    engine.setTimeScale(SimulationEngine.MIN_TIME_SCALE);
+    assertEquals(SimulationEngine.MIN_TIME_SCALE, engine.getTimeScale());
+  }
+
+  @Test
+  public void theFastestSpeedIsAllowed() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+    engine.setTimeScale(SimulationEngine.MAX_TIME_SCALE);
+    assertEquals(SimulationEngine.MAX_TIME_SCALE, engine.getTimeScale());
+  }
+
+  @Test
+  public void exactlyTheMostStepsKeepsThePartOfAStepLeftOver() {
+    SimulationEngine engine = new SimulationEngine(drop(100));
+    engine.advance(SimulationEngine.MAX_STEPS_PER_ADVANCE * 0.01 + 0.005); // 1000.5 steps owed
+    assertEquals(1, engine.advance(0.005), "the half step left over and this one make a step");
+  }
+
+  @Test
+  public void theSnapshotCarriesTheWindOfTheMoment() {
+    SimulationEngine engine = new SimulationEngine(SimulationEngineTest::gusty);
+    for (int i = 0; i < 250; i++) {
+      engine.step();
+    }
+    GustyWind same = new GustyWind(new Vector3D(2, 1, 0), 1.5, 0.5, 2, 42,
+        new dronesimulation.model.physics.StepClock());
+    Vector3D expected = new Vector3D(2, 1, 0).add(same.gustAt(engine.snapshot().time()));
+    Vector3D wind = engine.snapshot().wind();
+    assertEquals(expected.x(), wind.x(), 1e-12);
+    assertEquals(expected.y(), wind.y(), 1e-12);
+    assertEquals(expected.z(), wind.z(), 1e-12);
+  }
+
+  @Test
+  public void readingTheWindForTheSnapshotDoesNotChangeTheFlight() {
+    SimulationEngine watched = new SimulationEngine(SimulationEngineTest::gusty);
+    SimulationEngine unwatched = new SimulationEngine(SimulationEngineTest::gusty);
+    for (int i = 0; i < 300; i++) {
+      watched.step();
+      watched.snapshot();
+      unwatched.step();
+    }
+    assertEquals(unwatched.snapshot().drones(), watched.snapshot().drones());
+  }
+
+  @Test
+  public void aWorldWithoutDragHasCalmAirInTheSnapshot() {
+    assertEquals(Vector3D.ZERO, new SimulationEngine(drop(10)).snapshot().wind());
+  }
+
+  @Test
+  public void aSteadyWindIsInTheSnapshot() {
+    SimulationEngine engine = new SimulationEngine(clock -> new Scenario(
+        List.of(new Gravity(), new AtmosphericDrag(new StandardAtmosphere(),
+            dronesimulation.model.physics.ConstantWind.from(
+                dronesimulation.model.physics.Compass.WEST, 5))),
+        List.of(new Pilot(flying("q1", new Vector3D(0, 0, 10)), NullFlightController.INSTANCE))));
+    assertEquals(new Vector3D(5, 0, 0), engine.snapshot().wind());
+    assertEquals(new Vector3D(5, 0, 0), engine.snapshot().drones().get(0).wind(),
+        "each drone carries the wind where it flies");
+  }
+
+  @Test
+  public void aDroneInCalmAirHasNoWindInItsSnapshot() {
+    assertEquals(Vector3D.ZERO,
+        new SimulationEngine(drop(10)).snapshot().drones().get(0).wind());
+  }
 }

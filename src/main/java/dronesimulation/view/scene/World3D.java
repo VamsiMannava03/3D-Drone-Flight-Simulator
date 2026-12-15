@@ -2,11 +2,14 @@ package dronesimulation.view.scene;
 
 import dronesimulation.model.Vector3D;
 import dronesimulation.model.engine.DroneSnapshot;
+import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.panel.DronePalette;
+import dronesimulation.view.panel.DronePhase;
 import dronesimulation.view.panel.DroneSelection;
+import dronesimulation.view.panel.WindEffect;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -15,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import javafx.animation.AnimationTimer;
+import javafx.css.PseudoClass;
 import javafx.geometry.Point3D;
 import javafx.scene.AmbientLight;
 import javafx.scene.DirectionalLight;
@@ -55,6 +59,9 @@ import javafx.scene.transform.Affine;
  * switches to a retro look: drawn at half the resolution and shown enlarged without
  * smoothing, so every pixel is a crisp {@value #PIXEL} by {@value #PIXEL} square, under a
  * dithered sky. Drone labels stay sharp on top in both.
+ *
+ * <p>Gusts drawn like a wind icon, lines that end in a curl with dashes beside them, drift with the wind of the snapshot, so its direction, speed and gusts
+ * can be seen; they move with simulated time.
  */
 public final class World3D extends StackPane {
 
@@ -70,6 +77,8 @@ public final class World3D extends StackPane {
   private static final int DARK = 0x24272C;
   private static final int ROTOR = 0x15171A;
   private static final int THRUST = 0xFFDB40;
+  /** The colour of the arrow showing the wind that meets the selected drone. */
+  private static final int WIND_ARROW = 0xC4B5FD;
   private static final int PAD_COLOUR = 0x333C57;
   private static final Color SHADOW = Color.rgb(0x1A, 0x1C, 0x2C);
   private static final int RING_SEGMENTS = 8;
@@ -79,6 +88,15 @@ public final class World3D extends StackPane {
   private static final double MIN_LINE_WIDTH = 0.18;
   private static final double PAD_RADIUS = 1.8;
   private static final double SELECTION_RING_RADIUS = 2.2;
+  private static final PseudoClass ALERT = PseudoClass.getPseudoClass("alert");
+  /** How fast the ring round a drone low on battery pulses, in radians a second. */
+  private static final double PULSE_RATE = 7;
+  /** How long a dash of the line home is, in m. */
+  private static final double HOME_DASH = 1.5;
+  /** How long the ripple where a parcel lands spreads for, in simulated seconds. */
+  private static final double RIPPLE_SECONDS = 1.8;
+  /** How far the ripple where a parcel lands spreads, in m. */
+  private static final double RIPPLE_RADIUS = 6;
   /** The trail's width at the drone, as a multiple of the line width. */
   private static final double TRAIL_PER_WIDTH = 1.8;
   /** How opaque the lines (pad rings, thrust, selection) are. */
@@ -91,10 +109,28 @@ public final class World3D extends StackPane {
   private static final double ZONE_BAND_WIDTH = 0.35;
   /** How opaque the trails and target beacons are, so they never hide a drone. */
   private static final double MARK_OPACITY = 0.45;
+  /** The colour of the wind streaks. */
+  private static final int WIND_COLOUR = 0xE8F4FF;
+  /** How opaque the wind streaks are: enough to see, faint enough not to hide the drones. */
+  private static final double WIND_OPACITY = 0.78;
+  /** The streaks' width, as a multiple of the line width. */
+  private static final double WIND_PER_WIDTH = 1.3;
   /** Metres of thrust arrow per newton of thrust. */
   private static final double THRUST_ARROW_SCALE = 0.12;
+  /** The wind arrow's length per m/s of wind, in m. */
+  private static final double WIND_ARROW_PER_MS = 0.6;
+  /** The gap between the wind arrow's tip and the drone, in m. */
+  private static final double WIND_ARROW_GAP = 2;
   private static final double LABEL_LIFT = 1.6;
   private static final double FOLLOW_DISTANCE = 40;
+  /** How quickly the camera catches up with a followed drone, per s: soft, like a crane. */
+  private static final double FOLLOW_RATE = 3;
+  /** The height angle the camera glides to when it starts following, in radians. */
+  private static final double FOLLOW_PITCH = Math.toRadians(24);
+  /** The distance the camera glides to when it turns to an event, in m. */
+  private static final double FOCUS_DISTANCE = 70;
+  /** How long after the user moves the camera an event leaves it alone, in s. */
+  private static final double HANDS_OFF = 6;
   private static final double MAX_FRAME_SECONDS = 0.1;
   /** How near a click must be to a drone, in pixels, to pick it. */
   private static final double PICK_RADIUS = 28;
@@ -123,6 +159,8 @@ public final class World3D extends StackPane {
   private final Group drones = new Group();
   private final Group lines = new Group();
   private final Group zones = new Group();
+  private final Group parcels = new Group();
+  private final Map<Integer, TriangleMesh> parcelMeshes = new HashMap<>();
   private final Pane labels = new Pane();
   private final PerspectiveCamera camera = new PerspectiveCamera(true);
   private final Affine cameraPlace = new Affine();
@@ -132,6 +170,8 @@ public final class World3D extends StackPane {
   private final Map<String, Label> labelsById = new HashMap<>();
   private final Map<Integer, TriangleMesh> lineMeshes = new HashMap<>();
   private final Map<Integer, TriangleMesh> markMeshes = new HashMap<>();
+  private final WindStreaks wind = new WindStreaks(OVERVIEW_TARGET, 7);
+  private final TriangleMesh windMesh = new TriangleMesh(VertexFormat.POINT_NORMAL_TEXCOORD);
   private final SubScene subScene;
   private final ImageView screen = new ImageView();
   private final SnapshotParameters snapshotParameters = new SnapshotParameters();
@@ -146,12 +186,17 @@ public final class World3D extends StackPane {
   private List<NoFlyZone> zonesBuiltFor;
   private WorldSnapshot latest;
   private double lastTime = -1;
+  /** Real seconds since the view opened, for pulsing marks that pulse even when paused. */
+  private double pulseClock;
   private boolean following;
+  private boolean glideIn;
+  private double movedByHandAt = Double.NEGATIVE_INFINITY;
   private double dragX;
   private double dragY;
   private long lastFrame;
   private Consumer<Vector3D> onSend = point -> { };
   private Consumer<String> onFollow = id -> { };
+  private Runnable onStopFollowing = () -> { };
 
   /**
    * Creates the 3D view.
@@ -164,7 +209,12 @@ public final class World3D extends StackPane {
     this.palette = Objects.requireNonNull(palette, "palette");
     world.getTransforms().add(new Affine(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0));
     // the see-through zones last, so what is behind them is already drawn
-    world.getChildren().addAll(landscape(), town, drones, lines, zones, lights(), camera);
+    MeshView windView = new MeshView(windMesh);
+    windView.setMaterial(FxMeshes.glow(FxMeshes.rgb(WIND_COLOUR, WIND_OPACITY)));
+    windView.setCullFace(CullFace.NONE);
+    windView.setMouseTransparent(true);
+    world.getChildren().addAll(landscape(), town, drones, parcels, lines, windView, zones,
+        lights(), camera);
     camera.setFieldOfView(FIELD_OF_VIEW);
     camera.setNearClip(0.3);
     camera.setFarClip(9000);
@@ -223,14 +273,23 @@ public final class World3D extends StackPane {
    * @param follow true to keep the selected drone in the middle
    */
   public void setFollowing(boolean follow) {
+    glideIn = follow && !following;
     following = follow;
-    if (!follow) {
+  }
+
+  /**
+   * Swings the camera smoothly to a drone, for a moment that matters, unless it already follows
+   * a drone or the user moved it by hand in the last few seconds.
+   *
+   * @param droneId the drone to look at
+   */
+  public void focusOn(String droneId) {
+    if (following || latest == null || pulseClock - movedByHandAt < HANDS_OFF) {
       return;
     }
-    DroneSnapshot d = selected();
-    if (d != null) {
-      orbit.moveTo(DroneMotion.visualCentre(d), Math.min(orbit.getDistance(), FOLLOW_DISTANCE));
-    }
+    latest.drones().stream().filter(d -> d.id().equals(droneId)).findFirst().ifPresent(d ->
+        orbit.glideTo(DroneMotion.visualCentre(d), Math.min(orbit.getDistance(), FOCUS_DISTANCE),
+            Double.NaN));
   }
 
   /**
@@ -242,11 +301,20 @@ public final class World3D extends StackPane {
     return following;
   }
 
-  /** Puts the camera back over the whole town. */
+  /**
+   * Sets what happens when the view stops following the drone by itself, because the user
+   * moved the camera, so a follow switch can be turned off too.
+   *
+   * @param action run when following stops
+   */
+  public void setOnStopFollowing(Runnable action) {
+    onStopFollowing = Objects.requireNonNull(action, "action");
+  }
+
+  /** Glides the camera back over the whole town. */
   public void overview() {
     following = false;
-    orbit.moveTo(OVERVIEW_TARGET, OVERVIEW_DISTANCE);
-    placeCamera();
+    orbit.glideTo(OVERVIEW_TARGET, OVERVIEW_DISTANCE, Double.NaN);
   }
 
   /**
@@ -467,15 +535,20 @@ public final class World3D extends StackPane {
       double dy = e.getY() - dragY;
       dragX = e.getX();
       dragY = e.getY();
+      movedByHandAt = pulseClock;
       if (e.getButton() == MouseButton.PRIMARY) {
         orbit.orbit(-dx * 0.006, dy * 0.006);
       } else {
-        following = false;
+        if (following) {
+          following = false; // moving the camera by hand lets go of the drone
+          onStopFollowing.run();
+        }
         orbit.pan(dx, dy);
       }
       placeCamera();
     });
     setOnScroll(e -> {
+      movedByHandAt = pulseClock;
       orbit.zoom(e.getDeltaY() / 40);
       placeCamera();
     });
@@ -501,6 +574,8 @@ public final class World3D extends StackPane {
     if (s.time() < lastTime) {
       removeDrones(Set.of()); // the simulation was reset: fresh trails
     }
+    // the air moves with simulated time: still when paused, faster when sped up
+    double simulated = lastTime < 0 ? 0 : s.time() - lastTime;
     lastTime = s.time();
     if (!s.obstacles().equals(builtFor)) {
       builtFor = s.obstacles();
@@ -521,12 +596,20 @@ public final class World3D extends StackPane {
       });
       node.update(d, dt);
     }
+    pulseClock += dt;
     DroneSnapshot followed = selected();
     if (following && followed != null) {
-      orbit.follow(DroneMotion.visualCentre(followed), dt);
+      if (glideIn) { // ease in close and low, instead of jumping
+        glideIn = false;
+        orbit.glideTo(null, Math.min(orbit.getDistance(), FOLLOW_DISTANCE), FOLLOW_PITCH);
+      }
+      orbit.follow(DroneMotion.leadPoint(followed), dt, FOLLOW_RATE);
     }
+    orbit.glide(dt);
     placeCamera();
     drawLines(s);
+    drawParcels(s);
+    drawWind(s.wind(), simulated, s.time());
     drawLabels(s);
     drawSky();
     if (pixelated) {
@@ -576,6 +659,13 @@ public final class World3D extends StackPane {
           c -> new MeshBuilder());
       VoxelMarks.trail(marks, node.motion.trail(), width * TRAIL_PER_WIDTH);
       double[] centre = DroneMotion.visualCentre(d);
+      DronePhase phase = DronePhase.of(d, s.events());
+      if (phase == DronePhase.LOW_BATTERY || phase == DronePhase.RETURNING_HOME) {
+        drawPhase(byColour, d, centre, phase, width);
+      }
+      if (d.payload() > 0 && !d.crashed()) { // the line the parcel hangs on
+        Lines.segment(own, centre, Parcels.hangPoint(d), width * 0.5);
+      }
       if (d.target() != null && d.active()) {
         VoxelMarks.beacon(marks, d.target().x(), d.target().y(), d.target().z(), width);
       }
@@ -589,10 +679,49 @@ public final class World3D extends StackPane {
       if (d.id().equals(selection.get())) {
         Lines.ring(own, centre[0], centre[1], centre[2], SELECTION_RING_RADIUS, RING_SEGMENTS,
             width);
+        drawWindArrow(byColour.computeIfAbsent(WIND_ARROW, c -> new MeshBuilder()), d, centre,
+            width);
       }
     }
+    drawDropRipples(byColour, s, width);
     show(byColour, lineMeshes, LINE_OPACITY);
     show(marksByColour, markMeshes, MARK_OPACITY);
+  }
+
+  /**
+   * Draws an arrow blowing at a drone from upwind, as long as the wind there is strong, so the
+   * push its lean fights can be seen.
+   */
+  private static void drawWindArrow(MeshBuilder out, DroneSnapshot d, double[] centre,
+      double width) {
+    double speed = WindEffect.speed(d);
+    if (speed < WindEffect.CALM || d.crashed()) {
+      return;
+    }
+    double dx = d.wind().x() / speed;
+    double dy = d.wind().y() / speed;
+    double z = centre[2];
+    double[] tip = {centre[0] - dx * WIND_ARROW_GAP, centre[1] - dy * WIND_ARROW_GAP, z};
+    double length = speed * WIND_ARROW_PER_MS;
+    double[] tail = {tip[0] - dx * length, tip[1] - dy * length, z};
+    Lines.segment(out, tail, tip, width * 2.5);
+    double barb = Math.min(1.5, length * 0.4);
+    for (double side : new double[] {-1, 1}) { // the two strokes of the head, swept back 30°
+      double c = Math.cos(Math.toRadians(150 * side));
+      double s = Math.sin(Math.toRadians(150 * side));
+      double[] end = {tip[0] + (dx * c - dy * s) * barb, tip[1] + (dx * s + dy * c) * barb, z};
+      Lines.segment(out, tip, end, width * 2.5);
+    }
+  }
+
+  /** Moves the wind streaks on by the simulated time that passed, and redraws them. */
+  private void drawWind(Vector3D air, double simulated, double time) {
+    double[] centre = orbit.target();
+    wind.advance(air, simulated, centre);
+    MeshBuilder streaks = new MeshBuilder();
+    double width = Math.max(MIN_LINE_WIDTH, orbit.getDistance() * LINE_WIDTH_PER_METRE);
+    wind.draw(streaks, air, time, width * WIND_PER_WIDTH);
+    FxMeshes.update(windMesh, streaks.toArray());
   }
 
   /**
@@ -620,6 +749,86 @@ public final class World3D extends StackPane {
     }
   }
 
+  /**
+   * Marks a drone low on battery or on its way home: a ring round it that pulses in the phase's
+   * colour and, on the way home, a dashed line down to its pad and a pulsing ring on the pad, so
+   * the way home is easy to follow.
+   */
+  private void drawPhase(Map<Integer, MeshBuilder> byColour, DroneSnapshot d, double[] centre,
+      DronePhase phase, double width) {
+    MeshBuilder mark = byColour.computeIfAbsent(rgb(phase.colour()), c -> new MeshBuilder());
+    double beat = 0.5 + 0.5 * Math.sin(pulseClock * PULSE_RATE);
+    Lines.ring(mark, centre[0], centre[1], centre[2], SELECTION_RING_RADIUS * (1.2 + 0.5 * beat),
+        RING_SEGMENTS * 2, width * 1.6);
+    if (phase != DronePhase.RETURNING_HOME) {
+      return;
+    }
+    Vector3D home = d.home();
+    double[] pad = {home.x(), home.y(), 0.3};
+    double length = Math.sqrt(Math.pow(pad[0] - centre[0], 2) + Math.pow(pad[1] - centre[1], 2)
+        + Math.pow(pad[2] - centre[2], 2));
+    int dashes = (int) Math.min(80, Math.floor(length / HOME_DASH));
+    for (int i = 0; i < dashes; i += 2) { // every other piece, so the line is dashed
+      double a = (double) i / dashes;
+      double b = (double) (i + 1) / dashes;
+      Lines.segment(mark, lerp(centre, pad, a), lerp(centre, pad, b), width);
+    }
+    Lines.ring(mark, home.x(), home.y(), 0.15, PAD_RADIUS * (1.4 + 0.6 * beat),
+        RING_SEGMENTS * 2, width * 1.6);
+  }
+
+  /** A ring that spreads on the ground where a parcel just came down, for a moment. */
+  private void drawDropRipples(Map<Integer, MeshBuilder> byColour, WorldSnapshot s,
+      double width) {
+    List<Double> drops = s.events().stream()
+        .filter(e -> e.kind() == FlightEvent.Kind.PAYLOAD_DROPPED).map(FlightEvent::time)
+        .toList();
+    List<Vector3D> spots = s.parcels();
+    for (int i = 0; i < Math.min(drops.size(), spots.size()); i++) {
+      double age = s.time() - drops.get(i);
+      if (age < 0 || age > RIPPLE_SECONDS) {
+        continue;
+      }
+      double grown = age / RIPPLE_SECONDS;
+      MeshBuilder ring = byColour.computeIfAbsent(Parcels.TAPE, c -> new MeshBuilder());
+      Vector3D at = spots.get(i);
+      for (int k = 0; k < 2; k++) { // two rings, one after the other
+        double r = RIPPLE_RADIUS * Math.max(0.05, grown - k * 0.3);
+        Lines.ring(ring, at.x(), at.y(), 0.2, r, RING_SEGMENTS * 3, width * 1.4);
+      }
+    }
+  }
+
+  private static double[] lerp(double[] a, double[] b, double t) {
+    return new double[] {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t};
+  }
+
+  private static int rgb(String css) {
+    return Integer.parseInt(css.substring(1), 16);
+  }
+
+  /** Draws the parcels the drones carry and the ones they have delivered, in lit cardboard. */
+  private void drawParcels(WorldSnapshot s) {
+    Map<Integer, MeshBuilder> built = Parcels.of(s);
+    for (Map.Entry<Integer, MeshBuilder> e : built.entrySet()) {
+      TriangleMesh mesh = parcelMeshes.computeIfAbsent(e.getKey(), colour -> {
+        TriangleMesh made = new TriangleMesh(VertexFormat.POINT_NORMAL_TEXCOORD);
+        MeshView view = new MeshView(made);
+        view.setMaterial(FxMeshes.material(FxMeshes.rgb(colour)));
+        view.setMouseTransparent(true);
+        parcels.getChildren().add(view);
+        return made;
+      });
+      FxMeshes.update(mesh, e.getValue().toArray());
+    }
+    for (Map.Entry<Integer, TriangleMesh> e : parcelMeshes.entrySet()) {
+      if (!built.containsKey(e.getKey())) {
+        FxMeshes.update(e.getValue(), new float[0]);
+      }
+    }
+  }
+
   /** Moves each drone's name tag next to it on screen; tags are made once and reused. */
   private void drawLabels(WorldSnapshot s) {
     CameraFrame frame = new CameraFrame(orbit.eye(), orbit.target());
@@ -632,7 +841,16 @@ public final class World3D extends StackPane {
           && at[1] <= getHeight();
       label.setVisible(onScreen);
       if (onScreen) {
-        label.setText(d.id() + "  " + d.state());
+        DronePhase phase = DronePhase.of(d, s.events());
+        boolean alert = phase != DronePhase.NORMAL;
+        label.setText(d.id() + "  " + (alert ? phase.tag(d) : d.state()));
+        label.pseudoClassStateChanged(ALERT, alert);
+        // inline, as the style sheet would win over a colour set from code
+        String style = alert ? "-fx-border-color: " + phase.colour() + "; -fx-text-fill: "
+            + phase.colour() + ";" : (String) label.getUserData();
+        if (!style.equals(label.getStyle())) { // restyling every frame would be slow
+          label.setStyle(style);
+        }
         label.relocate(at[0] + 8, at[1] - 20);
       }
     }
@@ -641,7 +859,8 @@ public final class World3D extends StackPane {
   private Label newLabel(DroneNode node) {
     Label label = new Label();
     label.getStyleClass().add("drone-tag");
-    label.setStyle(String.format("-fx-border-color: #%06X;", node.motion.colour()));
+    label.setUserData(String.format("-fx-border-color: #%06X;", node.motion.colour()));
+    label.setStyle((String) label.getUserData());
     labels.getChildren().add(label);
     return label;
   }

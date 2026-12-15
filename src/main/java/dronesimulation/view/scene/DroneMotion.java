@@ -13,7 +13,12 @@ import java.util.List;
  */
 public final class DroneMotion {
 
+  /** How far ahead along its flight a following camera looks, in s of travel. */
+  public static final double LOOK_AHEAD = 0.8;
+  /** The farthest a following camera looks ahead of a drone, in m. */
+  public static final double MAX_LEAD = 8;
   /** How much larger than life multirotors are drawn, so they can be seen from afar. */
+
   public static final double QUAD_SCALE = 4.5;
   /** How much larger than life planes are drawn. */
   public static final double PLANE_SCALE = 3.2;
@@ -118,6 +123,22 @@ public final class DroneMotion {
   public static double[] visualCentre(DroneSnapshot d) {
     Vector3D p = d.position();
     return new double[] {p.x(), p.y(), p.z() + liftOf(d)};
+  }
+
+  /**
+   * Returns the point the camera aims at when following a drone: a little ahead of it along its
+   * flight, so the camera leads the way instead of trailing behind.
+   *
+   * @param d the drone's snapshot
+   * @return {x, y, z}
+   */
+  public static double[] leadPoint(DroneSnapshot d) {
+    double[] centre = visualCentre(d);
+    double lx = d.velocity().x() * LOOK_AHEAD;
+    double ly = d.velocity().y() * LOOK_AHEAD;
+    double length = Math.hypot(lx, ly);
+    double scale = length > MAX_LEAD ? MAX_LEAD / length : 1;
+    return new double[] {centre[0] + lx * scale, centre[1] + ly * scale, centre[2]};
   }
 
   /**

@@ -58,6 +58,8 @@ classDiagram
     LOW_BATTERY
     BATTERY_DEPLETED
     PAYLOAD_DROPPED
+    PAYLOAD_PICKED_UP
+    PAYLOAD_REFUSED
     MISSION_STEP_DONE
     MISSION_COMPLETE
     ZONE_ENTERED
@@ -79,7 +81,7 @@ Who publishes what:
 | Publisher | Events |
 |---|---|
 | Drone | `TOOK_OFF`, `LANDED`, `CRASHED`, `LOW_BATTERY`, `BATTERY_DEPLETED`, `PAYLOAD_DROPPED` |
-| `MissionRunner` | `MISSION_STEP_DONE`, `MISSION_COMPLETE` |
+| `MissionRunner` | `MISSION_STEP_DONE`, `MISSION_COMPLETE`, `PAYLOAD_PICKED_UP`, `PAYLOAD_REFUSED` |
 | `CollisionDetector` | `COLLISION` |
 | `NoFlyZoneMonitor` | `ZONE_ENTERED`, `ZONE_EXITED` |
 | `ReturnHomePolicy` | `RETURN_HOME` |
@@ -192,7 +194,4 @@ classDiagram
   ReturnHomePolicy --> MissionRunner : diverts
   ReturnHomePolicy --> Drone : watches
 
-  note for CollisionDetector "PR #40, not merged yet"
-  note for NoFlyZoneMonitor "PR #44, not merged yet"
-  note for ReturnHomePolicy "PR #47, not merged yet"
 ```

@@ -9,10 +9,10 @@ import dronesimulation.model.physics.Wing;
 public enum DroneType {
 
   /** A 1.5 kg quadcopter: 30 N of thrust, and a 50 Wh battery drawing 300 W at full throttle. */
-  QUADCOPTER(1.5, 30, 0.3, new DragArea(0.02, 0.05), 50, 300, Wing.NONE),
+  QUADCOPTER(1.5, 30, 0.3, new DragArea(0.06, 0.05), 50, 300, Wing.NONE),
 
   /** A 2.5 kg hexacopter: 60 N of thrust, and an 80 Wh battery drawing 600 W at full throttle. */
-  HEXACOPTER(2.5, 60, 0.45, new DragArea(0.03, 0.08), 80, 600, Wing.NONE),
+  HEXACOPTER(2.5, 60, 0.45, new DragArea(0.09, 0.08), 80, 600, Wing.NONE),
 
   /**
    * A 2 kg fixed-wing drone: 12 N of thrust, a 0.30 m² wing of aspect ratio 6 that stalls at 14

@@ -14,6 +14,9 @@ import dronesimulation.model.engine.SimulationEngine;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.Building;
 import dronesimulation.model.obstacles.Obstacle;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** Tests for {@link DemoScenario}. */
@@ -39,7 +42,7 @@ public class DemoScenarioTest {
     assertEquals("IDLE", plane.state());
     assertEquals(new Vector3D(-40, -60, 0), plane.position());
     assertEquals(plane.position(), plane.home());
-    assertEquals(16, DemoScenario.town().size());
+    assertEquals(17, DemoScenario.town().size());
     assertTrue(start.obstacles().stream().allMatch(o -> o instanceof Building));
   }
 
@@ -111,7 +114,7 @@ public class DemoScenarioTest {
 
   @Test
   public void thePlaneFliesItsMissionAndLandsOnTheFlatGround() {
-    for (double wind : new double[] {0, DemoScenario.DEFAULT_WIND, 5, 8}) {
+    for (double wind : new double[] {0, DemoScenario.DEFAULT_WIND.speed(), 5, 8}) {
       SimulationEngine engine = new SimulationEngine(DemoScenario.factory(42, wind));
       DroneSnapshot plane = engine.snapshot().drones().get(4);
       for (int step = 0; step < 15_000 && !plane.state().equals("LANDED"); step++) { // 150 s
@@ -132,7 +135,7 @@ public class DemoScenarioTest {
 
   @Test
   public void inCalmAirThePlaneIsLaunchedWestAwayFromTheTown() {
-    SimulationEngine engine = new SimulationEngine(DemoScenario.factory(42, 0));
+    SimulationEngine engine = new SimulationEngine(DemoScenario.factory(42, Wind.CALM));
     engine.step();
 
     Vector3D velocity = engine.snapshot().drones().get(4).velocity();
@@ -155,5 +158,72 @@ public class DemoScenarioTest {
         }
       }
     }
+  }
+
+  /** Each Elm St house's ridge height and width, from the town. */
+  private static Map<String, List<Double>> elmStreet() {
+    Map<String, List<Double>> houses = new LinkedHashMap<>();
+    for (var obstacle : DemoScenario.town()) {
+      if (obstacle instanceof Building house && house.name().startsWith("Elm St")) {
+        houses.put(house.name(), List.of(house.max().z(), house.max().x() - house.min().x()));
+      }
+    }
+    return houses;
+  }
+
+  @Test
+  public void elmStreetAlternatesTallWideHousesAndLowNarrowOnes() {
+    Map<String, List<Double>> expected = new LinkedHashMap<>();
+    expected.put("Elm St 1", List.of(8.5, 10.0));
+    expected.put("Elm St 2", List.of(6.5, 9.0));
+    expected.put("Elm St 3", List.of(6.5, 9.0));
+    expected.put("Elm St 4", List.of(8.5, 10.0));
+    expected.put("Elm St 5", List.of(8.5, 10.0));
+    expected.put("Elm St 6", List.of(6.5, 9.0));
+    expected.put("Elm St 7", List.of(6.5, 9.0));
+    expected.put("Elm St 8", List.of(8.5, 10.0));
+    expected.put("Elm St 9", List.of(8.5, 10.0));
+    expected.put("Elm St 10", List.of(6.5, 9.0));
+    assertEquals(expected, elmStreet());
+  }
+
+  @Test
+  public void calmAirIsAllowed() {
+    SimulationEngine engine =
+        new SimulationEngine(DemoScenario.factory(DemoScenario.DEFAULT_SEED, 0));
+    assertEquals(0, engine.snapshot().time());
+  }
+
+  @Test
+  public void theStrongestWindIsAllowed() {
+    SimulationEngine engine =
+        new SimulationEngine(DemoScenario.factory(DemoScenario.DEFAULT_SEED,
+            DemoScenario.MAX_WIND));
+    assertEquals(0, engine.snapshot().time());
+  }
+
+  @Test
+  public void theDemoWithoutAWindGivenHasTheDefaultWind() {
+    SimulationEngine byDefault = new SimulationEngine(
+        clock -> DemoScenario.create(DemoScenario.DEFAULT_SEED, clock));
+    SimulationEngine named = new SimulationEngine(
+        DemoScenario.factory(DemoScenario.DEFAULT_SEED, DemoScenario.DEFAULT_WIND));
+    for (int i = 0; i < 300; i++) {
+      byDefault.step();
+      named.step();
+    }
+    assertEquals(named.snapshot().drones(), byDefault.snapshot().drones());
+  }
+
+  @Test
+  public void theCornerShopFacesItsPadAtTheWestEdgeOfTown() {
+    Building shop = DemoScenario.town().stream().filter(o -> o instanceof Building)
+        .map(o -> (Building) o).filter(b -> b.style() == Building.Style.SHOP).findFirst()
+        .orElseThrow();
+    assertEquals(DemoScenario.SHOP, shop.name());
+    assertEquals(DemoScenario.SHOP_PAD.x(), (shop.min().x() + shop.max().x()) / 2, 1e-9);
+    assertEquals(5, DemoScenario.SHOP_PAD.y() - shop.max().y(), 1e-9, "its pad is 5 m out front");
+    assertEquals(0, DemoScenario.SHOP_PAD.z());
+    assertTrue(shop.top() < 10, "low enough for every route at cruising height");
   }
 }

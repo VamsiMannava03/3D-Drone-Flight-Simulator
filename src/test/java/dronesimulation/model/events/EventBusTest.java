@@ -487,4 +487,11 @@ class EventBusTest {
     assertEquals(1, bus.getPendingCount());
     assertFalse(bus.getLastFailure().isPresent());
   }
+
+  @Test
+  public void givesBackTheTimeItWasSet() {
+    EventBus bus = new EventBus();
+    bus.setTime(12.5);
+    assertEquals(12.5, bus.getTime());
+  }
 }

@@ -199,6 +199,8 @@
   -fx-padding: 1 5 1 5;
   -fx-effect: dropshadow(one-pass-box, rgba(14, 15, 24, 0.7), 0, 0, 2, 2);
 }
+/* a drone low on battery, flying home or crashed: a bigger tag in the phase's colour */
+.drone-tag:alert { -fx-font-size: 13px; -fx-border-width: 0 0 0 6; -fx-padding: 2 7 2 6; }
 
 /* ---- side panel ---- */
 .side-panel {
@@ -275,6 +277,22 @@
 .stat-label { -fx-font-family: "Silkscreen"; -fx-font-size: 9px; -fx-text-fill: -hv-muted; }
 .table-head { -fx-font-family: "Silkscreen"; -fx-text-fill: -hv-muted; -fx-font-size: 10px; }
 .crash-text { -fx-text-fill: -hv-danger; }
+.drone-wind { -fx-text-fill: #C4B5FD; }
+.good-text { -fx-text-fill: -hv-good; }
+.home-text { -fx-text-fill: #38BDF8; }
+.mission-id { -fx-text-fill: white; }
+.verdict { -fx-font-family: "Silkscreen"; -fx-font-size: 30px; }
+.verdict.good { -fx-text-fill: -hv-good; }
+.verdict.bad { -fx-text-fill: -hv-danger; }
+.verdict.open { -fx-text-fill: #FFCD75; }
+.verdict-reason { -fx-text-fill: -hv-muted; -fx-font-size: 14px; }
+.goal-mark {
+  -fx-font-family: "Silkscreen"; -fx-font-size: 9px; -fx-min-width: 26px;
+  -fx-alignment: center; -fx-padding: 2 4; -fx-background-radius: 3;
+}
+.goal-mark.met { -fx-background-color: -hv-good; -fx-text-fill: #0B1220; }
+.goal-mark.missed { -fx-background-color: -hv-danger; -fx-text-fill: #0B1220; }
+.goal-text { -fx-text-fill: white; -fx-font-size: 13px; }
 
 /* ---- split panes and tabs ---- */
 .split-pane { -fx-background-color: -hv-bg; -fx-padding: 0; }
@@ -288,6 +306,16 @@
   -fx-background-color: #29366F;
 }
 .drone-card:crashed { -fx-opacity: 0.7; }
+/* low on battery or flying home: a thick border in the phase's colour (set inline) */
+.drone-card:alert { -fx-border-width: 3; }
+.drone-alert {
+  -fx-font-family: "Silkscreen";
+  -fx-font-size: 15px;
+  -fx-text-fill: #1A1C2C;
+  -fx-padding: 3 8 3 8;
+  -fx-alignment: center;
+}
+.battery-text:alert { -fx-font-size: 22px; -fx-min-width: 66; }
 .drone-name { -fx-font-family: "Silkscreen"; -fx-font-size: 13px; -fx-text-fill: white; }
 .drone-numbers { -fx-font-size: 16px; }
 .badge {
@@ -299,9 +327,10 @@
   -fx-border-width: 2;
 }
 .tiny { -fx-font-size: 15px; -fx-text-fill: -hv-muted; }
+.tiny.warning { -fx-text-fill: -hv-danger; }
 .throttle { -fx-pref-height: 8; }
 .zone-badge { -fx-text-fill: #FFFFFF; -fx-background-color: #D81E3C; -fx-border-color: #FF6B7F; }
-.battery-text { -fx-min-width: 38; -fx-alignment: center-right; }
+.battery-text { -fx-min-width: 50; -fx-alignment: center-right; }
 .throttle > .track { -fx-background-color: -hv-ink; -fx-background-radius: 0; -fx-background-insets: 0; }
 .throttle > .bar { -fx-background-radius: 0; -fx-background-insets: 0; -fx-padding: 3; }
 
@@ -316,6 +345,23 @@
   -fx-font-size: 18px;
   -fx-effect: dropshadow(one-pass-box, rgba(14, 15, 24, 0.7), 0, 0, 3, 3);
 }
+
+.toast-strong {
+  -fx-font-size: 21px;
+  -fx-border-width: 0 0 0 9;
+  -fx-padding: 8 14 8 12;
+  -fx-background-color: #262B44;
+}
+
+/* ---- banner: the moments a watcher must not miss ---- */
+.banner {
+  -fx-background-color: rgba(20, 22, 36, 0.92);
+  -fx-border-width: 3;
+  -fx-padding: 10 26 12 26;
+  -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.6), 24, 0.2, 0, 4);
+}
+.banner-headline { -fx-font-family: "Silkscreen"; -fx-font-size: 34px; }
+.banner-detail { -fx-font-size: 19px; -fx-text-fill: white; -fx-text-alignment: center; }
 
 /* ---- timeline ---- */
 .timeline {

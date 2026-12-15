@@ -31,6 +31,14 @@ classDiagram
     +HoverStep(double duration)
   }
   class DropPayloadStep
+  class PickUpPayloadStep {
+    +MAX_LOAD_SHARE$ double
+    +PickUpPayloadStep(Payload payload, List~MissionStep~ ifRefused)
+    +heaviestFor(Drone drone) double$
+    +canLift(Drone drone) boolean
+    +getRefusal() Optional~String~
+    +getIfRefused() List~MissionStep~
+  }
   class LandStep
   class NullMissionStep
 
@@ -69,6 +77,7 @@ classDiagram
   MissionStep <|.. GoToStep
   MissionStep <|.. HoverStep
   MissionStep <|.. DropPayloadStep
+  MissionStep <|.. PickUpPayloadStep
   MissionStep <|.. LandStep
   MissionStep <|.. NullMissionStep
   MissionPlan o-- MissionStep

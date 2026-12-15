@@ -18,7 +18,7 @@ final class HelpCard extends VBox {
   static final List<List<String>> KEYS = List.of(
       List.of("Space", "pause or resume"),
       List.of("S", "one 0.01 s step"),
-      List.of("R", "start the run again"),
+      List.of("R", "run it again from the start, with your orders: the same run"),
       List.of("+  /  \u2212", "faster or slower"),
       List.of("\u2190  /  \u2192", "back or ahead 1 s (Shift: 10 s)"),
       List.of("Home  /  End", "start or end of the timeline"),
@@ -34,12 +34,15 @@ final class HelpCard extends VBox {
   static final List<List<String>> MOUSE = List.of(
       List.of("Click a drone", "select it (3D, 2D, its card or an event)"),
       List.of("Double-click a drone", "follow it with the camera"),
-      List.of("Double-click the ground", "send the selected drone there"),
+      List.of("Double-click the ground", "send the selected drone there (on a mission: a detour, then back to it)"),
       List.of("Drag", "turn the 3D camera"),
       List.of("Right-drag", "move the 3D camera"),
       List.of("Scroll", "zoom"),
       List.of("Click or drag the timeline", "jump to that moment"),
-      List.of("Wind, Seed, dice", "start a new run with them"));
+      List.of("Demonstration list", "start another preset, with its steps"),
+      List.of("Wind, Seed, dice", "start the demonstration again with them"),
+      List.of("Fleet: Add, Remove", "change the drones; the run starts again"),
+      List.of("Mission: Add, Fly", "plan steps for the selected drone, then fly"));
 
   /** Creates the card, hidden. */
   HelpCard() {

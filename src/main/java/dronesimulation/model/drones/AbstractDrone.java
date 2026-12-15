@@ -116,6 +116,11 @@ public abstract class AbstractDrone implements Drone {
   }
 
   @Override
+  public double getBatteryCapacity() {
+    return battery.getCapacity();
+  }
+
+  @Override
   public double getMaxThrust() {
     return maxThrust;
   }

@@ -11,6 +11,7 @@ import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.view.Bounds2D;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
+import dronesimulation.view.panel.WindLabel;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
@@ -29,7 +30,8 @@ import javafx.scene.shape.StrokeLineJoin;
 
 /**
  * A 2D view of the world from above or from the south side, with a grid in metres. It fits
- * itself to everything it has seen, and draws buildings, trails and drones.
+ * itself to everything it has seen, and draws buildings, trails and drones. While it is not in
+ * the window, it keeps its trails up to date but does not paint.
  */
 public final class PlanView extends Pane {
 
@@ -60,6 +62,8 @@ public final class PlanView extends Pane {
   }
 
   private static final int TRAIL_LENGTH = 800;
+  /** How far round the centre the view always shows, in m, even with nothing in it. */
+  private static final double EMPTY_AREA = 20;
   private static final double PICK_RADIUS = 16;
   private static final double MIN_SPAN = 10;
   private static final double PADDING = 0.08;
@@ -79,7 +83,19 @@ public final class PlanView extends Pane {
   private static final Color BUILDING = Color.web("#566C86");
   private static final Color HOUSE_WALL = Color.web("#C2A37A");
   private static final Color HOUSE_ROOF = Color.web("#B13E53");
+  private static final Color SHOP_WALL = Color.web("#F2E3C6");
+  private static final Color SHOP_TEXT = Color.web("#2E7D5B");
+  private static final Color PARCEL = Color.web("#C68B4E");
+  /** How big a parcel is drawn, in m, as in the 3D view. */
+  private static final double PARCEL_SIZE = 1.1;
   private static final Color SHADOW = Color.rgb(0, 0, 0, 0.35);
+  private static final Color WIND = Color.web("#F4F4F4");
+  /** The radius of the wind arrow's dial, in pixels. */
+  private static final double WIND_DIAL = 11;
+  /** Pixels the arrow's dashes flow per m/s of wind per simulated second. */
+  private static final double WIND_FLOW = 6;
+  /** Where the wind dial starts in the header, in pixels from the plot's left edge. */
+  private static final double WIND_AFTER_TITLE = 110;
 
   private final Projection projection;
   private final DroneSelection selection;
@@ -107,6 +123,8 @@ public final class PlanView extends Pane {
     canvas.heightProperty().bind(heightProperty());
     canvas.widthProperty().addListener(o -> paint());
     canvas.heightProperty().addListener(o -> paint());
+    // a hidden view is not painted; it catches up as soon as it is shown again
+    sceneProperty().addListener((o, was, now) -> paint());
     setMinSize(200, 150);
     canvas.setOnMouseMoved(e -> setCursor(droneAt(e.getX(), e.getY()) != null
         ? Cursor.HAND : Cursor.CROSSHAIR));
@@ -180,6 +198,9 @@ public final class PlanView extends Pane {
     }
     trails.keySet().removeIf(id -> snapshot.drones().stream().noneMatch(d -> d.id().equals(id)));
     if (latest == null || reset) {
+      // the ground round the pads, so an empty world still has room to place a drone
+      include(new Vector3D(-EMPTY_AREA, -EMPTY_AREA, 0));
+      include(new Vector3D(EMPTY_AREA, EMPTY_AREA, EMPTY_AREA));
       for (Obstacle o : snapshot.obstacles()) {
         double[] box = bounds(o);
         include(new Vector3D(box[0], box[1], box[2]));
@@ -202,7 +223,9 @@ public final class PlanView extends Pane {
       }
       include(drone.position());
     }
-    paint();
+    if (getScene() != null) {
+      paint(); // the trails and fit keep up while hidden, but only a shown view is painted
+    }
   }
 
   private void include(Vector3D p) {
@@ -283,6 +306,7 @@ public final class PlanView extends Pane {
     }
     paintZones(g, m);
     paintObstacles(g, m);
+    paintParcels(g, m);
     if (projection == Projection.SIDE) {
       g.setStroke(GROUND_LINE);
       g.setLineWidth(2);
@@ -306,6 +330,49 @@ public final class PlanView extends Pane {
     g.setFont(PixelFonts.body(17));
     g.fillText(projection.hLabel, LEFT + plotW - 40, TOP + plotH + 34);
     g.fillText(projection.vLabel, 6, TOP - 8);
+    paintWind(g, LEFT + WIND_AFTER_TITLE, latest.wind(), latest.time());
+  }
+
+  /**
+   * Paints the wind in the header: a dial whose arrow points where the air moves in this view,
+   * with dashes that flow along it as fast as the wind blows, and the wind in words.
+   */
+  private void paintWind(GraphicsContext g, double x, Vector3D wind, double time) {
+    double cx = x + WIND_DIAL;
+    double cy = 17;
+    g.setStroke(GRID.brighter());
+    g.setLineWidth(1);
+    g.strokeOval(cx - WIND_DIAL, cy - WIND_DIAL, 2 * WIND_DIAL, 2 * WIND_DIAL);
+    g.setFill(WIND);
+    g.setFont(PixelFonts.body(17));
+    g.fillText(WindLabel.describe(wind), x + 2 * WIND_DIAL + 8, 22);
+    double h = projection.h(wind);
+    double v = projection.v(wind);
+    double speed = Math.hypot(h, v);
+    if (speed < WindLabel.CALM_SPEED) {
+      return;
+    }
+    // screen y grows downwards
+    double dx = h / speed;
+    double dy = -v / speed;
+    double r = WIND_DIAL - 2;
+    double tipX = cx + dx * r;
+    double tipY = cy + dy * r;
+    g.save();
+    g.setStroke(WIND);
+    g.setLineWidth(2);
+    g.setLineCap(StrokeLineCap.BUTT);
+    g.setLineDashes(4, 3);
+    g.setLineDashOffset(-(time * speed * WIND_FLOW) % 7);
+    g.strokeLine(cx - dx * r, cy - dy * r, tipX, tipY);
+    g.restore();
+    double head = 5;
+    g.setFill(WIND);
+    g.fillPolygon(
+        new double[] {tipX + dx * 2, tipX - dx * head - dy * head * 0.6,
+            tipX - dx * head + dy * head * 0.6},
+        new double[] {tipY + dy * 2, tipY - dy * head + dx * head * 0.6,
+            tipY - dy * head - dx * head * 0.6}, 3);
   }
 
   /**
@@ -345,6 +412,10 @@ public final class PlanView extends Pane {
         paintHouse(g, m, b);
         continue;
       }
+      if (o instanceof Building b && b.style() == Building.Style.SHOP) {
+        paintShop(g, m, b);
+        continue;
+      }
       double[] box = bounds(o);
       Vector3D min = new Vector3D(box[0], box[1], box[2]);
       Vector3D max = new Vector3D(box[3], box[4], box[5]);
@@ -359,6 +430,39 @@ public final class PlanView extends Pane {
         g.fillRect(r[0], r[1], r[2], r[3]);
         g.strokeRect(r[0], r[1], r[2], r[3]);
       }
+    }
+  }
+
+  /** A shop: cream, with SHOP written on it. */
+  private void paintShop(GraphicsContext g, Mapper m, Building o) {
+    Vector3D min = o.min();
+    Vector3D max = o.max();
+    double[] r = rect(m, projection.h(min), projection.v(min), projection.h(max),
+        projection.v(max));
+    g.setFill(SHOP_WALL);
+    g.fillRect(r[0], r[1], r[2], r[3]);
+    g.setStroke(SHOP_TEXT);
+    g.strokeRect(r[0], r[1], r[2], r[3]);
+    g.setFill(SHOP_TEXT);
+    g.setFont(PixelFonts.heading(9));
+    g.fillText("SHOP", r[0] + 2, r[1] + r[3] / 2 + 4);
+  }
+
+  /** The parcels on the ground where drones dropped them, as small boxes. */
+  private void paintParcels(GraphicsContext g, Mapper m) {
+    g.setFill(PARCEL);
+    g.setStroke(PARCEL.darker());
+    g.setLineWidth(1);
+    double half = PARCEL_SIZE / 2;
+    for (Vector3D spot : latest.parcels()) {
+      double[] r = projection == Projection.TOP
+          ? rect(m, spot.x() - half, spot.y() - half, spot.x() + half, spot.y() + half)
+          : rect(m, spot.x() - half, 0, spot.x() + half, PARCEL_SIZE * 0.75);
+      // at least a few pixels, so it shows when zoomed out
+      double w = Math.max(5, r[2]);
+      double h = Math.max(5, r[3]);
+      g.fillRect(r[0] + r[2] / 2 - w / 2, r[1] + r[3] - h, w, h);
+      g.strokeRect(r[0] + r[2] / 2 - w / 2, r[1] + r[3] - h, w, h);
     }
   }
 

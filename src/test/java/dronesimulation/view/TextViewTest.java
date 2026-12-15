@@ -38,7 +38,7 @@ public class TextViewTest {
     new TextView(out, 1).render(at(2, false));
     assertEquals("--- t = 2.00 s ---\n"
         + "q1    Quadcopter FLYING    pos=(1.00, 0.00, 10.00)  speed= 5.00 m/s  throttle= 50%  "
-        + "battery= 75%\n", printed());
+        + "battery= 75.0%\n", printed());
   }
 
   @Test
