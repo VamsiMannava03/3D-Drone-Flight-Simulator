@@ -83,6 +83,11 @@ public final class PlanView extends Pane {
   private static final Color BUILDING = Color.web("#566C86");
   private static final Color HOUSE_WALL = Color.web("#C2A37A");
   private static final Color HOUSE_ROOF = Color.web("#B13E53");
+  private static final Color SHOP_WALL = Color.web("#F2E3C6");
+  private static final Color SHOP_TEXT = Color.web("#2E7D5B");
+  private static final Color PARCEL = Color.web("#C68B4E");
+  /** How big a parcel is drawn, in m, as in the 3D view. */
+  private static final double PARCEL_SIZE = 1.1;
   private static final Color SHADOW = Color.rgb(0, 0, 0, 0.35);
   private static final Color WIND = Color.web("#F4F4F4");
   /** The radius of the wind arrow's dial, in pixels. */
@@ -301,6 +306,7 @@ public final class PlanView extends Pane {
     }
     paintZones(g, m);
     paintObstacles(g, m);
+    paintParcels(g, m);
     if (projection == Projection.SIDE) {
       g.setStroke(GROUND_LINE);
       g.setLineWidth(2);
@@ -406,6 +412,10 @@ public final class PlanView extends Pane {
         paintHouse(g, m, b);
         continue;
       }
+      if (o instanceof Building b && b.style() == Building.Style.SHOP) {
+        paintShop(g, m, b);
+        continue;
+      }
       double[] box = bounds(o);
       Vector3D min = new Vector3D(box[0], box[1], box[2]);
       Vector3D max = new Vector3D(box[3], box[4], box[5]);
@@ -420,6 +430,39 @@ public final class PlanView extends Pane {
         g.fillRect(r[0], r[1], r[2], r[3]);
         g.strokeRect(r[0], r[1], r[2], r[3]);
       }
+    }
+  }
+
+  /** A shop: cream, with SHOP written on it. */
+  private void paintShop(GraphicsContext g, Mapper m, Building o) {
+    Vector3D min = o.min();
+    Vector3D max = o.max();
+    double[] r = rect(m, projection.h(min), projection.v(min), projection.h(max),
+        projection.v(max));
+    g.setFill(SHOP_WALL);
+    g.fillRect(r[0], r[1], r[2], r[3]);
+    g.setStroke(SHOP_TEXT);
+    g.strokeRect(r[0], r[1], r[2], r[3]);
+    g.setFill(SHOP_TEXT);
+    g.setFont(PixelFonts.heading(9));
+    g.fillText("SHOP", r[0] + 2, r[1] + r[3] / 2 + 4);
+  }
+
+  /** The parcels on the ground where drones dropped them, as small boxes. */
+  private void paintParcels(GraphicsContext g, Mapper m) {
+    g.setFill(PARCEL);
+    g.setStroke(PARCEL.darker());
+    g.setLineWidth(1);
+    double half = PARCEL_SIZE / 2;
+    for (Vector3D spot : latest.parcels()) {
+      double[] r = projection == Projection.TOP
+          ? rect(m, spot.x() - half, spot.y() - half, spot.x() + half, spot.y() + half)
+          : rect(m, spot.x() - half, 0, spot.x() + half, PARCEL_SIZE * 0.75);
+      // at least a few pixels, so it shows when zoomed out
+      double w = Math.max(5, r[2]);
+      double h = Math.max(5, r[3]);
+      g.fillRect(r[0] + r[2] / 2 - w / 2, r[1] + r[3] - h, w, h);
+      g.strokeRect(r[0] + r[2] / 2 - w / 2, r[1] + r[3] - h, w, h);
     }
   }
 

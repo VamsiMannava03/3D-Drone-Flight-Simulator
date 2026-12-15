@@ -132,6 +132,8 @@ public final class World3D extends StackPane {
   private final Group drones = new Group();
   private final Group lines = new Group();
   private final Group zones = new Group();
+  private final Group parcels = new Group();
+  private final Map<Integer, TriangleMesh> parcelMeshes = new HashMap<>();
   private final Pane labels = new Pane();
   private final PerspectiveCamera camera = new PerspectiveCamera(true);
   private final Affine cameraPlace = new Affine();
@@ -180,8 +182,8 @@ public final class World3D extends StackPane {
     windView.setMaterial(FxMeshes.glow(FxMeshes.rgb(WIND_COLOUR, WIND_OPACITY)));
     windView.setCullFace(CullFace.NONE);
     windView.setMouseTransparent(true);
-    world.getChildren().addAll(landscape(), town, drones, lines, windView, zones, lights(),
-        camera);
+    world.getChildren().addAll(landscape(), town, drones, parcels, lines, windView, zones,
+        lights(), camera);
     camera.setFieldOfView(FIELD_OF_VIEW);
     camera.setNearClip(0.3);
     camera.setFarClip(9000);
@@ -559,6 +561,7 @@ public final class World3D extends StackPane {
     }
     placeCamera();
     drawLines(s);
+    drawParcels(s);
     drawWind(s.wind(), simulated, s.time());
     drawLabels(s);
     drawSky();
@@ -609,6 +612,9 @@ public final class World3D extends StackPane {
           c -> new MeshBuilder());
       VoxelMarks.trail(marks, node.motion.trail(), width * TRAIL_PER_WIDTH);
       double[] centre = DroneMotion.visualCentre(d);
+      if (d.payload() > 0 && !d.crashed()) { // the line the parcel hangs on
+        Lines.segment(own, centre, Parcels.hangPoint(d), width * 0.5);
+      }
       if (d.target() != null && d.active()) {
         VoxelMarks.beacon(marks, d.target().x(), d.target().y(), d.target().z(), width);
       }
@@ -657,6 +663,27 @@ public final class World3D extends StackPane {
       FxMeshes.update(mesh, e.getValue().toArray());
     }
     for (Map.Entry<Integer, TriangleMesh> e : meshes.entrySet()) {
+      if (!built.containsKey(e.getKey())) {
+        FxMeshes.update(e.getValue(), new float[0]);
+      }
+    }
+  }
+
+  /** Draws the parcels the drones carry and the ones they have delivered, in lit cardboard. */
+  private void drawParcels(WorldSnapshot s) {
+    Map<Integer, MeshBuilder> built = Parcels.of(s);
+    for (Map.Entry<Integer, MeshBuilder> e : built.entrySet()) {
+      TriangleMesh mesh = parcelMeshes.computeIfAbsent(e.getKey(), colour -> {
+        TriangleMesh made = new TriangleMesh(VertexFormat.POINT_NORMAL_TEXCOORD);
+        MeshView view = new MeshView(made);
+        view.setMaterial(FxMeshes.material(FxMeshes.rgb(colour)));
+        view.setMouseTransparent(true);
+        parcels.getChildren().add(view);
+        return made;
+      });
+      FxMeshes.update(mesh, e.getValue().toArray());
+    }
+    for (Map.Entry<Integer, TriangleMesh> e : parcelMeshes.entrySet()) {
       if (!built.containsKey(e.getKey())) {
         FxMeshes.update(e.getValue(), new float[0]);
       }

@@ -42,6 +42,18 @@ public final class TownBuilder {
   static final int LIT_WINDOW = 0xFFCD75;
   static final int[] BUILDING_COLOURS = {0xC2C3C7, 0x94B0C2, 0xD9CBA8, 0xA9B8A0, 0xC4B2C9};
   static final int[] HOUSE_WALLS = {0xF4E4C1, 0xB6D3E8, 0xCDE3A8, 0xF7F2E8, 0xFFD98A, 0xE8B9A0};
+  static final int SHOP_WALL = 0xF2E3C6;
+  static final int SHOP_TRIM = 0x7A4E2D;
+  static final int SHOP_ROOF = 0x9A9DA8;
+  static final int AWNING_RED = 0xD94B4B;
+  static final int AWNING_WHITE = 0xF7F2E8;
+  static final int SHOP_GLASS = 0x8FC7E8;
+  static final int SHOP_SIGN = 0x2E7D5B;
+  static final int LOADING_PAD = 0xFFCD75;
+
+  /** How far in front of a shop its loading pad is, in m: where delivery drones land. */
+  public static final double SHOP_PAD_OFFSET = 5;
+
   static final int[] HOUSE_ROOFS = {0xB13E53, 0x3B5DC9, 0x5D275D, 0xEF7D57};
 
   /** How tall one floor of a tower is, for its rows of windows, in m. */
@@ -150,6 +162,8 @@ public final class TownBuilder {
         HousePlan plan = HousePlan.of(b, streets);
         house(batch, plan);
         yards.addAll(Yard.of(plan));
+      } else if (o instanceof Building b && b.style() == Building.Style.SHOP) {
+        shop(batch, b);
       } else if (o instanceof Building b) {
         box(batch, b.min(), b.max(), BUILDING_COLOURS[index % BUILDING_COLOURS.length]);
         windows(batch, b.min(), b.max(), index);
@@ -165,6 +179,39 @@ public final class TownBuilder {
       gardenItem(batch, item);
     }
     return batch;
+  }
+
+  /**
+   * A shop: cream walls under a grey flat roof, a big window and a door behind a striped
+   * awning on its front (the north side, +y), a green sign above the awning, and a yellow
+   * loading pad in front where delivery drones land.
+   */
+  private static void shop(ColourBatch batch, Building b) {
+    Vector3D min = b.min();
+    Vector3D max = b.max();
+    double top = max.z();
+    double cx = (min.x() + max.x()) / 2;
+    double front = max.y();
+    box(batch, min, max, SHOP_WALL);
+    batch.add(SHOP_ROOF, CUBE, footprint(min.x() - 0.2, min.y() - 0.2, max.x() + 0.2,
+        max.y() + 0.2, top - 0.3, 0.3));
+    batch.add(SHOP_GLASS, CUBE, footprint(min.x() + 1, front, max.x() - 1, front + 0.08, 0.7,
+        2.0));
+    batch.add(SHOP_TRIM, CUBE, footprint(cx - 0.7, front, cx + 0.7, front + 0.12, 0, 2.5));
+    int stripe = 0;
+    for (double a = min.x(); a < max.x() - 1e-9; a += 1, stripe++) {
+      batch.add(stripe % 2 == 0 ? AWNING_RED : AWNING_WHITE, CUBE,
+          footprint(a, front, Math.min(a + 1, max.x()), front + 1.6, 2.9, 0.2));
+    }
+    batch.add(SHOP_SIGN, CUBE, footprint(min.x() + 2, front, max.x() - 2, front + 0.15, 3.25,
+        Math.max(0.4, top - 3.25 - 0.45)));
+    double padY = front + SHOP_PAD_OFFSET;
+    batch.add(LOADING_PAD, CUBE, footprint(cx - 1.8, padY - 1.8, cx + 1.8, padY + 1.8, 0.02,
+        0.05));
+    batch.add(SHOP_TRIM, CUBE, footprint(cx - 1.2, padY - 1.2, cx + 1.2, padY + 1.2, 0.03,
+        0.05));
+    batch.add(LOADING_PAD, CUBE, footprint(cx - 0.8, padY - 0.8, cx + 0.8, padY + 0.8, 0.04,
+        0.05));
   }
 
   /** A street: sidewalks along both edges, asphalt between them and a dashed centre line. */
