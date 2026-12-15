@@ -116,6 +116,14 @@ public final class World3D extends StackPane {
   private static final double THRUST_ARROW_SCALE = 0.12;
   private static final double LABEL_LIFT = 1.6;
   private static final double FOLLOW_DISTANCE = 40;
+  /** How quickly the camera catches up with a followed drone, per s: soft, like a crane. */
+  private static final double FOLLOW_RATE = 3;
+  /** The height angle the camera glides to when it starts following, in radians. */
+  private static final double FOLLOW_PITCH = Math.toRadians(24);
+  /** The distance the camera glides to when it turns to an event, in m. */
+  private static final double FOCUS_DISTANCE = 70;
+  /** How long after the user moves the camera an event leaves it alone, in s. */
+  private static final double HANDS_OFF = 6;
   private static final double MAX_FRAME_SECONDS = 0.1;
   /** How near a click must be to a drone, in pixels, to pick it. */
   private static final double PICK_RADIUS = 28;
@@ -174,6 +182,8 @@ public final class World3D extends StackPane {
   /** Real seconds since the view opened, for pulsing marks that pulse even when paused. */
   private double pulseClock;
   private boolean following;
+  private boolean glideIn;
+  private double movedByHandAt = Double.NEGATIVE_INFINITY;
   private double dragX;
   private double dragY;
   private long lastFrame;
@@ -256,14 +266,23 @@ public final class World3D extends StackPane {
    * @param follow true to keep the selected drone in the middle
    */
   public void setFollowing(boolean follow) {
+    glideIn = follow && !following;
     following = follow;
-    if (!follow) {
+  }
+
+  /**
+   * Swings the camera smoothly to a drone, for a moment that matters, unless it already follows
+   * a drone or the user moved it by hand in the last few seconds.
+   *
+   * @param droneId the drone to look at
+   */
+  public void focusOn(String droneId) {
+    if (following || latest == null || pulseClock - movedByHandAt < HANDS_OFF) {
       return;
     }
-    DroneSnapshot d = selected();
-    if (d != null) {
-      orbit.moveTo(DroneMotion.visualCentre(d), Math.min(orbit.getDistance(), FOLLOW_DISTANCE));
-    }
+    latest.drones().stream().filter(d -> d.id().equals(droneId)).findFirst().ifPresent(d ->
+        orbit.glideTo(DroneMotion.visualCentre(d), Math.min(orbit.getDistance(), FOCUS_DISTANCE),
+            Double.NaN));
   }
 
   /**
@@ -285,11 +304,10 @@ public final class World3D extends StackPane {
     onStopFollowing = Objects.requireNonNull(action, "action");
   }
 
-  /** Puts the camera back over the whole town. */
+  /** Glides the camera back over the whole town. */
   public void overview() {
     following = false;
-    orbit.moveTo(OVERVIEW_TARGET, OVERVIEW_DISTANCE);
-    placeCamera();
+    orbit.glideTo(OVERVIEW_TARGET, OVERVIEW_DISTANCE, Double.NaN);
   }
 
   /**
@@ -510,6 +528,7 @@ public final class World3D extends StackPane {
       double dy = e.getY() - dragY;
       dragX = e.getX();
       dragY = e.getY();
+      movedByHandAt = pulseClock;
       if (e.getButton() == MouseButton.PRIMARY) {
         orbit.orbit(-dx * 0.006, dy * 0.006);
       } else {
@@ -522,6 +541,7 @@ public final class World3D extends StackPane {
       placeCamera();
     });
     setOnScroll(e -> {
+      movedByHandAt = pulseClock;
       orbit.zoom(e.getDeltaY() / 40);
       placeCamera();
     });
@@ -572,8 +592,13 @@ public final class World3D extends StackPane {
     pulseClock += dt;
     DroneSnapshot followed = selected();
     if (following && followed != null) {
-      orbit.follow(DroneMotion.visualCentre(followed), dt);
+      if (glideIn) { // ease in close and low, instead of jumping
+        glideIn = false;
+        orbit.glideTo(null, Math.min(orbit.getDistance(), FOLLOW_DISTANCE), FOLLOW_PITCH);
+      }
+      orbit.follow(DroneMotion.leadPoint(followed), dt, FOLLOW_RATE);
     }
+    orbit.glide(dt);
     placeCamera();
     drawLines(s);
     drawParcels(s);

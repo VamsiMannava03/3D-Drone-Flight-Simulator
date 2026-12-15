@@ -127,6 +127,20 @@ public class DroneMotionTest {
   }
 
   @Test
+  public void aFollowingCameraLooksAShortWayAheadOfTheDrone() {
+    DroneSnapshot still = quad(new Vector3D(1, 2, 3), Vector3D.ZERO, Vector3D.ZERO);
+    assertArrayEquals(DroneMotion.visualCentre(still), DroneMotion.leadPoint(still), EPS);
+    DroneSnapshot slow = quad(new Vector3D(1, 2, 3), new Vector3D(2, 0, -5), Vector3D.ZERO);
+    double[] centre = DroneMotion.visualCentre(slow);
+    double[] lead = DroneMotion.leadPoint(slow);
+    assertEquals(centre[0] + 2 * DroneMotion.LOOK_AHEAD, lead[0], EPS);
+    assertEquals(centre[1], lead[1], EPS);
+    assertEquals(centre[2], lead[2], EPS); // climbing or sinking does not tilt the view
+    DroneSnapshot fast = quad(new Vector3D(0, 0, 3), new Vector3D(0, 40, 0), Vector3D.ZERO);
+    assertEquals(DroneMotion.MAX_LEAD, DroneMotion.leadPoint(fast)[1], EPS);
+  }
+
+  @Test
   public void tellsTheKindsApart() {
     DroneSnapshot hex = drone("Hexacopter", false, Vector3D.ZERO, Vector3D.ZERO, Vector3D.ZERO);
     DroneSnapshot quad = quad(Vector3D.ZERO, Vector3D.ZERO, Vector3D.ZERO);

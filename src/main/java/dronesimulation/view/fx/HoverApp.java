@@ -248,6 +248,7 @@ public final class HoverApp extends Application implements SimulationView {
     root.requestFocus();
 
     show(hover.snapshot());
+    followIfAlone(latest);
     loop = new AnimationTimer() {
       private long last;
 
@@ -426,6 +427,7 @@ public final class HoverApp extends Application implements SimulationView {
           alert.colour(), loud);
       if (loud) {
         banner.show(alert);
+        lookAt(event.droneId());
       }
     }
     eventsSeen = events.size();
@@ -506,6 +508,28 @@ public final class HoverApp extends Application implements SimulationView {
     toasts.show("Speed " + formatSpeed(SPEED_STEPS.get(next)), "#38BDF8");
   }
 
+  /**
+   * Turns the 3D camera to the drone a loud event happened to: a followed camera switches to it,
+   * a free one swings over to it.
+   */
+  private void lookAt(String droneId) {
+    if (droneId == null || droneId.isEmpty()) {
+      return;
+    }
+    if (world3d.isFollowing()) {
+      selection.set(droneId);
+    } else {
+      world3d.focusOn(droneId);
+    }
+  }
+
+  /** Follows the drone of a run that has just one, so a single-drone demonstration stays close. */
+  private void followIfAlone(WorldSnapshot start) {
+    if (start.drones().size() == 1) {
+      follow(start.drones().get(0).id());
+    }
+  }
+
   /** Selects a drone and keeps the 3D camera on it. */
   private void follow(String droneId) {
     selection.set(droneId);
@@ -580,7 +604,10 @@ public final class HoverApp extends Application implements SimulationView {
     parcel = usualParcel(picked);
     showParcel();
     selection.set(null);
+    world3d.setFollowing(false);
+    follow.setSelected(false);
     startRun(picked.seed(), picked.wind());
+    followIfAlone(latest);
     toasts.show("Demonstration: " + picked.title(), "#FFCD75");
   }
 
