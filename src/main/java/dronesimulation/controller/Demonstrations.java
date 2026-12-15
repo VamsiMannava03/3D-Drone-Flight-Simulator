@@ -200,23 +200,32 @@ public final class Demonstrations {
       "Three crashes, each in the log with its cause, and three wrecks on the ground.",
       Wind.CALM, DemoScenario.DEFAULT_SEED, Demonstrations::collisions);
 
-  /** The battery: a small battery runs flat, a full-size one does not. */
+  /** The battery: a half-charged drone touring the town is called home when it runs low. */
   public static final Demonstration BATTERY = new Demonstration("Battery",
-      "The battery drains with the throttle. b1 has a tiny battery and b2 a normal one; both take"
-          + " off and hover.",
+      "The battery drains with the throttle. b1 sets off half charged and b2 fully charged; both"
+          + " fly laps of a tour round the town. Below 20 % the return-home policy calls b1 back:"
+          + " it abandons the tour wherever it is and flies straight home, while b2 flies on.",
       List.of(
-          new Step("Both drones take off and hover",
+          new Step("Both drones take off and start their laps round the town",
               s -> happened(s, "b1", FlightEvent.Kind.TAKE_OFF)
                   && happened(s, "b2", FlightEvent.Kind.TAKE_OFF)),
-          new Step("b1 drops below 20 % and reports a low battery",
+          new Step("Far out on its second lap, b1's battery falls below 20 %: it warns",
               s -> happened(s, "b1", FlightEvent.Kind.LOW_BATTERY)),
-          new Step("b1 runs flat: its motors stop, it falls and crashes",
-              s -> happened(s, "b1", FlightEvent.Kind.CRASHED)),
-          new Step("b2, with a full-size battery, keeps hovering",
-              s -> happened(s, "b1", FlightEvent.Kind.BATTERY_DEPLETED)
+          new Step("It abandons the tour and turns straight for home",
+              s -> happened(s, "b1", FlightEvent.Kind.RETURN_HOME)),
+          new Step("b1 lands safely on its pad, on the reserve it kept",
+              s -> happened(s, "b1", FlightEvent.Kind.RETURN_HOME)
+                  && count(s, "b1", FlightEvent.Kind.LANDED) >= 1
+                  && drone(s, "b1").map(d -> !d.crashed()).orElse(false)),
+          new Step("b2, fully charged, flies on with its tour",
+              s -> count(s, "b1", FlightEvent.Kind.LANDED) >= 1
                   && drone(s, "b2").map(d -> d.active() && !d.crashed()).orElse(false)),
-          Step.tryThis("Watch the battery bars on the cards turn amber, then red")),
-      "b1 warns at 20 %, runs flat and falls; b2 hovers on with most of its battery left.",
+          Step.tryThis("Watch b1's card and tag: the battery turns amber, then RETURNING HOME"
+              + " appears with a dashed line to its pad"),
+          Step.tryThis("Switch Return home off on the Adjust card: b1 flies on past 20 % until its"
+              + " battery runs flat, and it falls out of the sky")),
+      "b1 warns at 20 % far from home, turns back and lands on its pad with its reserve; b2 flies"
+          + " on. With return home off, b1 runs flat and falls.",
       Wind.CALM, DemoScenario.DEFAULT_SEED, Demonstrations::battery);
 
   /** No-fly zones: one drone flies round the hospital zone, one above it. */
@@ -290,8 +299,24 @@ public final class Demonstrations {
   public static final List<Demonstration> ALL =
       List.of(MISSION, DELIVERY, WIND, COLLISIONS, BATTERY, ZONES, FREE, EMPTY);
 
-  /** A battery so small that hovering empties it in about 20 s, in Wh. */
-  static final double TINY_BATTERY = 0.8;
+  /** b1's battery on the tour, in Wh: its last fifth is enough to fly home from anywhere. */
+  static final double TOUR_BATTERY = 8;
+  /** How full b1's battery is when it sets off: half charged, so it runs low on the tour. */
+  static final double TOUR_CHARGE = 0.5;
+  /** How many times each drone flies its loop on the battery tour. */
+  static final int TOUR_LAPS = 3;
+  /** The height b1 tours and flies home at, in m. */
+  static final double TOUR_HEIGHT = 18;
+  /** Where b1 takes off and comes home to. */
+  static final Vector3D B1_PAD = new Vector3D(0, 0, 0);
+  /** Where b2 takes off and comes home to. */
+  static final Vector3D B2_PAD = new Vector3D(4, 4, 0);
+  /** b1's loop: over open ground south-west of the pads, then along Elm Street. */
+  static final List<Vector3D> SOUTH_TOUR = List.of(new Vector3D(-30, -10, 0),
+      new Vector3D(-30, -45, 0), new Vector3D(10, -40, 0), new Vector3D(10, -10, 0));
+  /** b2's loop: over Oak Court, north-west of the pads. */
+  static final List<Vector3D> NORTH_TOUR = List.of(new Vector3D(-26, 15, 0),
+      new Vector3D(-26, 42, 0), new Vector3D(0, 42, 0), new Vector3D(4, 15, 0));
 
   private Demonstrations() {
   }
@@ -402,14 +427,36 @@ public final class Demonstrations {
   }
 
   private static Scenario battery(long seed, Wind wind, SimulationClock clock) {
-    Drone tiny = new DroneBuilder(DroneType.QUADCOPTER, "b1").position(new Vector3D(0, 0, 0))
-        .battery(TINY_BATTERY, DroneType.QUADCOPTER.fullThrottlePower()).build();
-    List<Pilot> pilots = List.of(
-        onMission(tiny, new TakeOffStep(12), new HoverStep(120), new LandStep()),
-        onMission(quad("b2", new Vector3D(4, 0, 0)), new TakeOffStep(12), new HoverStep(120),
-            new LandStep()));
-    return new Scenario(DemoScenario.forces(seed, wind, clock), pilots, DemoScenario.town(),
-        DemoScenario.zones());
+    return tour(TOUR_CHARGE).build(seed, wind, clock);
+  }
+
+  /** The battery tour, with b1 setting off with its battery charged to the given level. */
+  static Demonstration.Builder tour(double charge) {
+    return (seed, wind, clock) -> {
+      Drone small = new DroneBuilder(DroneType.QUADCOPTER, "b1").position(B1_PAD)
+          .battery(TOUR_BATTERY, DroneType.QUADCOPTER.fullThrottlePower()).charge(charge)
+          .build();
+      List<Pilot> pilots = List.of(
+          laps(small, TOUR_HEIGHT, SOUTH_TOUR),
+          laps(quad("b2", B2_PAD), TOUR_HEIGHT + 4, NORTH_TOUR));
+      return new Scenario(DemoScenario.forces(seed, wind, clock), pilots, DemoScenario.town(),
+          DemoScenario.zones(), TOUR_HEIGHT);
+    };
+  }
+
+  /** A drone that takes off and flies its loop {@link #TOUR_LAPS} times, then lands home. */
+  private static Pilot laps(Drone drone, double height, List<Vector3D> corners) {
+    Vector3D up = new Vector3D(0, 0, height);
+    List<MissionStep> steps = new ArrayList<>();
+    steps.add(new TakeOffStep(height));
+    for (int lap = 0; lap < TOUR_LAPS; lap++) {
+      for (Vector3D corner : corners) {
+        steps.add(new GoToStep(corner.add(up)));
+      }
+    }
+    steps.add(new GoToStep(drone.getPosition().add(up)));
+    steps.add(new LandStep());
+    return Pilot.onMission(drone, new MissionPlan(steps));
   }
 
   private static Scenario zones(long seed, Wind wind, SimulationClock clock) {

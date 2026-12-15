@@ -3,7 +3,7 @@ package dronesimulation.model.drones;
 /**
  * A drone battery whose energy use depends on throttle.
  *
- * <p>It starts full. Each step it loses {@code throttle * fullThrottlePower * dt} joules and stops
+ * <p>It starts full, or at a chosen charge. Each step it loses {@code throttle * fullThrottlePower * dt} joules and stops
  * at zero, so a drone holding against the wind, which needs more throttle, drains it faster.
  */
 public final class Battery {
@@ -22,9 +22,25 @@ public final class Battery {
    * @throws IllegalArgumentException if either value is not positive and finite
    */
   public Battery(double capacity, double fullThrottlePower) {
+    this(capacity, fullThrottlePower, 1);
+  }
+
+  /**
+   * Creates a battery charged to a level, such as one sent out half charged.
+   *
+   * @param capacity the energy it holds when full, in watt-hours, positive and finite
+   * @param fullThrottlePower the power drawn at full throttle, in watts, positive and finite
+   * @param level how full it starts, from 0.0 (empty) to 1.0 (full)
+   * @throws IllegalArgumentException if the capacity or power is not positive and finite, or the
+   *     level is outside 0.0 to 1.0
+   */
+  public Battery(double capacity, double fullThrottlePower, double level) {
     this.capacity = requirePositive("Capacity", capacity);
     this.fullThrottlePower = requirePositive("Full-throttle power", fullThrottlePower);
-    this.energy = capacity * JOULES_PER_WATT_HOUR;
+    if (!(level >= 0 && level <= 1)) {
+      throw new IllegalArgumentException("Charge level must be from 0.0 to 1.0 but was " + level);
+    }
+    this.energy = capacity * JOULES_PER_WATT_HOUR * level;
   }
 
   /**

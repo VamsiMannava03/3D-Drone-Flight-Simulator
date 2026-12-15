@@ -142,15 +142,26 @@ public class DemonstrationStepsTest {
             snapshot(List.of(), drone("c1", false, false, 0), drone("c2", false, true, 0),
                 drone("c3", false, true, 0)), false),
 
-        step("battery: no low battery yet", b, 1, snapshot(List.of()), false),
-        step("battery: b1 not crashed yet", b, 2, snapshot(List.of()), false),
-        step("battery: b2 hovers but b1 is not flat yet", b, 3,
-            snapshot(List.of(), drone("b2", true, false, 5)), false),
-        step("battery: b1 flat and b2 hovering", b, 3,
-            snapshot(events("b1", Kind.BATTERY_DEPLETED, 1), drone("b2", true, false, 5)), true),
-        step("battery: b1 flat but b2 parked", b, 3,
-            snapshot(events("b1", Kind.BATTERY_DEPLETED, 1), drone("b2", false, false, 0)),
+        step("battery: only b1 took off", b, 0, snapshot(events("b1", Kind.TAKE_OFF, 1)),
             false),
+        step("battery: no low battery yet", b, 1, snapshot(List.of()), false),
+        step("battery: low battery", b, 1, snapshot(events("b1", Kind.LOW_BATTERY, 1)), true),
+        step("battery: not sent home yet", b, 2, snapshot(List.of()), false),
+        step("battery: sent home", b, 2, snapshot(events("b1", Kind.RETURN_HOME, 1)), true),
+        step("battery: landed without being sent home", b, 3,
+            snapshot(events("b1", Kind.LANDED, 1), drone("b1", false, false, 0)), false),
+        step("battery: sent home and landed", b, 3,
+            snapshot(log(events("b1", Kind.RETURN_HOME, 1), events("b1", Kind.LANDED, 1)),
+                drone("b1", false, false, 0)), true),
+        step("battery: sent home but fell", b, 3,
+            snapshot(log(events("b1", Kind.RETURN_HOME, 1), events("b1", Kind.LANDED, 1)),
+                drone("b1", false, true, 0)), false),
+        step("battery: b2 flies but b1 is not down yet", b, 4,
+            snapshot(List.of(), drone("b2", true, false, 5)), false),
+        step("battery: b1 home and b2 flying", b, 4,
+            snapshot(events("b1", Kind.LANDED, 1), drone("b2", true, false, 5)), true),
+        step("battery: b1 home but b2 parked", b, 4,
+            snapshot(events("b1", Kind.LANDED, 1), drone("b2", false, false, 0)), false),
 
         step("zones: west after one step each", z, 0,
             snapshot(each(List.of("z1", "z2"), Kind.MISSION_STEP_DONE, 1)), false),
@@ -193,9 +204,9 @@ public class DemonstrationStepsTest {
   @Test
   public void theBatteryDemonstrationReachesItsOutcomeWhenEveryStepIsDone() {
     WorldSnapshot done = snapshot(log(events("b1", Kind.TAKE_OFF, 1),
-        events("b2", Kind.TAKE_OFF, 1),
-        events("b1", Kind.LOW_BATTERY, 1), events("b1", Kind.CRASHED, 1),
-        events("b1", Kind.BATTERY_DEPLETED, 1)), drone("b2", true, false, 10));
+        events("b2", Kind.TAKE_OFF, 1), events("b1", Kind.LOW_BATTERY, 1),
+        events("b1", Kind.RETURN_HOME, 1), events("b1", Kind.LANDED, 1)),
+        drone("b1", false, false, 0), drone("b2", true, false, 10));
     assertTrue(Demonstrations.BATTERY.outcomeReached(done));
   }
 }

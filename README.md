@@ -72,7 +72,7 @@ or give any drone a mission.
 | 2 | Delivery: shop to house | The SRS use case as an errand: a quadcopter flies from its depot to the Corner Shop, lands on the shop's pad and loads a 0.5 kg parcel, flies it through a 5 m/s wind to Elm St 1's front door, drops it (the drone gets lighter, the parcel stays on the doorstep) and hovers; during the hover its battery runs low and it cuts the hover short and flies home to its depot at the end of Elm Street (FR8, FR16). The Adjust card weighs the parcel: heavier drains the battery sooner (at 0.7 kg it runs flat on the way home), and one too heavy to fly with (over 80 % of the thrust just to hover) is refused at the shop. Wind costs battery too: up to Strong (8 m/s) the delivery still makes it, but in a Storm the drone turns home before the door and falls short |
 | 3 | Wind and repeatability | Four drones fly patrol loops in seeded gusts; the same seed gives the same flight |
 | 4 | Collisions | A drone into a tower and two head-on: every contact is a crash (FR13) |
-| 5 | Battery | A tiny battery warns at 20 %, runs flat and falls; a normal one hovers on (FR7) |
+| 5 | Battery | Two drones fly laps of a tour round the town. b1 set off half charged: far out on its second lap it warns at 20 %, the return-home policy calls it back, and it lands on its pad on its reserve while b2 flies on (FR7). With return home off it flies on until its battery runs flat, and falls |
 | 6 | No-fly zone | One drone flies round the hospital zone, one over its ceiling; neither enters (FR14) |
 | 7 | Free flight | The town below, to try anything |
 | 8 | Empty world: the use case | Only the ground: add a drone with a payload, set the wind, build the mission and fly it, as in the SRS use case (the window opens here) |

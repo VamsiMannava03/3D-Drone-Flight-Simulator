@@ -21,6 +21,7 @@ public final class DroneBuilder {
   private DragArea dragArea;
   private double batteryCapacity;
   private double fullThrottlePower;
+  private double charge = 1;
   private Vector3D position = Vector3D.ZERO;
 
   /**
@@ -99,6 +100,17 @@ public final class DroneBuilder {
   }
 
   /**
+   * Sets how full the battery starts, for a drone sent out without a full charge.
+   *
+   * @param level from 0.0 (empty) to 1.0 (full); checked when the drone is built
+   * @return this builder
+   */
+  public DroneBuilder charge(double level) {
+    this.charge = level;
+    return this;
+  }
+
+  /**
    * Sets the starting position.
    *
    * @param position the position in metres
@@ -110,7 +122,8 @@ public final class DroneBuilder {
   }
 
   /**
-   * Builds a new idle drone at rest with a full battery.
+   * Builds a new idle drone at rest, its battery full unless {@link #charge(double)} said
+   * otherwise.
    *
    * @return the drone
    * @throws NullPointerException if the id, drag area or position is {@code null}
@@ -118,7 +131,7 @@ public final class DroneBuilder {
    *     range
    */
   public Drone build() {
-    Battery battery = new Battery(batteryCapacity, fullThrottlePower);
+    Battery battery = new Battery(batteryCapacity, fullThrottlePower, charge);
     return switch (type) {
       case QUADCOPTER -> new Quadcopter(id, mass, maxThrust, radius, dragArea, battery, position);
       case HEXACOPTER -> new Hexacopter(id, mass, maxThrust, radius, dragArea, battery, position);

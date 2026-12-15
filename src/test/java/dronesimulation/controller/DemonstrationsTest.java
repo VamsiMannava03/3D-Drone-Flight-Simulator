@@ -88,6 +88,50 @@ public class DemonstrationsTest {
   private static final double STRONG_WIND = 8;
 
   @Test
+  public void theHalfChargedDroneIsCalledHomeFromFarOutOnItsTourAndLandsSafely() {
+    Demonstration demo = Demonstrations.BATTERY;
+    SimulationEngine engine = new SimulationEngine(demo.factory(demo.seed(), demo.wind()));
+    assertEquals(Demonstrations.TOUR_CHARGE, engine.snapshot().drones().get(0).batteryLevel(),
+        1e-12);
+    double lowAt = Double.NaN;
+    double farthest = 0;
+    for (int step = 0; step < 15_000 && !demo.outcomeReached(engine.snapshot()); step++) {
+      engine.step();
+      WorldSnapshot now = engine.snapshot();
+      DroneSnapshot b1 = now.drones().get(0);
+      if (Double.isNaN(lowAt) && b1.batteryLevel() < 0.2) {
+        lowAt = now.time();
+        farthest = b1.position().subtract(b1.home()).magnitude();
+      }
+    }
+    WorldSnapshot end = engine.snapshot();
+    assertTrue(demo.outcomeReached(end), demo.progress(end).toString());
+    assertTrue(lowAt > 40 && lowAt < 75, "low at " + lowAt);
+    assertTrue(farthest > 35, "it runs low far from home: " + farthest + " m");
+    DroneSnapshot b1 = end.drones().get(0);
+    assertEquals("LANDED", b1.state());
+    assertTrue(b1.position().subtract(Demonstrations.B1_PAD).magnitude() < 1.5);
+    assertTrue(b1.batteryLevel() > 0, "it lands on its reserve");
+    assertTrue(end.drones().get(1).active(), "b2 is still touring");
+  }
+
+  @Test
+  public void withoutReturnHomeTheHalfChargedDroneFliesOnUntilItFalls() {
+    Demonstration demo = Demonstrations.BATTERY;
+    SimulationEngine engine = new SimulationEngine(
+        ReturnHome.set(demo.factory(demo.seed(), demo.wind()), false));
+    for (int step = 0; step < 12_000 && !engine.snapshot().drones().get(0).crashed(); step++) {
+      engine.step();
+    }
+    List<FlightEvent.Kind> kinds = engine.snapshot().events().stream()
+        .filter(e -> e.droneId().equals("b1")).map(FlightEvent::kind).toList();
+    assertTrue(kinds.contains(FlightEvent.Kind.LOW_BATTERY), kinds.toString());
+    assertFalse(kinds.contains(FlightEvent.Kind.RETURN_HOME));
+    assertTrue(kinds.contains(FlightEvent.Kind.BATTERY_DEPLETED));
+    assertTrue(engine.snapshot().drones().get(0).crashed());
+  }
+
+  @Test
   public void aStormDrainsTheBatteryBeforeTheDoorAndTheDroneFallsShortOfHome() {
     for (Compass from : List.of(Compass.WEST, Compass.EAST, Compass.NORTH)) {
       Wind storm = Demonstrations.DELIVERY_WIND.withSpeed(DemoScenario.MAX_WIND).withFrom(from);

@@ -63,4 +63,21 @@ public class BatteryTest {
     assertThrows(IllegalArgumentException.class, () -> battery.drain(0.5, 0));
     assertThrows(IllegalArgumentException.class, () -> battery.drain(0.5, Double.NaN));
   }
+
+  @Test
+  public void canStartPartlyChargedAndDrainsFromThere() {
+    Battery half = new Battery(10, 360, 0.5);
+    assertEquals(0.5, half.getLevel(), 1e-12);
+    half.drain(1, 10); // 3600 J of the 18000 J left
+    assertEquals(0.4, half.getLevel(), 1e-12);
+    assertTrue(new Battery(10, 360, 0).isEmpty());
+    assertEquals(1, new Battery(10, 360, 1).getLevel(), 1e-12);
+  }
+
+  @Test
+  public void rejectsAChargeOutsideEmptyToFull() {
+    assertThrows(IllegalArgumentException.class, () -> new Battery(10, 360, -0.1));
+    assertThrows(IllegalArgumentException.class, () -> new Battery(10, 360, 1.1));
+    assertThrows(IllegalArgumentException.class, () -> new Battery(10, 360, Double.NaN));
+  }
 }

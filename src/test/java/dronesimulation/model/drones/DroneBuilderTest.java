@@ -75,4 +75,13 @@ public class DroneBuilderTest {
     assertThrows(NullPointerException.class,
         () -> new DroneBuilder(DroneType.QUADCOPTER, "q").position(null).build());
   }
+
+  @Test
+  public void buildsADroneWithAPartlyChargedBattery() {
+    assertEquals(1, new DroneBuilder(DroneType.QUADCOPTER, "q").build().getBatteryLevel(), 0);
+    Drone half = new DroneBuilder(DroneType.QUADCOPTER, "q").charge(0.5).build();
+    assertEquals(0.5, half.getBatteryLevel(), 1e-12);
+    assertThrows(IllegalArgumentException.class,
+        () -> new DroneBuilder(DroneType.QUADCOPTER, "q").charge(2).build());
+  }
 }
