@@ -69,6 +69,14 @@ public class FleetEditsTest {
   }
 
   @Test
+  public void renamingADroneKeepsEverythingElse() {
+    Added asked = new Added(DroneType.HEXACOPTER, "new", -10, 5, 0.5, 3, 70, 90);
+    assertEquals(new Added(DroneType.HEXACOPTER, "u4", -10, 5, 0.5, 3, 70, 90),
+        asked.withId("u4"));
+    assertThrows(IllegalArgumentException.class, () -> asked.withId("u 4"));
+  }
+
+  @Test
   public void withoutSpecsADroneHasItsTypesOwn() {
     Added hex = new Added(DroneType.HEXACOPTER, "u1", 0, 0, 0);
     assertEquals(DroneType.HEXACOPTER.mass(), hex.mass(), 0);

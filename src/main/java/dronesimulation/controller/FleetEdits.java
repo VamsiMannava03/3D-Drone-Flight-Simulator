@@ -132,7 +132,18 @@ public final class FleetEdits {
           type.maxThrust(), type.batteryCapacity());
     }
 
-    /** Builds the drone, parked where it stands. */
+    /**
+     * Returns this drone with another id and everything else the same.
+     *
+     * @param newId the id
+     * @return the renamed drone
+     * @throws IllegalArgumentException if the id is not valid
+     */
+    public Added withId(String newId) {
+      return new Added(type, newId, x, y, payload, mass, maxThrust, battery);
+    }
+
+        /** Builds the drone, parked where it stands. */
     Drone build() {
       Drone drone = new DroneBuilder(type, id).position(new Vector3D(x, y, 0)).mass(mass)
           .maxThrust(maxThrust).battery(battery, type.fullThrottlePower()).build();

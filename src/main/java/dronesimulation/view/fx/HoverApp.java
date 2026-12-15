@@ -580,8 +580,7 @@ public final class HoverApp extends Application implements SimulationView {
    * @return why it cannot be added, or an empty string if it was
    */
   private String addDrone(FleetEdits.Added asked) {
-    FleetEdits.Added drone = new FleetEdits.Added(asked.type(), fleet.nextId(latest), asked.x(),
-        asked.y(), asked.payload());
+    FleetEdits.Added drone = asked.withId(fleet.nextId(latest));
     String problem = fleet.problem(drone, latest);
     if (!problem.isEmpty()) {
       return problem;
