@@ -40,6 +40,7 @@ PowerShell). On macOS or Linux, if the shell says permission denied, run `chmod 
 ./mvnw verify          # compile, run all JUnit tests and check coverage
 ./mvnw javafx:run      # open the Hover window (3D view, top and side views)
 ./mvnw javafx:run -Djavafx.args=--demo=2             # start on demonstration 2 (Delivery)
+./mvnw javafx:run "-Djavafx.args=--demo=2 --parcel=1.5"  # a parcel too heavy: left at the shop
 ./mvnw javafx:run -Djavafx.args=text                 # the town demo in the console
 ./mvnw javafx:run "-Djavafx.args=text --demo=2"      # a demonstration in the console
 ./mvnw javafx:run -Djavafx.args=--seed=7             # the town with another gust pattern
@@ -52,7 +53,8 @@ On Windows use `mvnw.cmd` in place of `./mvnw`; in PowerShell keep the quotes ar
 where it blows from (`north`, `north-east`, ... `north-west`; wind is named after where it
 comes from, so `west` blows east) and `--gusts=G` the gusts (`none`, `light`, `moderate`,
 `strong`), `--return-home=on` or `off` switches sending drones home on low battery (each
-demonstration has its own setting otherwise), for example `"-Djavafx.args=text --demo=2 --wind=5 --wind-from=west --gusts=light"`.
+demonstration has its own setting otherwise), `--parcel=KG` weighs the delivery's parcel (0.01
+to 3 kg; the quadcopter takes at most 0.95 kg), for example `"-Djavafx.args=text --demo=2 --wind=5 --wind-from=west --gusts=light"`.
 
 ### Demonstrations
 
@@ -67,7 +69,7 @@ or give any drone a mission.
 | # | Demonstration | What it shows |
 |---|---|---|
 | 1 | Take-off and landing | Two drones fly a full mission and land back on their pads |
-| 2 | Delivery and return home | The SRS use case: a 0.5 kg parcel through a 5 m/s wind, the drop (the drone gets lighter), a low battery, and the automatic return home (FR8, FR16) |
+| 2 | Delivery: shop to house | The SRS use case as an errand: a quadcopter flies from its depot to the Corner Shop, lands on the shop's pad and loads a 0.5 kg parcel, flies it through a 5 m/s wind to Elm St 1's front door, drops it (the drone gets lighter, the parcel stays on the doorstep), hovers 10 s, then runs low on battery and flies home by itself (FR8, FR16). The Adjust card weighs the parcel: heavier drains the battery sooner, and one too heavy to fly with (over 80 % of the thrust just to hover) is refused at the shop |
 | 3 | Wind and repeatability | Four drones fly patrol loops in seeded gusts; the same seed gives the same flight |
 | 4 | Collisions | A drone into a tower and two head-on: every contact is a crash (FR13) |
 | 5 | Battery | A tiny battery warns at 20 %, runs flat and falls; a normal one hovers on (FR7) |
@@ -197,7 +199,7 @@ owns which part is in [`docs/team.md`](docs/team.md).
 | FR5: Wind with seeded gusts | Complete | Wind speed, direction, gusts and seed in the window and with `--wind`, `--wind-from`, `--gusts`, `--seed` |
 | FR6: Land at 3 m/s or less, crash above | Complete | `GroundContactEngine` reports the touchdown speed |
 | FR7: Battery drain by throttle, no thrust when empty | Complete | Low battery reported below 20%, again at each take-off below it |
-| FR8: Payloads change the mass | Complete | Delivery demonstration; any added drone can carry a payload, and its card shows the mass |
+| FR8: Payloads change the mass | Complete | Delivery demonstration: the parcel is loaded at the shop by `PickUpPayloadStep` (refused if too heavy) and dropped at the house; any added drone can carry a payload, and its card shows the mass and the parcel |
 | FR9: Hover, altitude hold, waypoint, return home, fixed-wing controllers | Complete | |
 | FR10: Missions as steps, saved and loaded from files | Complete | The mission editor in the side panel builds, saves, loads and flies a mission |
 | FR11: Mission validation, such as no hovering for a plane | Complete | `MissionValidator`; the editor marks steps the selected drone cannot fly |

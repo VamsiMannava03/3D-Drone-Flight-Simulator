@@ -35,6 +35,8 @@ classDiagram
     +wind() Wind
     +seed() long
     +factory(long seed, Wind wind) Function~SimulationClock, Scenario~
+    +factory(long seed, Wind wind, double parcel) Function~SimulationClock, Scenario~
+    +parcel() Optional~Parcel~
     +progress(WorldSnapshot s) List~Boolean~
     +finished(WorldSnapshot s) boolean
     +outcomeReached(WorldSnapshot s) boolean
@@ -45,11 +47,17 @@ classDiagram
     +check() Predicate~WorldSnapshot~
     +tryThis(String text)$ Step
   }
+  class Parcel {
+    <<record>>
+    +usual() double
+    +heaviest() double
+  }
   class Demonstrations {
     <<utility>>
     +ALL$ List~Demonstration~
     +EMPTY$ Demonstration
     +DELIVERY$ Demonstration
+    +heaviestParcel()$ double
   }
   class DemoScenario {
     <<utility>>
@@ -99,6 +107,7 @@ classDiagram
   HoverFacade --> SimulationEngine : controls
   Demonstrations o-- Demonstration
   Demonstration o-- Step
+  Demonstration ..> Parcel : offers
   Demonstration --> Wind
   Wind --> Gusts
   Wind ..> GustyWind : builds
