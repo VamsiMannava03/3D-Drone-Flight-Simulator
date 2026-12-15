@@ -59,6 +59,65 @@ public class FleetEditsTest {
   }
 
   @Test
+  public void anAddedDroneHasTheMassThrustAndBatteryAskedFor() {
+    FleetEdits edits = FleetEdits.NONE.add(
+        new Added(DroneType.QUADCOPTER, "u1", -10, 5, 0.5, 2.25, 45, 120));
+    DroneSnapshot u1 = start(edits.apply(MISSION)).drones().get(2);
+    assertEquals(2.75, u1.mass(), 1e-9);
+    assertEquals(45, u1.maxThrust(), 0);
+    assertEquals(120, u1.batteryCapacity(), 0);
+  }
+
+  @Test
+  public void withoutSpecsADroneHasItsTypesOwn() {
+    Added hex = new Added(DroneType.HEXACOPTER, "u1", 0, 0, 0);
+    assertEquals(DroneType.HEXACOPTER.mass(), hex.mass(), 0);
+    assertEquals(DroneType.HEXACOPTER.maxThrust(), hex.maxThrust(), 0);
+    assertEquals(DroneType.HEXACOPTER.batteryCapacity(), hex.battery(), 0);
+    DroneSnapshot u1 = start(FleetEdits.NONE.add(hex).apply(MISSION)).drones().get(2);
+    assertEquals(DroneType.HEXACOPTER.maxThrust(), u1.maxThrust(), 0);
+    assertEquals(DroneType.HEXACOPTER.batteryCapacity(), u1.batteryCapacity(), 0);
+  }
+
+  @Test
+  public void rejectsSpecsOutOfRangeWithClearMessages() {
+    String mass = assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, -1, 30, 50)).getMessage();
+    assertTrue(mass.contains("mass"), mass);
+    assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, 0, 30, 50));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, 20.01, 400, 50));
+    String thrust = assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, 1.5, 0, 50)).getMessage();
+    assertTrue(thrust.contains("thrust"), thrust);
+    assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, 1.5, 400.01, 50));
+    String battery = assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, 1.5, 30, 0)).getMessage();
+    assertTrue(battery.contains("battery"), battery);
+    assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, 1.5, 30, 500.01));
+    assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, Double.NaN, 30, 50));
+    // the largest allowed values are fine
+    new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, 20, 400, 500);
+  }
+
+  @Test
+  public void aDroneTooHeavyForItsThrustIsRefused() {
+    // 1.5 kg + 2 kg = 3.5 kg weighs 34.3 N, more than 30 N
+    String message = assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 2)).getMessage();
+    assertEquals("Too heavy to fly: 3.50 kg weighs 34.3 N, more than its 30.0 N of thrust",
+        message);
+    assertThrows(IllegalArgumentException.class,
+        () -> new Added(DroneType.QUADCOPTER, "u1", 0, 0, 0, 30 / 9.81, 30, 50));
+    // more thrust lets it carry the same parcel
+    new Added(DroneType.QUADCOPTER, "u1", 0, 0, 2, 1.5, 40, 50);
+  }
+
+  @Test
   public void anAddedDroneFliesAMissionAndDropsItsPayload() {
     FleetEdits edits = FleetEdits.NONE.add(new Added(DroneType.QUADCOPTER, "u1", -10, 5, 0.5));
     SimulationEngine engine = new SimulationEngine(edits.apply(MISSION));

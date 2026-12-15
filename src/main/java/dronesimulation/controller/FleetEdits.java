@@ -11,6 +11,7 @@ import dronesimulation.model.engine.Pilot;
 import dronesimulation.model.engine.Scenario;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.model.obstacles.Obstacle;
+import dronesimulation.model.physics.PhysicsConstants;
 import dronesimulation.model.physics.SimulationClock;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -40,6 +41,15 @@ public final class FleetEdits {
   /** The heaviest payload a drone may be given, in kg. */
   public static final double MAX_PAYLOAD = 5;
 
+  /** The heaviest drone that may be added, without payload, in kg. */
+  public static final double MAX_MASS = 20;
+
+  /** The most thrust a drone that may be added can have, in N. */
+  public static final double MAX_THRUST = 400;
+
+  /** The biggest battery a drone that may be added can have, in Wh. */
+  public static final double MAX_BATTERY = 500;
+
   /** The drone types the user can add: the multirotors, which take off from where they stand. */
   public static final List<DroneType> TYPES = List.of(DroneType.QUADCOPTER, DroneType.HEXACOPTER);
 
@@ -54,8 +64,12 @@ public final class FleetEdits {
    * @param x where it stands, along x in m
    * @param y where it stands, along y in m
    * @param payload the payload it carries, in kg, or 0 for none
+   * @param mass its own mass without the payload, in kg
+   * @param maxThrust the most thrust its motors make, in N
+   * @param battery its battery's capacity, in Wh
    */
-  public record Added(DroneType type, String id, double x, double y, double payload) {
+  public record Added(DroneType type, String id, double x, double y, double payload,
+      double mass, double maxThrust, double battery) {
 
     /**
      * Checks the values.
@@ -82,11 +96,46 @@ public final class FleetEdits {
         throw new IllegalArgumentException(String.format(Locale.ROOT,
             "A payload is from 0 to %.0f kg, not %s", MAX_PAYLOAD, payload));
       }
+      if (!(mass > 0 && mass <= MAX_MASS)) {
+        throw new IllegalArgumentException(String.format(Locale.ROOT,
+            "A drone's mass is more than 0 and at most %.0f kg, not %s", MAX_MASS, mass));
+      }
+      if (!(maxThrust > 0 && maxThrust <= MAX_THRUST)) {
+        throw new IllegalArgumentException(String.format(Locale.ROOT,
+            "Max thrust is more than 0 and at most %.0f N, not %s", MAX_THRUST, maxThrust));
+      }
+      if (!(battery > 0 && battery <= MAX_BATTERY)) {
+        throw new IllegalArgumentException(String.format(Locale.ROOT,
+            "A battery holds more than 0 and at most %.0f Wh, not %s", MAX_BATTERY, battery));
+      }
+      double weight = (mass + payload) * PhysicsConstants.GRAVITY;
+      if (weight >= maxThrust) {
+        throw new IllegalArgumentException(String.format(Locale.ROOT,
+            "Too heavy to fly: %.2f kg weighs %.1f N, more than its %.1f N of thrust",
+            mass + payload, weight, maxThrust));
+      }
+    }
+
+    /**
+     * A drone with its type's mass, thrust and battery.
+     *
+     * @param type the kind of drone, one of {@link #TYPES}
+     * @param id its id
+     * @param x where it stands, along x in m
+     * @param y where it stands, along y in m
+     * @param payload the payload it carries, in kg, or 0 for none
+     * @throws NullPointerException if the type or id is {@code null}
+     * @throws IllegalArgumentException if a value is out of range
+     */
+    public Added(DroneType type, String id, double x, double y, double payload) {
+      this(type, id, x, y, payload, Objects.requireNonNull(type, "type must not be null").mass(),
+          type.maxThrust(), type.batteryCapacity());
     }
 
     /** Builds the drone, parked where it stands. */
     Drone build() {
-      Drone drone = new DroneBuilder(type, id).position(new Vector3D(x, y, 0)).build();
+      Drone drone = new DroneBuilder(type, id).position(new Vector3D(x, y, 0)).mass(mass)
+          .maxThrust(maxThrust).battery(battery, type.fullThrottlePower()).build();
       if (payload > 0) {
         drone.attachPayload(new Payload(payload));
       }
