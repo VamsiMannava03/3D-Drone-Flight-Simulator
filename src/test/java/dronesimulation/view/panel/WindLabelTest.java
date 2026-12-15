@@ -23,6 +23,7 @@ public class WindLabelTest {
   @Test
   public void airBarelyMovingIsCalmButJustAboveTheLimitIsNot() {
     assertTrue(WindLabel.calm(new Vector3D(0.049, 0, 0)));
+    assertFalse(WindLabel.calm(new Vector3D(WindLabel.CALM_SPEED, 0, 0)), "the limit is wind");
     assertFalse(WindLabel.calm(new Vector3D(0.051, 0, 0)));
     assertFalse(WindLabel.calm(new Vector3D(0, 0.051, 0)));
   }
