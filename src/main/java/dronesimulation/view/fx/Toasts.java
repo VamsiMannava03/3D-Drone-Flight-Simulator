@@ -20,6 +20,7 @@ final class Toasts extends VBox {
   static final int MAX_SHOWN = 4;
 
   private static final Duration SHOWN_FOR = Duration.seconds(3.2);
+  private static final Duration STRONG_FOR = Duration.seconds(6);
 
   /** Creates an empty stack of messages. */
   Toasts() {
@@ -37,8 +38,23 @@ final class Toasts extends VBox {
    * @param colour the CSS colour of its accent stripe, such as {@code "#F87171"}
    */
   void show(String text, String colour) {
+    show(text, colour, false);
+  }
+
+  /**
+   * Shows a note, strong for an event that matters: bigger, tinted with its colour, and shown
+   * for longer.
+   *
+   * @param text what to say
+   * @param colour the CSS colour of its edge
+   * @param strong whether the note is for an event that matters
+   */
+  void show(String text, String colour, boolean strong) {
     Label toast = new Label(text);
     toast.getStyleClass().add("toast");
+    if (strong) {
+      toast.getStyleClass().add("toast-strong");
+    }
     toast.setStyle("-fx-border-color: transparent transparent transparent " + colour + ";");
     if (getChildren().size() >= MAX_SHOWN) {
       getChildren().remove(0);
@@ -53,7 +69,8 @@ final class Toasts extends VBox {
     FadeTransition out = new FadeTransition(Duration.millis(450), toast);
     out.setToValue(0);
     SequentialTransition life = new SequentialTransition(
-        new javafx.animation.ParallelTransition(in, slide), new PauseTransition(SHOWN_FOR), out);
+        new javafx.animation.ParallelTransition(in, slide),
+        new PauseTransition(strong ? STRONG_FOR : SHOWN_FOR), out);
     life.setOnFinished(e -> getChildren().remove(toast));
     life.play();
   }

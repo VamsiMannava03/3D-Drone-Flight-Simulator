@@ -15,6 +15,7 @@ import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.view.SimulationView;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
+import dronesimulation.view.panel.EventAlerts;
 import dronesimulation.view.panel.StatusLines;
 import dronesimulation.view.scene.World3D;
 import java.awt.image.BufferedImage;
@@ -139,6 +140,7 @@ public final class HoverApp extends Application implements SimulationView {
   private Button play;
   private CheckBox follow;
   private Toasts toasts;
+  private final Banner banner = new Banner();
   private HelpCard help;
   private int eventsSeen;
   private TimelineBar timeline;
@@ -210,13 +212,15 @@ public final class HoverApp extends Application implements SimulationView {
     card = new OutcomeCard(this::replay);
     toasts = new Toasts();
     StackPane.setAlignment(toasts, Pos.TOP_RIGHT);
-    StackPane.setMargin(toasts, new Insets(64, 14, 0, 0));
+    StackPane.setMargin(toasts, new Insets(172, 14, 0, 0)); // below the banner
     world3d.setOnSend(this::sendSelected);
     world3d.setOnFollow(this::follow);
     top.setOnSend(this::sendSelected);
     side.setOnSend(this::sendSelected);
     help = new HelpCard();
-    StackPane centre = new StackPane(viewArea, viewSwitcher(), toasts, card, help);
+    StackPane.setAlignment(banner, Pos.TOP_CENTER);
+    StackPane.setMargin(banner, new Insets(58, 0, 0, 0));
+    StackPane centre = new StackPane(viewArea, viewSwitcher(), toasts, banner, card, help);
     timeline = new TimelineBar(this::seek);
     ScrollPane sideScroll = new ScrollPane(panel);
     sideScroll.setFitToWidth(true);
@@ -401,8 +405,9 @@ public final class HoverApp extends Application implements SimulationView {
   }
 
   /**
-   * Pops up the events that just happened. Events from a jump or a reset are not shown, and a
-   * collision is told by its crash.
+   * Pops up the events that just happened, as loudly as {@link EventAlerts} says: the ones that
+   * matter get a banner too. Events from a jump or a reset are not shown, and a collision is told
+   * by its crash.
    */
   private void toastNewEvents(WorldSnapshot snapshot) {
     List<FlightEvent> events = snapshot.events();
@@ -412,11 +417,15 @@ public final class HoverApp extends Application implements SimulationView {
     }
     for (FlightEvent event : events.subList(eventsSeen, events.size())) {
       boolean recent = snapshot.time() - event.time() < TOAST_AGE;
-      if (recent && event.kind() != FlightEvent.Kind.COLLISION
-          && event.kind() != FlightEvent.Kind.ORDERED) {
-        String text = event.droneId() + " " + event.kind().text()
-            + (event.detail().isEmpty() ? "" : " — " + event.detail());
-        toasts.show(text, StatusLines.colourOf(event.kind()));
+      EventAlerts.Alert alert = EventAlerts.of(event);
+      if (!recent || alert.level() == EventAlerts.Level.QUIET) {
+        continue;
+      }
+      boolean loud = alert.level() == EventAlerts.Level.ALERT;
+      toasts.show(loud ? alert.headline() + " — " + alert.detail() : alert.detail(),
+          alert.colour(), loud);
+      if (loud) {
+        banner.show(alert);
       }
     }
     eventsSeen = events.size();
@@ -619,6 +628,7 @@ public final class HoverApp extends Application implements SimulationView {
     furthest = 0;
     knownEvents = List.of();
     eventsSeen = 0;
+    banner.clear();
     show(start);
   }
 

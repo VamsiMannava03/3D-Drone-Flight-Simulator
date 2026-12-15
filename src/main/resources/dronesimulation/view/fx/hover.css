@@ -318,6 +318,23 @@
   -fx-effect: dropshadow(one-pass-box, rgba(14, 15, 24, 0.7), 0, 0, 3, 3);
 }
 
+.toast-strong {
+  -fx-font-size: 21px;
+  -fx-border-width: 0 0 0 9;
+  -fx-padding: 8 14 8 12;
+  -fx-background-color: #262B44;
+}
+
+/* ---- banner: the moments a watcher must not miss ---- */
+.banner {
+  -fx-background-color: rgba(20, 22, 36, 0.92);
+  -fx-border-width: 3;
+  -fx-padding: 10 26 12 26;
+  -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.6), 24, 0.2, 0, 4);
+}
+.banner-headline { -fx-font-family: "Silkscreen"; -fx-font-size: 34px; }
+.banner-detail { -fx-font-size: 19px; -fx-text-fill: white; -fx-text-alignment: center; }
+
 /* ---- timeline ---- */
 .timeline {
   -fx-background-color: -hv-surface;
