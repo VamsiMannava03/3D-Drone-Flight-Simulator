@@ -108,6 +108,12 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
   double-click it to follow it, and double-click the ground to send the selected drone there
   at its height. A drone on a mission takes it as a detour: it flies to the point, then goes
   back to its mission at the step it was on. Drag to turn, right-drag to move and scroll to zoom the 3D camera.
+  The camera glides rather than jumps: following, it trails softly a little ahead of the drone;
+  a demonstration with one drone (like the delivery) follows it from the start; and when
+  something loud happens it swings to that drone (unless you moved the camera in the last few
+  seconds). A drone low on battery wears a pulsing amber ring and a "LOW BATTERY 17 %" tag;
+  one the return-home policy sent home wears a blue ring and tag, with a dashed line to its
+  home pad. A dropped parcel sends a ripple out where it lands.
 - **Side panel:** the **Demonstration** card (purpose, live steps and expected outcome), the
   **Adjust** card (five wind speeds from calm to storm, the direction the wind comes from, the
   gusts from none to strong, the seed with a dice button, which only matters when there are
@@ -123,14 +129,21 @@ bundled pixel fonts, Silkscreen and VT323 (both under the SIL Open Font License,
   time-stamped event log (click an event to select its drone).
 - **Timeline** along the bottom: a mark for every event; click or drag to jump to any moment.
   Jumping back replays the run with the orders you gave, so it is the same flight.
-- **Toasts** pop up for crashes, landings and targets reached. Hitting a building or another
+- **Banner and toasts:** the moments that matter (the parcel dropped or refused, low battery,
+  return home, a flat battery, a crash, entering a no-fly zone) get a large banner across the
+  top of the view and a strong toast that stays 6 s; routine moments (take-off, landing, pickup,
+  mission complete) get a quiet toast; the rest only go to the log. A drone's card turns the
+  colour of its state, with a strip naming it and a larger battery figure. Hitting a building or another
   drone is a crash (found by the `CollisionDetector`), and the wreck falls to the ground,
   carried by the wind. The log and toasts show the simulation's own events, as the drones,
   missions and collision detector publish them.
 - **Outcome card:** when the demonstration reaches its outcome (every step it can check has
   ticked), when every drone has come down, or after 120 s (`--report-at=S`), the run
-  pauses and shows targets reached, crashes, distance flown and flight time, and each drone's
-  outcome, with **Replay**.
+  pauses and shows a verdict, **MISSION SUCCESS** or **MISSION FAILED** with the first goal
+  missed (**RUN OVER** for a free flight with no goal), every goal of the demonstration ticked
+  or crossed, targets reached, crashes, distance flown and flight time, each drone's outcome,
+  and a row per drone with its parcel (delivered, refused or still aboard), whether it was sent
+  home, its battery, whether it crashed and how often it entered a no-fly zone, with **Replay**.
 
 | Keys | |
 |---|---|

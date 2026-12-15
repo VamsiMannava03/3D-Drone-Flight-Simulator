@@ -150,8 +150,35 @@ classDiagram
   class World3D {
     +update(WorldSnapshot snapshot)
     +setFollowing(boolean follow)
+    +focusOn(String droneId)
     +setOnStopFollowing(Runnable action)
   }
+  class OrbitCamera {
+    +follow(double[] point, double dt, double rate)
+    +glideTo(double[] point, double distance, double pitch)
+    +glide(double dt)
+  }
+  class EventAlerts {
+    <<utility>>
+    +of(FlightEvent event)$ Alert
+  }
+  class DronePhase {
+    <<enumeration>>
+    NORMAL
+    LOW_BATTERY
+    RETURNING_HOME
+    CRASHED
+    +of(DroneSnapshot d, List events)$ DronePhase
+  }
+  class MissionSummary {
+    <<record>>
+    +of(WorldSnapshot snapshot, List steps, List progress)$ MissionSummary
+    +verdict() Verdict
+    +goals() List
+    +drones() List
+  }
+  class Banner
+  class OutcomeCard
   class WindStreaks {
     ~advance(Vector3D wind, double seconds, double[] centre)
     ~draw(MeshBuilder out, Vector3D wind, double time, double width)
@@ -185,6 +212,13 @@ classDiagram
   HoverApp --> DemonstrationCard
   HoverApp --> DroneCards
   World3D --> WindStreaks : gusts drawn like a wind icon
+  World3D --> OrbitCamera : glides, trails ahead of the drone
+  World3D ..> DronePhase : ring, tag, line home
+  DroneCards ..> DronePhase : card highlight
+  HoverApp --> Banner : loud events
+  HoverApp ..> EventAlerts : how loud
+  HoverApp --> OutcomeCard
+  OutcomeCard ..> MissionSummary : verdict, goals, per drone
   PlanView ..> WindLabel : wind in the header
   DroneCards ..> StatusLines
   World3D ..> WorldSnapshot : reads
