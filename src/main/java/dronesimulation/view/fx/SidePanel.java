@@ -4,6 +4,7 @@ import dronesimulation.model.engine.FlightEvent;
 import dronesimulation.model.engine.WorldSnapshot;
 import dronesimulation.view.panel.DronePalette;
 import dronesimulation.view.panel.DroneSelection;
+import dronesimulation.view.panel.RefreshGate;
 import dronesimulation.view.panel.StatusLines;
 import java.util.List;
 import java.util.function.Consumer;
@@ -29,6 +30,7 @@ final class SidePanel extends VBox {
   private final MissionEditorCard missions;
   private final DemonstrationCard demo;
   private final ListView<FlightEvent> log = new ListView<>();
+  private final RefreshGate gate = new RefreshGate();
 
   /**
    * Creates the panel.
@@ -67,14 +69,20 @@ final class SidePanel extends VBox {
   }
 
   /**
-   * Shows a new snapshot: the drones' cards and any new events.
+   * Shows a new snapshot: the drones' cards and any new events. The chart records every
+   * snapshot, but the panel is only redrawn when the {@link RefreshGate} says so, which keeps
+   * the window smooth.
    *
    * @param snapshot the snapshot
    */
   void update(WorldSnapshot snapshot) {
+    chart.record(snapshot);
+    if (!gate.due(snapshot, System.nanoTime())) {
+      return;
+    }
     demo.update(snapshot);
     cards.update(snapshot.drones(), snapshot.zones());
-    chart.update(snapshot);
+    chart.draw();
     missions.refresh(snapshot); // the drone moved on, so a step may have become possible or not
     List<FlightEvent> events = snapshot.events();
     List<FlightEvent> shown = log.getItems();

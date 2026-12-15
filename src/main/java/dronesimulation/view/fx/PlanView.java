@@ -30,7 +30,8 @@ import javafx.scene.shape.StrokeLineJoin;
 
 /**
  * A 2D view of the world from above or from the south side, with a grid in metres. It fits
- * itself to everything it has seen, and draws buildings, trails and drones.
+ * itself to everything it has seen, and draws buildings, trails and drones. While it is not in
+ * the window, it keeps its trails up to date but does not paint.
  */
 public final class PlanView extends Pane {
 
@@ -117,6 +118,8 @@ public final class PlanView extends Pane {
     canvas.heightProperty().bind(heightProperty());
     canvas.widthProperty().addListener(o -> paint());
     canvas.heightProperty().addListener(o -> paint());
+    // a hidden view is not painted; it catches up as soon as it is shown again
+    sceneProperty().addListener((o, was, now) -> paint());
     setMinSize(200, 150);
     canvas.setOnMouseMoved(e -> setCursor(droneAt(e.getX(), e.getY()) != null
         ? Cursor.HAND : Cursor.CROSSHAIR));
@@ -215,7 +218,9 @@ public final class PlanView extends Pane {
       }
       include(drone.position());
     }
-    paint();
+    if (getScene() != null) {
+      paint(); // the trails and fit keep up while hidden, but only a shown view is painted
+    }
   }
 
   private void include(Vector3D p) {
