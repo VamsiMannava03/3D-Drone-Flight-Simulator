@@ -33,7 +33,7 @@ public class ReturnHomeTest {
 
   @Test
   public void switchedOnItKeepsTheScenariosOwnHeightOrUsesTheDefault() {
-    assertEquals(Demonstrations.DELIVERY_SAFE_HEIGHT, height(ReturnHome.set(DELIVERY, true)), 0);
+    assertEquals(Demonstrations.DELIVERY_HOME_HEIGHT, height(ReturnHome.set(DELIVERY, true)), 0);
     assertEquals(ReturnHome.DEFAULT_HEIGHT, height(ReturnHome.set(MISSION, true)), 0);
   }
 

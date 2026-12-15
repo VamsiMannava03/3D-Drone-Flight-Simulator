@@ -43,7 +43,7 @@ public final class Demonstrations {
   static final int DETOUR_POINTS = 5;
 
   /** The delivery drone's battery, in Wh: small enough to run low before the trip ends. */
-  static final double DELIVERY_BATTERY = 5;
+  static final double DELIVERY_BATTERY = 4.2;
 
   /**
    * How high the delivery drone cruises and flies home, in m: above the houses and the shop, and
@@ -51,11 +51,17 @@ public final class Demonstrations {
    */
   static final double DELIVERY_SAFE_HEIGHT = 15;
 
+  /**
+   * How high the delivery drone flies home from the house, in m: above the street, below which
+   * the houses on both sides stand, so the short trip home fits in the battery's last 20 %.
+   */
+  static final double DELIVERY_HOME_HEIGHT = 10;
+
   /** How long the delivery drone hovers at the doorstep after the drop, in s. */
   static final double DELIVERY_HOVER = 10;
 
-  /** Where the delivery drone lives: the pad in the middle of town. */
-  static final Vector3D DEPOT = new Vector3D(0, 0, 0);
+  /** Where the delivery drone lives: a pad at the west end of Elm Street, near the house. */
+  static final Vector3D DEPOT = new Vector3D(2, -28, 0);
 
   /** The house the corner shop's parcel goes to: the first house on Elm Street. */
   public static final String DELIVERY_HOUSE = "Elm St 1";
@@ -115,7 +121,7 @@ public final class Demonstrations {
    * the corner shop and takes it to a house, then flies home on low battery.
    */
   public static final Demonstration DELIVERY = new Demonstration("Delivery: shop to house",
-      "A quadcopter flies from its depot in the middle of town to the " + DemoScenario.SHOP
+      "A quadcopter flies from its depot at the end of Elm Street to the " + DemoScenario.SHOP
           + " at the west edge, lands on the shop's pad and loads a parcel. It flies the parcel"
           + " through a 5 m/s wind to " + DELIVERY_HOUSE + ", comes down to the front door,"
           + " drops it and hovers 10 s, then flies home. A heavier parcel needs more throttle and"
@@ -133,9 +139,9 @@ public final class Demonstrations {
           new Step("It comes down to the front door and drops the parcel: lighter, it needs less"
               + " thrust to hover",
               s -> happened(s, "d1", FlightEvent.Kind.PAYLOAD_DROPPED)),
-          new Step("The battery falls below 20 % and it warns",
+          new Step("While it hovers at the door the battery falls below 20 %: it warns",
               s -> happened(s, "d1", FlightEvent.Kind.LOW_BATTERY)),
-          new Step("It abandons the rest of the trip and heads home",
+          new Step("It cuts the hover short and heads straight home along the street",
               s -> happened(s, "d1", FlightEvent.Kind.RETURN_HOME)),
           new Step("It lands safely back at the depot",
               s -> happened(s, "d1", FlightEvent.Kind.RETURN_HOME)
@@ -143,8 +149,9 @@ public final class Demonstrations {
                   && drone(s, "d1").map(d -> !d.crashed()).orElse(false)),
           Step.tryThis("Watch d1's card: with the parcel its mass and hover throttle go up; at"
               + " the door they fall again"),
-          Step.tryThis("Weigh the parcel at 0.9 kg: the battery runs low sooner. At 1.5 kg it is"
-              + " too heavy: the drone leaves it at the shop and flies home empty")),
+          Step.tryThis("Weigh the parcel at 0.7 kg: the battery runs low as it drops it. At 0.9 kg"
+              + " the battery runs flat on the way home and the drone falls. At 1.5 kg it is too"
+              + " heavy to take: the drone leaves it at the shop and flies home empty")),
       "The parcel reaches " + DELIVERY_HOUSE + "'s front door, the low battery is caught in time,"
           + " and d1 lands back at the depot; the log shows the pickup, the drop, the warning, the"
           + " return-home decision and the landing.",
@@ -333,6 +340,7 @@ public final class Demonstrations {
       Vector3D aboveShop = new Vector3D(shop.x(), shop.y(), cruise);
       Vector3D aboveDoor = new Vector3D(DOORSTEP.x(), DOORSTEP.y(), cruise);
       Vector3D aboveDepot = new Vector3D(DEPOT.x(), DEPOT.y(), cruise);
+      double low = DELIVERY_HOME_HEIGHT;
       // a parcel too heavy to fly with stays at the shop, and the drone flies home empty
       List<MissionStep> emptyHome = List.of(new TakeOffStep(cruise), new GoToStep(aboveDepot),
           new LandStep());
@@ -340,10 +348,11 @@ public final class Demonstrations {
           new LandStep(), new PickUpPayloadStep(new Payload(parcel), emptyHome),
           new TakeOffStep(cruise), new GoToStep(aboveDoor),
           new GoToStep(new Vector3D(DOORSTEP.x(), DOORSTEP.y(), DROP_HEIGHT)),
-          new DropPayloadStep(), new HoverStep(hover), new GoToStep(aboveDoor),
-          new GoToStep(aboveDepot), new LandStep());
+          new DropPayloadStep(), new HoverStep(hover),
+          new GoToStep(new Vector3D(DOORSTEP.x(), DOORSTEP.y(), low)),
+          new GoToStep(new Vector3D(DEPOT.x(), DEPOT.y(), low)), new LandStep());
       return new Scenario(DemoScenario.forces(seed, wind, clock), List.of(pilot),
-          DemoScenario.town(), DemoScenario.zones(), DELIVERY_SAFE_HEIGHT);
+          DemoScenario.town(), DemoScenario.zones(), DELIVERY_HOME_HEIGHT);
     }
 
     @Override

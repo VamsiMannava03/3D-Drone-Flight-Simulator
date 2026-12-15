@@ -69,7 +69,7 @@ or give any drone a mission.
 | # | Demonstration | What it shows |
 |---|---|---|
 | 1 | Take-off and landing | Two drones fly a full mission and land back on their pads |
-| 2 | Delivery: shop to house | The SRS use case as an errand: a quadcopter flies from its depot to the Corner Shop, lands on the shop's pad and loads a 0.5 kg parcel, flies it through a 5 m/s wind to Elm St 1's front door, drops it (the drone gets lighter, the parcel stays on the doorstep), hovers 10 s, then runs low on battery and flies home by itself (FR8, FR16). The Adjust card weighs the parcel: heavier drains the battery sooner, and one too heavy to fly with (over 80 % of the thrust just to hover) is refused at the shop |
+| 2 | Delivery: shop to house | The SRS use case as an errand: a quadcopter flies from its depot to the Corner Shop, lands on the shop's pad and loads a 0.5 kg parcel, flies it through a 5 m/s wind to Elm St 1's front door, drops it (the drone gets lighter, the parcel stays on the doorstep) and hovers; during the hover its battery runs low and it cuts the hover short and flies home to its depot at the end of Elm Street (FR8, FR16). The Adjust card weighs the parcel: heavier drains the battery sooner, and one too heavy to fly with (over 80 % of the thrust just to hover) is refused at the shop |
 | 3 | Wind and repeatability | Four drones fly patrol loops in seeded gusts; the same seed gives the same flight |
 | 4 | Collisions | A drone into a tower and two head-on: every contact is a crash (FR13) |
 | 5 | Battery | A tiny battery warns at 20 %, runs flat and falls; a normal one hovers on (FR7) |

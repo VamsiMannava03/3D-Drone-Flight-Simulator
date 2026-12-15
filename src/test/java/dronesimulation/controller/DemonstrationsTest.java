@@ -244,7 +244,7 @@ public class DemonstrationsTest {
         && engine.snapshot().time() < 120) {
       engine.step();
     }
-    assertEquals(99.4, engine.snapshot().time(), 1.0);
+    assertEquals(87.3, engine.snapshot().time(), 1.0);
   }
 
   @Test
@@ -346,16 +346,23 @@ public class DemonstrationsTest {
   public void aHeavierParcelRunsTheBatteryLowSooner() {
     WorldSnapshot light = deliver(0.2);
     WorldSnapshot usual = deliver(Demonstrations.PARCEL);
-    WorldSnapshot heavy = deliver(0.9);
+    WorldSnapshot heavy = deliver(0.7);
+    WorldSnapshot tooHeavy = deliver(0.9);
     double lightLow = timeOf(light, FlightEvent.Kind.LOW_BATTERY);
     double usualLow = timeOf(usual, FlightEvent.Kind.LOW_BATTERY);
     double heavyLow = timeOf(heavy, FlightEvent.Kind.LOW_BATTERY);
     assertTrue(heavyLow < usualLow && usualLow < lightLow,
         heavyLow + " < " + usualLow + " < " + lightLow);
     for (WorldSnapshot end : List.of(light, usual, heavy)) {
-      assertEquals(1, end.parcels().size(), "each parcel is delivered");
+      assertEquals(1, end.parcels().size(), "the parcel is delivered");
       assertEquals("LANDED", end.drones().get(0).state());
     }
+    // at 0.9 kg the battery runs low before the door, and its last 20 % cannot carry the
+    // parcel home: it runs flat and the drone falls
+    assertTrue(timeOf(tooHeavy, FlightEvent.Kind.LOW_BATTERY) < heavyLow);
+    assertTrue(timeOf(tooHeavy, FlightEvent.Kind.BATTERY_DEPLETED) > 0);
+    assertEquals(List.of(), tooHeavy.parcels());
+    assertTrue(tooHeavy.drones().get(0).crashed());
   }
 
   @Test
