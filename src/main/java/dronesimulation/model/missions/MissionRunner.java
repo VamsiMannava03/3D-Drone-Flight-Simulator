@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /**
  * Runs one mission plan on one drone, one step at a time.
@@ -162,7 +163,23 @@ public final class MissionRunner {
    * @throws NullPointerException if the step is {@code null}
    */
   public boolean detour(MissionStep first) {
+    return detour(first, UnaryOperator.identity());
+  }
+
+  /**
+   * Sends the drone on a detour and then back to its mission, as {@link #detour(MissionStep)}
+   * does, letting the caller change the mission flown after the detour first: the engine uses it
+   * to route the rest of the mission round no-fly zones from where the detour ends.
+   *
+   * @param first the step to run before the rest of the mission, not {@code null}
+   * @param route turns the detour and the rest of the mission into the mission to fly, not
+   *     {@code null}
+   * @return {@code true} if the detour was taken, {@code false} if the mission has already ended
+   * @throws NullPointerException if the step or the route is {@code null}
+   */
+  public boolean detour(MissionStep first, UnaryOperator<MissionPlan> route) {
     Objects.requireNonNull(first, "first must not be null");
+    Objects.requireNonNull(route, "route must not be null");
     if (!isRunning()) {
       return false;
     }
@@ -177,7 +194,7 @@ public final class MissionRunner {
         next.add(step);
       }
     }
-    divert(new MissionPlan(next));
+    divert(Objects.requireNonNull(route.apply(new MissionPlan(next)), "route gave no mission"));
     return true;
   }
 

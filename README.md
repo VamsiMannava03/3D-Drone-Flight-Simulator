@@ -3,7 +3,7 @@
 [![CI](https://github.com/VamsiMannava03/3D-Drone-Flight-Simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/VamsiMannava03/3D-Drone-Flight-Simulator/actions/workflows/ci.yml)
 ![Java 25](https://img.shields.io/badge/Java-25-orange)
 ![JavaFX 25](https://img.shields.io/badge/JavaFX-25-blue)
-![Tests](https://img.shields.io/badge/tests-1381%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-1383%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/model%20coverage-99.9%25-brightgreen)
 
 Hover is a Java desktop app that simulates drones flying in a 3D world under real physics. Users
@@ -347,7 +347,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1381 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1383 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Coverage (JaCoCo):** 99.9% of lines and 99.3% of branches in the model. The build fails
   below 80% line coverage; JavaFX classes are left out of the gate since they need a screen.
 - **Mutation testing (PIT):** `./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`

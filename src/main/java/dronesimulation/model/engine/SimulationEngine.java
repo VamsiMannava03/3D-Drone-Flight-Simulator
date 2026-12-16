@@ -290,7 +290,7 @@ public final class SimulationEngine {
             : "") : "";
     // a point is a detour for a drone on a mission: it flies there, then back to its mission
     if (order.plan() == null && pilot.mission()
-        .filter(runner -> runner.detour(way)).isPresent()) {
+        .filter(runner -> runner.detour(way, rest -> roundTheZones(drone, rest))).isPresent()) {
       recorder.add(new FlightEvent(clock.now(), drone.getId(), FlightEvent.Kind.ORDERED,
           where + ", then back to its mission"));
       return;
@@ -702,7 +702,8 @@ public final class SimulationEngine {
 
   /**
    * A mission with every go-to step whose straight way crosses a no-fly zone replaced by the way
-   * round it, worked out from where the drone will be when the step starts.
+   * round it, worked out from where the drone will be when the step starts. A way round already
+   * in the mission is worked out again from there, since it may have been planned from elsewhere.
    */
   private MissionPlan roundTheZones(Drone drone, MissionPlan plan) {
     List<MissionStep> steps = new ArrayList<>();
@@ -714,6 +715,11 @@ public final class SimulationEngine {
         changed |= way instanceof RouteStep;
         steps.add(way instanceof RouteStep ? way : step);
         at = go.getTarget();
+      } else if (step instanceof RouteStep route) {
+        // a way round worked out from somewhere else, as after a detour: worked out again
+        steps.add(wayTo(drone, at, route.getTarget()));
+        changed = true;
+        at = route.getTarget();
       } else {
         steps.add(step);
         if (step instanceof TakeOffStep takeOff) {

@@ -164,6 +164,33 @@ public class ZoneAvoidanceTest {
   }
 
   @Test
+  public void backOnItsMissionAfterADetourTheDroneGoesRoundTheZoneAgain() {
+    SimulationEngine engine = new SimulationEngine(westOfTheHospital(false));
+    engine.flyMission("q1", new MissionPlan(List.of(new TakeOffStep(15), new HoverStep(20),
+        new GoToStep(WEST), new LandStep())));
+    for (int i = 0; i < 1500; i++) {
+      engine.step();
+    }
+    assertTrue(engine.flyTo("q1", EAST)); // the mission's way back west now crosses the zone
+    double closest = Double.MAX_VALUE;
+    boolean sawWayBack = false;
+    for (int i = 0; i < 20000 && !"LANDED".equals(engine.snapshot().drones().get(0).state());
+        i++) {
+      engine.step();
+      DroneSnapshot d = engine.snapshot().drones().get(0);
+      sawWayBack |= d.missionStep().startsWith("goto -10.0") && d.missionStep().contains("round");
+      closest = Math.min(closest, Math.hypot(d.position().x() - HOSPITAL.centreX(),
+          d.position().y() - HOSPITAL.centreY()));
+    }
+    DroneSnapshot d = engine.snapshot().drones().get(0);
+    assertEquals("LANDED", d.state());
+    assertTrue(Math.hypot(d.position().x() - WEST.x(), d.position().y() - WEST.y()) < 1.5);
+    assertTrue(sawWayBack, "the way back west goes round too");
+    assertTrue(closest > HOSPITAL.radius() + 2, "closest " + closest);
+    assertFalse(kinds(engine).contains(FlightEvent.Kind.ZONE_ENTERED));
+  }
+
+  @Test
   public void aMissionPointInsideTheZoneIsFlaggedAndNotFlown() {
     SimulationEngine engine = new SimulationEngine(westOfTheHospital(false));
     MissionPlan plan = new MissionPlan(List.of(new TakeOffStep(15),
