@@ -169,6 +169,23 @@ public class MissionRunnerTest {
   }
 
   @Test
+  public void aDetourFliesTheMissionTheRouteGivesBack() {
+    CountingStep detour = new CountingStep(1);
+
+    assertTrue(runner.detour(detour, rest -> {
+      assertEquals(List.of(detour, first, second), rest.steps(), "the detour, then the mission");
+      return new MissionPlan(List.of(detour, second));
+    }));
+
+    assertSame(detour, runner.getCurrentStep());
+    runner.update(DT);
+    assertSame(second, runner.getCurrentStep(), "the route left the first step out");
+    runner.update(DT);
+    assertTrue(runner.isComplete());
+    assertThrows(NullPointerException.class, () -> runner.detour(detour, null));
+  }
+
+  @Test
   public void aDetourLeavesOutTakeOffsBeforeTheNextLanding() {
     MissionRunner fromTheGround = new MissionRunner(
         new MissionPlan(List.of(new TakeOffStep(10), second, new LandStep(), new TakeOffStep(5))),
