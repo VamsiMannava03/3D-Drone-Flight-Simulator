@@ -156,6 +156,18 @@ classDiagram
     +ceiling() double
     +contains(Vector3D point) boolean
   }
+  class ZoneDetour {
+    <<utility>>
+    +MARGIN double$
+    +route(Vector3D from, Vector3D to, List~NoFlyZone~ zones)$ List~Vector3D~
+    +crosses(Vector3D from, Vector3D to, NoFlyZone zone)$ boolean
+    +zoneAt(Vector3D point, List~NoFlyZone~ zones)$ Optional~NoFlyZone~
+  }
+  class RouteStep {
+    +RouteStep(List~Vector3D~ points, String around)
+    +getTarget() Vector3D
+    +controller() FlightController
+  }
   class NoFlyZoneMonitor {
     +NoFlyZoneMonitor(List~NoFlyZone~ zones, EventPublisher events)
     +check(List~Drone~ drones)
@@ -188,6 +200,8 @@ classDiagram
   CollisionDetector --> EventPublisher : publishes to
   CollisionDetector ..> Drone : crashes
   NoFlyZoneMonitor o-- NoFlyZone
+  ZoneDetour ..> NoFlyZone : plans the way round
+  RouteStep ..> ZoneDetour : flies its points
   NoFlyZoneMonitor --> EventPublisher : publishes to
   SimulationListener <|.. ReturnHomePolicy
   ReturnHomePolicy --> EventPublisher : publishes to

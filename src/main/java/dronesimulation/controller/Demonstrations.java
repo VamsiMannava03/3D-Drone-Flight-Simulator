@@ -252,7 +252,9 @@ public final class Demonstrations {
                   && happened(s, "z2", FlightEvent.Kind.LANDED)
                   && !happened(s, "z1", FlightEvent.Kind.ZONE_ENTERED)
                   && !happened(s, "z2", FlightEvent.Kind.ZONE_ENTERED)),
-          Step.tryThis("Send a drone straight into the red column and watch its card and the log")),
+          Step.tryThis("Select a drone and double-click the ground beyond the red column: it flies"
+              + " round the zone, the shorter way, instead of through it"),
+          Step.tryThis("Double-click inside the red column: a point in the zone is refused")),
       "Both drones reach the far side and land, and neither is ever logged entering the zone.",
       Wind.CALM, DemoScenario.DEFAULT_SEED, Demonstrations::zones);
 

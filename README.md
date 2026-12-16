@@ -3,7 +3,7 @@
 [![CI](https://github.com/VamsiMannava03/3D-Drone-Flight-Simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/VamsiMannava03/3D-Drone-Flight-Simulator/actions/workflows/ci.yml)
 ![Java 25](https://img.shields.io/badge/Java-25-orange)
 ![JavaFX 25](https://img.shields.io/badge/JavaFX-25-blue)
-![Tests](https://img.shields.io/badge/tests-1353%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-1381%20passing-brightgreen)
 ![Coverage](https://img.shields.io/badge/model%20coverage-99.9%25-brightgreen)
 
 Hover is a Java desktop app that simulates drones flying in a 3D world under real physics. Users
@@ -117,7 +117,7 @@ the same demonstration again with them.
 | 3 | Wind and repeatability | Four drones fly patrol loops in seeded gusts; the same seed gives the same flight |
 | 4 | Collisions | A drone into a tower and two head-on: every contact is a crash (FR13) |
 | 5 | Battery | Two drones lap the town. b1 set off half charged: far out on its second lap it warns at 20 %, the return-home policy calls it back and it lands on its reserve while b2 flies on (FR7, FR16). With return home off it runs flat and falls |
-| 6 | No-fly zone | One drone flies round the hospital zone, one over its ceiling; neither enters (FR14) |
+| 6 | No-fly zone | One drone flies round the hospital zone, one over its ceiling; neither enters (FR14). Send a drone across the zone and it plans its own way round, the shorter side; a point inside the zone is refused |
 | 7 | Free flight | The town below, to try anything |
 | 8 | Empty world: the use case | Only the ground: add a drone with a payload, set the wind, build the mission and fly it, as in the SRS use case (the window opens here) |
 
@@ -153,7 +153,9 @@ of the moment in the header.*
   chip and the clock.
 - **3D view or top and side views**, switched at the top left. Click a drone to select it,
   double-click it to follow it, and double-click the ground to send the selected drone there
-  (a drone on a mission takes it as a detour and then carries on). Drag to turn, right-drag to
+  (a drone on a mission takes it as a detour and then carries on). If the straight way crosses
+  a no-fly zone below its ceiling, the drone flies round it, 6 m outside its edge and the shorter
+  way; mission go-to steps are routed the same way, and a point inside a zone is refused. Drag to turn, right-drag to
   move and scroll to zoom.
 - **Camera:** it glides rather than jumps. Following, it trails softly a little ahead of the
   drone; a demonstration with one drone follows it from the start; when something important
@@ -333,7 +335,7 @@ The full UML class, state and sequence diagrams (Mermaid) are in
 | FR11: Mission validation, such as no hovering for a plane | Complete | `MissionValidator`; the editor marks steps the selected drone cannot fly |
 | FR12: Lifecycle states that block illegal actions | Complete | State pattern |
 | FR13: Collisions are crashes | Complete | Drone-obstacle and drone-drone, wired into the engine |
-| FR14: No-fly zone entry and exit | Complete | `NoFlyZoneMonitor` runs each step; the hospital zone in every demonstration |
+| FR14: No-fly zone entry and exit | Complete | `NoFlyZoneMonitor` runs each step; the hospital zone in every demonstration. Drones sent across a zone go round it (`ZoneDetour`, `RouteStep`), and a point inside one is refused |
 | FR15: Events to every listener, once, in a fixed order | Complete | `EventBus`, delivered at the end of each step |
 | FR16: Automatic return home on low battery | Complete | A scenario switches on `ReturnHomePolicy` with its safe height; the engine watches every drone on a mission, the user's too; the user switches it on or off in the Adjust card or with `--return-home` |
 | FR17: 2D and 3D views, drone status, event log | Complete | 3D, top and side views, drone cards, telemetry, event log, timeline |
@@ -345,7 +347,7 @@ and removed between runs: the run starts again with the new set, so it stays rep
 
 ## Testing
 
-- **1353 JUnit 5 tests**, all passing, run with `./mvnw verify`.
+- **1381 JUnit 5 tests**, all passing, run with `./mvnw verify`.
 - **Coverage (JaCoCo):** 99.9% of lines and 99.3% of branches in the model. The build fails
   below 80% line coverage; JavaFX classes are left out of the gate since they need a screen.
 - **Mutation testing (PIT):** `./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`

@@ -20,6 +20,7 @@ import dronesimulation.model.missions.MissionStep;
 import dronesimulation.model.missions.MissionValidator;
 import dronesimulation.model.missions.NullMissionStep;
 import dronesimulation.model.missions.PickUpPayloadStep;
+import dronesimulation.model.missions.RouteStep;
 import dronesimulation.model.missions.TakeOffStep;
 import dronesimulation.model.obstacles.Obstacle;
 import dronesimulation.model.obstacles.ObstacleField;
@@ -33,9 +34,12 @@ import dronesimulation.model.physics.SimulationClock;
 import dronesimulation.model.physics.StepClock;
 import dronesimulation.model.physics.WindField;
 import dronesimulation.model.world.CollisionDetector;
+import dronesimulation.model.world.NoFlyZone;
 import dronesimulation.model.world.NoFlyZoneMonitor;
 import dronesimulation.model.world.ReturnHomePolicy;
+import dronesimulation.model.world.ZoneDetour;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -150,7 +154,9 @@ public final class SimulationEngine {
    * <p>A drone flying a mission takes the point as a detour: it flies there first, then picks its
    * mission up again at the step it was on (see {@link MissionRunner#detour}), so the user can
    * push it off course and watch it find its way back. A take-off it was making is ended and the
-   * drone counts as flying. A drone whose mission has ended just flies to the point and holds it. A plane circles no lower than the height it climbs
+   * drone counts as flying. A drone whose mission has ended just flies to the point and holds it.
+   * A multirotor whose straight way there crosses a no-fly zone below its ceiling flies round it
+   * instead, the shorter way (see {@link ZoneDetour}). A plane circles no lower than the height it climbs
    * to after a launch ({@link FixedWingGains#launchHeight()}, 15 m by default), so a lower point
    * is raised to it. A drone that is landing does not take the order: a drone cannot go from
    * landing back to flying.
@@ -161,8 +167,8 @@ public final class SimulationEngine {
    * @return {@code true} if the drone took the order, {@code false} if it is not flying, or is
    *     landing
    * @throws NullPointerException if the id or the point is {@code null}
-   * @throws IllegalArgumentException if no drone has that id, or the point is too low or inside
-   *     or touching a building
+   * @throws IllegalArgumentException if no drone has that id, or the point is too low, inside or
+   *     touching a building, or inside a no-fly zone
    */
   public boolean flyTo(String droneId, Vector3D point) {
     Objects.requireNonNull(droneId, "droneId must not be null");
@@ -182,6 +188,10 @@ public final class SimulationEngine {
         throw new IllegalArgumentException("A drone cannot be sent into " + obstacle.getId());
       }
     }
+    ZoneDetour.zoneAt(goal, scenario.zones()).ifPresent(zone -> {
+      throw new IllegalArgumentException(
+          "A drone cannot be sent into the " + zone.id() + " no-fly zone");
+    });
     if (!drone.isActive() || "LANDING".equals(drone.getState().name())) {
       return false;
     }
@@ -201,7 +211,11 @@ public final class SimulationEngine {
   public List<MissionValidator.Problem> checkMission(String droneId, MissionPlan plan) {
     Objects.requireNonNull(droneId, "droneId must not be null");
     Objects.requireNonNull(plan, "plan must not be null");
-    return MissionValidator.validate(plan, pilots.get(indexOf(droneId)).drone());
+    List<MissionValidator.Problem> problems = new ArrayList<>(
+        MissionValidator.validate(plan, pilots.get(indexOf(droneId)).drone()));
+    problems.addAll(zoneProblems(plan));
+    problems.sort(Comparator.comparingInt(MissionValidator.Problem::index));
+    return List.copyOf(problems);
   }
 
   /**
@@ -268,11 +282,15 @@ public final class SimulationEngine {
   private void give(Order order) {
     Pilot pilot = pilots.get(order.pilot());
     Drone drone = pilot.drone();
+    MissionStep way = order.plan() == null ? wayTo(drone, drone.getPosition(), order.point())
+        : null;
     String where = order.plan() == null ? String.format(Locale.ROOT, "to (%.0f, %.0f, %.0f)",
-        order.point().x(), order.point().y(), order.point().z()) : "";
+        order.point().x(), order.point().y(), order.point().z())
+        + (way instanceof RouteStep route ? " round the " + route.getAround() + " no-fly zone"
+            : "") : "";
     // a point is a detour for a drone on a mission: it flies there, then back to its mission
     if (order.plan() == null && pilot.mission()
-        .filter(runner -> runner.detour(new GoToStep(order.point()))).isPresent()) {
+        .filter(runner -> runner.detour(way)).isPresent()) {
       recorder.add(new FlightEvent(clock.now(), drone.getId(), FlightEvent.Kind.ORDERED,
           where + ", then back to its mission"));
       return;
@@ -280,15 +298,14 @@ public final class SimulationEngine {
     pilot.mission().ifPresent(runner -> runner.abort()); // the user takes over from the mission
     String what;
     if (order.plan() == null) {
-      GoToStep go = new GoToStep(order.point()); // a waypoint controller, or a plane's circle
-      go.start(drone, air());
-      pilots.set(order.pilot(), new Pilot(drone, go.controller()));
+      way.start(drone, air()); // a waypoint controller, a way round a zone, or a plane's circle
+      pilots.set(order.pilot(), new Pilot(drone, way.controller()));
       if (returnHome != null) {
         returnHome.unwatch(drone.getId()); // its mission is over: nothing to send home
       }
       what = where;
     } else {
-      Pilot onMission = Pilot.onMission(drone, order.plan(), air());
+      Pilot onMission = Pilot.onMission(drone, roundTheZones(drone, order.plan()), air());
       onMission.mission().orElseThrow().setEvents(events);
       pilots.set(order.pilot(), onMission);
       watch(onMission, homes.get(order.pilot()));
@@ -666,9 +683,71 @@ public final class SimulationEngine {
    * {@code "goto 10.0 5.0 15.0"}, or from its class name for a step a file cannot hold, such as
    * {@code "fly home"} for the return-home policy's step.
    */
+  /**
+   * The step that flies a drone from one point to another: straight there, or for a multirotor
+   * whose straight way crosses a no-fly zone, round it.
+   */
+  private MissionStep wayTo(Drone drone, Vector3D from, Vector3D to) {
+    if (drone.getWing().hasLift()) {
+      return new GoToStep(to); // a plane circles its point and cannot thread past corners
+    }
+    List<Vector3D> points = ZoneDetour.route(from, to, scenario.zones());
+    if (points.size() == 1) {
+      return new GoToStep(to);
+    }
+    String around = ZoneDetour.firstCrossed(from, to, scenario.zones())
+        .map(NoFlyZone::id).orElse("zone");
+    return new RouteStep(points, around);
+  }
+
+  /**
+   * A mission with every go-to step whose straight way crosses a no-fly zone replaced by the way
+   * round it, worked out from where the drone will be when the step starts.
+   */
+  private MissionPlan roundTheZones(Drone drone, MissionPlan plan) {
+    List<MissionStep> steps = new ArrayList<>();
+    Vector3D at = drone.getPosition();
+    boolean changed = false;
+    for (MissionStep step : plan.steps()) {
+      if (step instanceof GoToStep go) {
+        MissionStep way = wayTo(drone, at, go.getTarget());
+        changed |= way instanceof RouteStep;
+        steps.add(way instanceof RouteStep ? way : step);
+        at = go.getTarget();
+      } else {
+        steps.add(step);
+        if (step instanceof TakeOffStep takeOff) {
+          at = new Vector3D(at.x(), at.y(), takeOff.getAltitude());
+        } else if (step instanceof LandStep) {
+          at = new Vector3D(at.x(), at.y(), 0);
+        }
+      }
+    }
+    return changed ? new MissionPlan(steps) : plan;
+  }
+
+  /** The mission steps that would end inside a no-fly zone, as problems to show the user. */
+  private List<MissionValidator.Problem> zoneProblems(MissionPlan plan) {
+    List<MissionValidator.Problem> problems = new ArrayList<>();
+    for (int i = 0; i < plan.steps().size(); i++) {
+      if (plan.steps().get(i) instanceof GoToStep go) {
+        int index = i;
+        ZoneDetour.zoneAt(go.getTarget(), scenario.zones()).ifPresent(zone -> problems.add(
+            new MissionValidator.Problem(index, "the point is inside the " + zone.id()
+                + " no-fly zone")));
+      }
+    }
+    return problems;
+  }
+
   static String describe(MissionStep step) {
     if (step instanceof NullMissionStep) {
       return ""; // the mission has ended
+    }
+    if (step instanceof RouteStep route) {
+      Vector3D t = route.getTarget();
+      return String.format(Locale.ROOT, "goto %.1f %.1f %.1f round the %s", t.x(), t.y(), t.z(),
+          route.getAround());
     }
     if (step instanceof TakeOffStep || step instanceof GoToStep || step instanceof HoverStep
         || step instanceof DropPayloadStep || step instanceof LandStep
