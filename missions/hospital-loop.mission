@@ -1,0 +1,10 @@
+# Hospital loop - for demo 6 (No-fly zone). Pick z1 or z2 once it is in the air, Load, Fly.
+# The hospital zone is centred at (20, 46), radius 12 m, ceiling 30 m.
+goto -5 30 15     # line up south-west of the hospital
+goto 45 46 15     # straight line east crosses the zone: the drone works out a way round it
+hover 3           # pause on the far side
+goto 45 46 35     # climb above the 30 m ceiling
+goto -5 46 35     # now it may fly straight over the hospital
+hover 3
+goto -5 46 10     # come down west of the zone
+land
