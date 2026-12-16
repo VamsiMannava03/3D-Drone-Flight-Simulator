@@ -25,7 +25,7 @@ import java.util.function.Function;
  * Options: {@code --seed=N} for the wind, {@code --screenshot=file.png} to save pictures of the
  * views and close, {@code --screenshot-at=S} for when to take them, and {@code --report-at=S}
  * for when to stop and show the outcome (120 s, unless every drone comes down or the
- * demonstration reaches its outcome first),
+ * demonstration reaches its outcome first; Free flight and the empty world are not stopped),
  * {@code --wind=S} for the steady wind speed in m/s (0 to 12), {@code --wind-from=W} for where it
  * comes from (such as west or north-east), {@code --gusts=G} for none, light, moderate or strong
  * gusts, {@code --return-home=on} or {@code off} to switch sending drones home on low battery

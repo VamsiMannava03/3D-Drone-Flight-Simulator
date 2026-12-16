@@ -299,6 +299,20 @@ public final class Demonstrations {
   public static final List<Demonstration> ALL =
       List.of(MISSION, DELIVERY, WIND, COLLISIONS, BATTERY, ZONES, FREE, EMPTY);
 
+  /**
+   * Whether a demonstration is flown by hand, with no end of its own: the window does not stop
+   * it at a time limit, so the user's orders are never frozen mid-flight.
+   *
+   * <p>Example: {@code handFlown(FREE)} is {@code true}, {@code handFlown(DELIVERY)} is
+   * {@code false}.
+   *
+   * @param demo the demonstration
+   * @return {@code true} for Free flight and the empty world
+   */
+  public static boolean handFlown(Demonstration demo) {
+    return demo == FREE || demo == EMPTY;
+  }
+
   /** b1's battery on the tour, in Wh: its last fifth is enough to fly home from anywhere. */
   static final double TOUR_BATTERY = 8;
   /** How full b1's battery is when it sets off: half charged, so it runs low on the tour. */
