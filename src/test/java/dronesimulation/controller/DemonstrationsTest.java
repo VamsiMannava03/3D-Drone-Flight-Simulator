@@ -481,4 +481,12 @@ public class DemonstrationsTest {
     assertThrows(IllegalArgumentException.class,
         () -> new Demonstration.Parcel(Double.POSITIVE_INFINITY, 1));
   }
+
+  @Test
+  public void onlyFreeFlightAndTheEmptyWorldAreFlownByHand() {
+    for (Demonstration demo : Demonstrations.ALL) {
+      assertEquals(demo == Demonstrations.FREE || demo == Demonstrations.EMPTY,
+          Demonstrations.handFlown(demo), demo.title());
+    }
+  }
 }

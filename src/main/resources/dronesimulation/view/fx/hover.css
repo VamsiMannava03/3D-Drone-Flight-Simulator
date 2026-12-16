@@ -238,6 +238,13 @@
 .list-view .list-cell:filled:hover { -fx-background-color: -hv-hover; }
 .list-view .list-cell:filled:selected { -fx-background-color: -hv-accent-strong; }
 .list-view .placeholder .label { -fx-text-fill: -hv-muted; }
+/* A drop-down's open list is a list-view too: give it a solid face so it hides what is under it. */
+.combo-box-popup > .list-view {
+  -fx-background-color: -hv-surface;
+  -fx-border-color: -hv-ink;
+  -fx-border-width: 2;
+  -fx-effect: dropshadow(one-pass-box, -hv-ink, 0, 0, 3, 3);
+}
 .scroll-bar { -fx-background-color: transparent; }
 .scroll-bar .thumb { -fx-background-color: -hv-border; -fx-background-radius: 0; }
 .scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-padding: 0; }
@@ -396,6 +403,7 @@
 
 /* ---- demonstrations ---------------------------------------------------- */
 .demo-card .combo-box { -fx-font-family: "Silkscreen"; -fx-font-size: 11px; }
+.demo-card .combo-box-popup .list-cell { -fx-font-size: 11px; }
 .demo-purpose { -fx-text-fill: -hv-text; -fx-font-size: 16px; }
 .demo-section {
   -fx-font-family: "Silkscreen";
